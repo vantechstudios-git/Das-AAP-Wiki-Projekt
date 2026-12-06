@@ -1,0 +1,2120 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/png" href="logo2.png">
+<title>AAP – Austrian Anime Productions | Eine Welt. Viele Geschichten. Ein Universum.</title>
+<meta name="description" content="Die AAP (Austrian Anime Productions) ist ein Kollektiv aus Autoren, Filmemachern, Spieleentwicklern und Kreativen, das gemeinsam das AAP-Universum erschafft.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;600;900&family=Libre+Caslon+Condensed:ital,wght@0,400;1,500;1,600;1,700&display=swap" rel="stylesheet">
+
+<style>
+/* =========================================================
+   0. RESET & VARIABLES
+   ========================================================= */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --bg: #0a0908;
+  --bg-soft: #131110;
+  --text: #f2ede8;
+  --text-dim: rgba(242, 237, 232, 0.62);
+  --text-dimmer: rgba(242, 237, 232, 0.32);
+  --border: rgba(255, 255, 255, 0.10);
+
+  --aap-red: #c4170a;
+  --aap-red-hot: #e62310;
+  --aap-brown: #7a4a1e;
+  --aap-brown-warm: #9c5a24;
+  --aap-green: #4a8b3a;
+  --aap-green-bright: #4ab91e;
+
+  --aap-gradient: linear-gradient(135deg,
+      var(--aap-red) 0%,
+      var(--aap-red) 45%,
+      var(--aap-brown-warm) 50%,
+      var(--aap-brown) 55%,
+      var(--aap-green) 60%,
+      var(--aap-green) 100%);
+
+  --aap-gradient-soft: linear-gradient(135deg,
+      rgba(196, 23, 10, 0.9) 0%,
+      rgba(196, 23, 10, 0.9) 45%,
+      rgba(156, 90, 36, 0.9) 50%,
+      rgba(74, 139, 58, 0.9) 60%,
+      rgba(74, 139, 58, 0.9) 100%);
+
+  --accent: var(--aap-red);
+  --accent-2: var(--aap-green-bright);
+
+  --font-serif: "Libre Caslon Condensed", "Times New Roman", serif;
+  --font-sans: "Geist", system-ui, -apple-system, sans-serif;
+
+  --max-width: 1400px;
+  --pad-x: clamp(20px, 4vw, 60px);
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-weight: 300;
+  line-height: 1.6;
+  overflow-x: hidden;
+}
+
+body.modal-open {
+  overflow: hidden;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.grad-text {
+  background: var(--aap-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/* =========================================================
+   1. HERO
+   ========================================================= */
+.hero {
+  position: relative;
+  height: 100vh;
+  min-height: 640px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.hero-bg {
+  position: absolute;
+  inset: -5%;
+  background-image: url("hero.jpg");
+  background-size: cover;
+  background-position: center;
+  background-color: #000;
+  z-index: -2;
+  transform: scale(1.05);
+  will-change: transform;
+}
+
+.hero-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 25% 35%, rgba(196, 23, 10, 0.22), transparent 55%),
+    radial-gradient(ellipse at 75% 65%, rgba(74, 139, 58, 0.18), transparent 55%),
+    radial-gradient(ellipse at 50% 100%, rgba(122, 74, 30, 0.15), transparent 60%);
+  pointer-events: none;
+}
+
+.hero-overlay {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at center, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0.85) 100%),
+    linear-gradient(to bottom, rgba(10,9,8,0.4) 0%, rgba(10,9,8,0.2) 50%, var(--bg) 100%);
+  z-index: -1;
+}
+
+.hero-content {
+  text-align: center;
+  padding: 0 var(--pad-x);
+  max-width: 1100px;
+  z-index: 1;
+}
+
+.hero-logo {
+  width: clamp(180px, 22vw, 320px);
+  height: auto;
+  margin: 0 auto 40px;
+  filter: drop-shadow(0 20px 40px rgba(0,0,0,0.6));
+  animation: fadeUp 1.2s ease-out both;
+}
+
+.hero-tagline {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(28px, 4.5vw, 68px);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  text-wrap: balance;
+}
+
+.hero-tagline span {
+  display: inline-block;
+  opacity: 1; /* Fallback: sofort sichtbar */
+  transform: translateY(0);
+  will-change: opacity, transform;
+}
+
+/* Animation nur, wenn der Browser sie sauber unterstützt */
+@supports (animation-fill-mode: forwards) {
+  .hero-tagline span {
+    opacity: 0;
+    transform: translateY(20px);
+    animation: letterIn 0.7s ease-out forwards;
+    /* Sicherheitsnetz: Nach 2 Sekunden ist der Text auf jeden Fall sichtbar */
+    animation-delay: var(--delay, 0s);
+  }
+}
+
+/* Nach 2 Sekunden: Animation ist eh durch, aber wir stellen sicher,
+   dass die Spans nicht in opacity: 0 hängen bleiben. */
+.hero-tagline span {
+  animation-name: letterIn;
+  animation-duration: 0.7s;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
+.hero-tagline .accent {
+  background: var(--aap-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  font-style: italic;
+}
+
+.scroll-hint {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--text-dim);
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  animation: float 2.4s ease-in-out infinite;
+}
+
+.scroll-hint::after {
+  content: "";
+  width: 1px;
+  height: 40px;
+  background: var(--aap-gradient);
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(30px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes letterIn {
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50%      { transform: translateX(-50%) translateY(8px); }
+}
+
+/* =========================================================
+   2. INTRO-LINE
+   ========================================================= */
+.intro-line {
+  padding: clamp(60px, 10vw, 120px) var(--pad-x);
+  text-align: center;
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.intro-line p {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 500;
+  font-size: clamp(20px, 2.2vw, 30px);
+  line-height: 1.4;
+  color: var(--text-dim);
+  text-wrap: balance;
+}
+
+.intro-line p strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* =========================================================
+   3. RING DRAG-GALLERY
+   ========================================================= */
+.gallery-section {
+  padding: clamp(40px, 6vw, 80px) 0 clamp(60px, 8vw, 120px);
+  position: relative;
+  overflow: hidden;
+}
+
+.gallery-header {
+  padding: 0 var(--pad-x);
+  max-width: var(--max-width);
+  margin: 0 auto 40px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.gallery-header h2 {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(28px, 3vw, 42px);
+  letter-spacing: -0.02em;
+}
+
+.gallery-header .hint {
+  font-size: 12px;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--text-dimmer);
+}
+
+.ring-viewport {
+  position: relative;
+  width: 100%;
+  perspective: 1400px;
+  perspective-origin: 50% 50%;
+}
+
+.ring-stage {
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  width: 100%;
+  transform-style: preserve-3d;
+}
+
+.ring-stage.active {
+  cursor: grabbing;
+}
+
+.ring-track {
+  display: flex;
+  gap: 40px;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: clamp(40px, 6vw, 80px) clamp(30vw, 35vw, 45vw);
+  scroll-behavior: auto;
+  transform-style: preserve-3d;
+}
+
+.ring-track::-webkit-scrollbar {
+  display: none;
+}
+
+.ring-item {
+  flex: 0 0 auto;
+  width: clamp(220px, 22vw, 340px);
+  aspect-ratio: 3 / 4;
+  border-radius: 20px;
+  overflow: hidden;
+  position: relative;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  transform-style: preserve-3d;
+  transition: box-shadow 0.4s ease, border-color 0.4s ease;
+  will-change: transform, opacity, filter;
+}
+
+.ring-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.ring-caption {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 22px 20px 20px;
+  background: linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.6) 50%, transparent 100%);
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 1.15;
+  color: var(--text);
+  pointer-events: none;
+  text-wrap: balance;
+}
+
+.ring-caption small {
+  display: block;
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #ffffff;
+  background: rgba(0, 0, 0, 0.72);
+  padding: 4px 10px 3px;
+  border-radius: 4px;
+  margin-bottom: 10px;
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  line-height: 1.2;
+  white-space: nowrap;
+  text-wrap: balance;
+}
+
+.ring-item.is-center {
+  border-color: rgba(196, 23, 10, 0.5);
+  box-shadow:
+    0 0 0 1px rgba(196, 23, 10, 0.25),
+    0 30px 80px rgba(196, 23, 10, 0.18),
+    0 0 120px rgba(74, 139, 58, 0.12);
+}
+
+.ring-fade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: clamp(80px, 14vw, 220px);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.ring-fade-left {
+  left: 0;
+  background: linear-gradient(to right, var(--bg) 0%, rgba(10, 9, 8, 0.85) 40%, transparent 100%);
+}
+
+.ring-fade-right {
+  right: 0;
+  background: linear-gradient(to left, var(--bg) 0%, rgba(10, 9, 8, 0.85) 40%, transparent 100%);
+}
+
+/* =========================================================
+   4. TEXT-BLOCK
+   ========================================================= */
+.text-block {
+  padding: clamp(80px, 12vw, 160px) var(--pad-x);
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  margin-bottom: 24px;
+  font-weight: 600;
+  display: inline-block;
+  background: var(--aap-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+.text-block h2 {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(36px, 5vw, 72px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin-bottom: 40px;
+  text-wrap: balance;
+}
+
+.text-block h2 em {
+  color: var(--accent);
+}
+
+.text-block p {
+  font-size: clamp(16px, 1.25vw, 19px);
+  line-height: 1.75;
+  color: var(--text-dim);
+  margin-bottom: 24px;
+  text-wrap: pretty;
+}
+
+.text-block p strong {
+  color: var(--text);
+  font-weight: 400;
+}
+
+.text-block p .accent {
+  color: var(--accent-2);
+}
+
+/* =========================================================
+   4.5 AAP-UNIVERSE ERKLÄRUNG
+   ========================================================= */
+.universe-section {
+  padding: clamp(80px, 12vw, 160px) var(--pad-x);
+  position: relative;
+}
+
+.universe-section::before {
+  content: "";
+  position: absolute;
+  top: 10%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 60vw;
+  height: 60vw;
+  max-width: 800px;
+  max-height: 800px;
+  background: radial-gradient(circle,
+      rgba(196, 23, 10, 0.08) 0%,
+      rgba(122, 74, 30, 0.05) 40%,
+      transparent 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.universe-inner {
+  max-width: 1000px;
+  margin: 0 auto;
+  position: relative;
+  z-index: 1;
+}
+
+.universe-title {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(32px, 4.5vw, 64px);
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  margin-bottom: 56px;
+  text-wrap: balance;
+}
+
+.universe-title em {
+  background: var(--aap-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+.universe-text {
+  columns: 1;
+  column-gap: 60px;
+}
+
+@media (min-width: 1000px) {
+  .universe-text {
+    columns: 2;
+    column-rule: 1px solid var(--border);
+  }
+}
+
+.universe-text p {
+  font-size: clamp(15px, 1.15vw, 17px);
+  line-height: 1.8;
+  color: var(--text-dim);
+  margin-bottom: 24px;
+  break-inside: avoid;
+}
+
+.universe-text p strong {
+  color: var(--text);
+  font-weight: 400;
+}
+
+.universe-text p em {
+  color: var(--text);
+  font-style: italic;
+  font-family: var(--font-serif);
+  font-weight: 500;
+}
+
+.universe-text p .accent {
+  color: var(--accent-2);
+}
+
+.universe-facts {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  margin-top: 60px;
+}
+
+@media (min-width: 800px) {
+  .universe-facts {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.fact {
+  background: var(--bg);
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: background 0.4s ease;
+}
+
+.fact:hover {
+  background: rgba(196, 23, 10, 0.05);
+}
+
+.fact-label {
+  font-size: 11px;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--text-dimmer);
+  font-weight: 400;
+}
+
+.fact-value {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(18px, 1.6vw, 22px);
+  color: var(--text);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+/* =========================================================
+   5. CREW-SECTION
+   ========================================================= */
+.crew-section {
+  position: relative;
+  width: 100%;
+  padding: clamp(40px, 6vw, 80px) var(--pad-x);
+}
+
+.crew-image {
+  position: relative;
+  width: 100%;
+  max-width: var(--max-width);
+  margin: 0 auto;
+  aspect-ratio: 16 / 9;
+  border-radius: 24px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+}
+
+.crew-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  will-change: transform;
+}
+
+.crew-image::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, transparent 60%);
+  pointer-events: none;
+}
+
+.crew-label {
+  position: absolute;
+  bottom: clamp(24px, 5vw, 60px);
+  left: clamp(24px, 5vw, 60px);
+  right: clamp(24px, 5vw, 60px);
+  z-index: 2;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 700;
+  font-size: clamp(48px, 10vw, 140px);
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  color: var(--text);
+  text-wrap: balance;
+}
+
+.crew-label small {
+  display: block;
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-weight: 400;
+  font-size: clamp(11px, 0.9vw, 13px);
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 12px;
+}
+
+/* =========================================================
+   6. SAGAS / LINKS
+   ========================================================= */
+.sagas-block {
+  padding: clamp(80px, 12vw, 160px) var(--pad-x);
+  max-width: var(--max-width);
+  margin: 0 auto;
+}
+
+.sagas-title {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(36px, 5vw, 72px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin-bottom: 24px;
+}
+
+.sagas-intro {
+  max-width: 700px;
+  color: var(--text-dim);
+  font-size: 17px;
+  line-height: 1.75;
+}
+
+.sagas-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+  margin-top: 60px;
+}
+
+@media (min-width: 800px) {
+  .sagas-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.saga-card {
+  padding: 32px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: rgba(255,255,255,0.02);
+  transition: all 0.4s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.saga-card:hover {
+  background: rgba(255,255,255,0.04);
+  border-color: rgba(196, 23, 10, 0.35);
+  transform: translateY(-4px);
+}
+
+.saga-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: var(--aap-gradient);
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.saga-card:hover::before {
+  opacity: 1;
+}
+
+.saga-card h3 {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 24px;
+  margin-bottom: 12px;
+  letter-spacing: -0.01em;
+}
+
+.saga-card p {
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--text-dim);
+}
+
+.links-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 60px;
+  justify-content: center;
+}
+
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 28px;
+  border: 1px solid var(--border);
+  border-radius: 100px;
+  font-size: 14px;
+  letter-spacing: 0.05em;
+  color: var(--text);
+  transition: all 0.3s ease;
+  background: rgba(255,255,255,0.02);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  background: var(--aap-gradient);
+  border-color: transparent;
+  color: #fff;
+  transform: translateY(-2px);
+}
+
+.link-btn.primary {
+  background: var(--aap-gradient);
+  border-color: transparent;
+  color: #fff;
+  background-size: 200% 200%;
+  background-position: 0% 0%;
+  transition: background-position 0.6s ease, transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.link-btn.primary:hover {
+  background-position: 100% 100%;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 30px rgba(196, 23, 10, 0.25);
+}
+
+.link-btn .arrow {
+  transition: transform 0.3s ease;
+}
+
+.link-btn:hover .arrow {
+  transform: translateX(4px);
+}
+
+/* =========================================================
+   7. GRID-GALLERY
+   ========================================================= */
+.grid-section {
+  padding: clamp(60px, 10vw, 120px) var(--pad-x) clamp(80px, 12vw, 160px);
+  max-width: 1800px;
+  margin: 0 auto;
+}
+
+.grid-header {
+  text-align: center;
+  margin-bottom: 60px;
+}
+
+.grid-header h2 {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(36px, 5vw, 72px);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin-bottom: 16px;
+}
+
+.grid-header p {
+  color: var(--text-dim);
+  font-size: 15px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.grid-container {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 1200px) {
+  .grid-container { grid-template-columns: repeat(4, 1fr); }
+}
+@media (max-width: 900px) {
+  .grid-container { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 600px) {
+  .grid-container { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+}
+
+.grid-item {
+  aspect-ratio: 1 / 1;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  position: relative;
+  transition: transform 0.4s ease;
+}
+
+.grid-item:hover {
+  transform: scale(1.03);
+  z-index: 2;
+}
+
+.grid-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s ease;
+}
+
+.grid-item:hover img {
+  transform: scale(1.08);
+}
+
+/* =========================================================
+   8. FOOTER
+   ========================================================= */
+footer {
+  padding: clamp(60px, 8vw, 100px) var(--pad-x) 40px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.footer-inner {
+  max-width: var(--max-width);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+
+.footer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 40px;
+  flex-wrap: wrap;
+}
+
+.footer-logo {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 32px;
+  letter-spacing: -0.02em;
+  background: var(--aap-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+.footer-tagline {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 20px;
+  background: var(--aap-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+.footer-bottom {
+  display: flex;
+  justify-content: space-between;
+  gap: 30px;
+  flex-wrap: wrap;
+  padding-top: 40px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-dimmer);
+}
+
+.footer-bottom a,
+.footer-bottom button {
+  color: var(--text-dim);
+  transition: color 0.3s ease;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.footer-bottom a:hover,
+.footer-bottom button:hover {
+  color: var(--accent);
+}
+
+.footer-links {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+/* =========================================================
+   9. SCROLL-REVEAL
+   ========================================================= */
+.reveal {
+  opacity: 0;
+  transform: translateY(40px);
+  transition: opacity 0.9s ease, transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.reveal.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* =========================================================
+   10. MODALS (Impressum / Datenschutz)
+   ========================================================= */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: clamp(16px, 3vw, 40px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.modal.open {
+  pointer-events: auto;
+  opacity: 1;
+}
+
+.modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 4, 3, 0.75);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.modal.open .modal-backdrop {
+  opacity: 1;
+}
+
+.modal-panel {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+  max-height: min(85vh, 900px);
+  background: linear-gradient(180deg, #17140f 0%, #0f0c0a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
+  box-shadow:
+    0 40px 120px rgba(0,0,0,0.7),
+    0 0 0 1px rgba(196, 23, 10, 0.08) inset;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform: translateY(30px) scale(0.98);
+  opacity: 0;
+  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s ease;
+}
+
+.modal.open .modal-panel {
+  transform: translateY(0) scale(1);
+  opacity: 1;
+}
+
+.modal-panel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--aap-gradient);
+}
+
+.modal-header {
+  padding: 28px 32px 20px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-title {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: clamp(24px, 2.6vw, 34px);
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+
+.modal-title small {
+  display: block;
+  font-family: var(--font-sans);
+  font-style: normal;
+  font-weight: 400;
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--aap-green-bright);
+  margin-bottom: 10px;
+}
+
+.modal-close {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: rgba(255,255,255,0.03);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.25s ease;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.modal-close:hover {
+  background: var(--aap-red);
+  border-color: var(--aap-red);
+  transform: rotate(90deg);
+  color: #fff;
+}
+
+.modal-body {
+  padding: 28px 32px 36px;
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--text-dim);
+}
+
+.modal-body::-webkit-scrollbar { width: 8px; }
+.modal-body::-webkit-scrollbar-track { background: transparent; }
+.modal-body::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.08);
+  border-radius: 4px;
+}
+.modal-body::-webkit-scrollbar-thumb:hover {
+  background: rgba(196, 23, 10, 0.4);
+}
+
+.modal-body h3 {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 600;
+  font-size: 20px;
+  color: var(--text);
+  margin: 28px 0 10px;
+  letter-spacing: -0.01em;
+}
+
+.modal-body h3:first-child { margin-top: 0; }
+
+.modal-body h4 {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text);
+  margin: 22px 0 8px;
+}
+
+.modal-body p { margin-bottom: 14px; }
+
+.modal-body strong { color: var(--text); font-weight: 400; }
+
+.modal-body a {
+  color: var(--aap-green-bright);
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.25s ease;
+}
+
+.modal-body a:hover {
+  border-bottom-color: var(--aap-green-bright);
+}
+
+.modal-body ul {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 14px;
+}
+
+.modal-body ul li {
+  position: relative;
+  padding-left: 22px;
+  margin-bottom: 6px;
+}
+
+.modal-body ul li::before {
+  content: "—";
+  position: absolute;
+  left: 0;
+  color: var(--aap-red);
+  font-weight: 600;
+}
+
+.modal-body .divider {
+  height: 1px;
+  background: var(--border);
+  margin: 24px 0;
+}
+
+.modal-body .meta {
+  font-size: 12px;
+  color: var(--text-dimmer);
+  letter-spacing: 0.05em;
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 600px) {
+  .modal { padding: 0; align-items: flex-end; }
+  .modal-panel {
+    max-width: 100%;
+    max-height: 92vh;
+    border-radius: 20px 20px 0 0;
+    transform: translateY(100%) scale(1);
+  }
+  .modal.open .modal-panel { transform: translateY(0) scale(1); }
+  .modal-header { padding: 22px 20px 16px; }
+  .modal-body { padding: 22px 20px 32px; }
+}
+
+/* =========================================================
+   11. RESPONSIVE
+   ========================================================= */
+@media (max-width: 700px) {
+  .hero-tagline { font-size: 32px; }
+  .gallery-header { flex-direction: column; align-items: flex-start; }
+  .crew-label { font-size: 56px; }
+}
+</style>
+</head>
+
+<body>
+
+<!-- =========================================================
+     HERO
+     ========================================================= -->
+<section class="hero" id="top">
+  <div class="hero-bg" id="heroBg"></div>
+  <div class="hero-overlay"></div>
+
+  <div class="hero-content">
+    <img src="logo.png" alt="AAP – Austrian Anime Productions" class="hero-logo" onerror="this.style.display='none'">
+
+    <h1 class="hero-tagline">
+      <span style="animation-delay:.3s">Eine</span>
+      <span style="animation-delay:.4s">Welt.</span>
+      <span style="animation-delay:.5s" class="accent">Viele</span>
+      <span style="animation-delay:.6s" class="accent">Geschichten.</span>
+      <span style="animation-delay:.7s">Ein</span>
+      <span style="animation-delay:.8s">Universum.</span>
+    </h1>
+  </div>
+
+  <div class="scroll-hint">Scrollen</div>
+</section>
+
+
+<!-- =========================================================
+     INTRO-LINE
+     ========================================================= -->
+<section class="intro-line reveal">
+  <p>
+    Die <strong>AAP</strong> ist ein Kollektiv aus jungen Autoren, Filmemachern,
+    Spieleentwicklern und weiteren Kreativen - vereint durch eine gemeinsame Welt.
+  </p>
+</section>
+
+
+<!-- =========================================================
+     RING DRAG-GALLERY
+     ========================================================= -->
+<section class="gallery-section">
+  <div class="gallery-header reveal">
+    <h2>Die Werke</h2>
+    <span class="hint">← ziehen & entdecken →</span>
+  </div>
+
+  <div class="ring-viewport">
+    <div class="ring-stage" id="dragGallery">
+      <div class="ring-track" id="dragTrack">
+
+        <div class="ring-item">
+          <img src="werk-1.jpg" alt="Der Flexer" draggable="false">
+          <div class="ring-caption">
+            <small>Youtube Film · 2021</small>
+            Der Flexer
+          </div>
+        </div>
+
+        <div class="ring-item">
+          <img src="werk-2.jpg" alt="OVERLOAD" draggable="false">
+          <div class="ring-caption">
+            <small>Triebwerk Kreativ Challenge Sieger in Video · 2022</small>
+            OVERLOAD
+          </div>
+        </div>
+
+        <div class="ring-item">
+          <img src="werk-3.jpg" alt="Anschlag aus dem Schwitzerreich" draggable="false">
+          <div class="ring-caption">
+            <small>Privatkinofilm & Youtube Film · 2026</small>
+            Anschlag aus dem Schwitzerreich
+          </div>
+        </div>
+
+        <div class="ring-item">
+          <img src="werk-4.jpg" alt="Untergrund Raceways – Arena" draggable="false">
+          <div class="ring-caption">
+            <small>Steam / Playstore Game · 2026</small>
+            Untergrund Raceways - Arena
+          </div>
+        </div>
+
+        <div class="ring-item">
+          <img src="werk-5.jpg" alt="G'schichten ausm Weltreich" draggable="false">
+          <div class="ring-caption">
+            <small>Itch.io Game · 2026</small>
+            G'schichten ausm Weltreich
+          </div>
+        </div>
+
+        <div class="ring-item">
+          <img src="werk-6.jpg" alt="Jason Black: A Untergrundreich Sidestory" draggable="false">
+          <div class="ring-caption">
+            <small>Taschenbuch · 2025</small>
+            Jason Black: A Untergrundreich Sidestory
+          </div>
+        </div>
+
+        <div class="ring-item">
+          <img src="werk-7.jpg" alt="Two Falling Mystical Worlds" draggable="false">
+          <div class="ring-caption">
+            <small>Buch · 2026</small>
+            Two Falling Mystical Worlds
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="ring-fade ring-fade-left"></div>
+    <div class="ring-fade ring-fade-right"></div>
+  </div>
+</section>
+
+
+<!-- =========================================================
+     TEXT-BLOCK 1 — Was ist die AAP
+     ========================================================= -->
+<section class="text-block reveal">
+  <div class="eyebrow">Was ist die AAP</div>
+  <h2>Eine Vision, ohne Grenzen.<br>Einfach <em>das</em>, was passiert.</h2>
+
+  <p>
+    Die <strong>AAP (Austrian Anime Productions)</strong> ist ein Kollektiv aus
+    mehreren jungen Autoren, Filmemachern, Spieleentwicklern und weiteren
+    Kreativen, das gemeinsam Geschichten aus dem <strong>AAP-Universum</strong> erschafft.
+    Dabei entstehen Filme, Bücher, Videospiele, Serien und weitere Projekte, die
+    alle in derselben Welt spielen und sich gegenseitig ergänzen.
+  </p>
+
+  <p>
+    Das Universum besteht aus eigenständigen Geschichten verschiedenster Genres.
+    Jedes Werk kann unabhängig erlebt werden, erweitert jedoch gleichzeitig das
+    Verständnis der gemeinsamen Welt. Charaktere, Orte und Ereignisse tauchen
+    immer wieder aus neuen Perspektiven auf und verbinden Filme, Bücher,
+    Videospiele und weitere Medien zu einem zusammenhängenden Gesamtuniversum.
+  </p>
+
+  <p>
+    Alles begann mit den üblichen Discord-Gesprächen, in denen irgendwann die
+    ersten Memes und absurden Ideen die Runde machten. Niemand hatte damals vor,
+    daraus ein ganzes Universum zu machen. Es war einfach Unterhaltung zwischen
+    Freunden — <span class="accent">und irgendwann war da kein Zurück mehr.</span>
+  </p>
+</section>
+
+
+<!-- =========================================================
+     AAP-UNIVERSE ERKLÄRUNG
+     ========================================================= -->
+<section class="universe-section reveal">
+  <div class="universe-inner">
+
+    <div class="eyebrow">Das AAP-Universum</div>
+
+    <h2 class="universe-title">
+      Ein <em>Überbegriff</em> für einen gigantischen<br>
+      Haufen zusammengeschlossener Ideen.
+    </h2>
+
+    <div class="universe-text">
+      <p>
+        Kurzgefasst beschreibt der Ausdruck <strong>AAP-Universe</strong> eine
+        gemeinsame Welt, in der unterschiedlichste Geschichten — von humorvollen
+        Filmen über Fantasy-Romane bis hin zu Videospielen — nebeneinander
+        existieren und sich zu einem größeren Gesamtuniversum verbinden.
+      </p>
+
+      <p>
+        Besagtes Universum, welches als <span class="accent">mit übernatürlichen
+        Elementen versehenes Alternativuniversum</span> ins Leben gerufen wurde,
+        erhob sich aus den kleinsten zufälligen Sprüchen, Ideen und Memes.
+        Zum Beispiel entstand das <strong>Untergrundreich Bad Vöslau</strong>
+        praktisch aus dem Nichts vor einem Discord-Gespräch.
+      </p>
+
+      <p>
+        Im Verlauf des <em>Der Flexer</em>-Drehs eskalierte die Größe des Universums
+        dann weit über die eines einzigen Filmes hinaus und erschuf eine
+        wundersame und wirklich schwer zu erklärende Welt, die man wohl selbst
+        erstmal gesehen haben muss.
+      </p>
+
+      <p>
+        Allem voran zeichnet sich das AAP-Universe dadurch aus, dass es
+        <span class="accent">konstant erweitert werden kann</span> und abertausende
+        zusammenhangslose Ideen zu einem gigantischen Universe verwebt werden
+        können. Durch diese unendliche, offene Struktur sind bereits Sidestories
+        wie die <strong>Jason Black Saga</strong> oder das
+        <strong>Two Falling Mystical Worlds</strong> Novel entstanden — welche
+        allesamt ebenfalls dasselbe Universum ihr Eigen nennen.
+      </p>
+
+      <p>
+        Die Zeitlinie des Universums erstreckt sich nun bereits durch mehrere
+        Backstories und zukünftige Planungen — <span class="accent">vom
+        5. Jahrhundert bis in die Zukunft des 21. Jahrhunderts und darüber
+        hinaus.</span>
+      </p>
+    </div>
+
+    <div class="universe-facts">
+      <div class="fact">
+        <span class="fact-label">Zeitlinie</span>
+        <span class="fact-value">5. Jh. — 21. Jh. +</span>
+      </div>
+      <div class="fact">
+        <span class="fact-label">Sagas</span>
+        <span class="fact-value">3 Hauptsagas</span>
+      </div>
+      <div class="fact">
+        <span class="fact-label">Medien</span>
+        <span class="fact-value">Film · Buch · Game · Serie</span>
+      </div>
+      <div class="fact">
+        <span class="fact-label">Ursprung</span>
+        <span class="fact-value">Voice Chats · Ideen · Memes</span>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+
+<!-- =========================================================
+     CREW
+     ========================================================= -->
+<section class="crew-section reveal">
+  <div class="crew-image">
+    <img src="crew.jpg" alt="Die AAP Crew" id="crewImg">
+    <div class="crew-label">
+      <small>Das Kollektiv</small>
+      Die Crew
+    </div>
+  </div>
+</section>
+
+
+<!-- =========================================================
+     SAGAS + FANDOM
+     ========================================================= -->
+<section class="sagas-block reveal">
+  <div class="eyebrow">Die Sagas</div>
+
+  <h2 class="sagas-title">
+    Drei Erzählstränge.<br>Eine Welt.
+  </h2>
+
+  <p class="sagas-intro">
+    Das AAP-Universum besteht aus mehreren großen Sagas, die jeweils ihren eigenen
+    Schwerpunkt, ihre eigenen Hauptfiguren und ihre eigene Handlung besitzen.
+    Obwohl jede Saga ihre eigene Geschichte erzählt, spielen sie alle in derselben
+    Welt und teilen sich dieselbe Lore, Geschichte und Zeitlinie.
+  </p>
+
+  <div class="sagas-grid">
+
+    <div class="saga-card">
+      <h3>Bad Vöslau Saga</h3>
+      <p>
+        Der zentrale Kern des AAP-Universums. Erzählt die Geschichte des
+        Untergrundreichs Bad Vöslau und dessen Einfluss auf das Weltgeschehen.
+        Mit Roy Eastman Codec, Heinz Rüdiger, Lu Yeet und Anderson.
+      </p>
+    </div>
+
+    <div class="saga-card">
+      <h3>Falling Worlds Saga</h3>
+      <p>
+        Die mythologischen, übernatürlichen und philosophischen Aspekte.
+        Im Mittelpunkt: die Sieben Räume, die Seelenverwalter, Dämonen,
+        Cherubim — und Figuren wie Darkwin Dust, Damian und Suzune Kalari.
+      </p>
+    </div>
+
+    <div class="saga-card">
+      <h3>Jason Black Saga</h3>
+      <p>
+        Eng mit der Bad Vöslau Saga verbunden, erzählt die Ereignisse jedoch
+        aus der Perspektive von Jason Black. Erweitert die Welt um neue Figuren,
+        Orte und Ereignisse.
+      </p>
+    </div>
+
+  </div>
+
+  <div class="links-row">
+    <a href="https://aap.fandom.com/de/wiki/Das_AAP_Wiki" target="_blank" rel="noopener" class="link-btn primary">
+      → Zum AAP-Wiki
+    </a>
+    <a href="https://aap.fandom.com/de/wiki/Kategorie:Filme/Serien/B%C3%BCcher/Games" target="_blank" rel="noopener" class="link-btn primary">
+      Werke entdecken
+    </a>
+    <a href="#" class="link-btn">
+      Kontakt
+    </a>
+  </div>
+</section>
+
+
+<!-- =========================================================
+     GRID-GALLERY
+     ========================================================= -->
+<section class="grid-section reveal">
+  <div class="grid-header">
+    <h2>Galerie</h2>
+    <p>"Privates" aus dem Hause AAP</p>
+  </div>
+
+    <div class="grid-container" id="gridContainer">
+
+    <!-- Reihe 1 -->
+    <div class="grid-item"><img src="gal-1.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-2.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-3.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-4.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-5.jpg" alt="" loading="lazy"></div>
+
+    <!-- Reihe 2 -->
+    <div class="grid-item"><img src="gal-6.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-7.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-8.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-9.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-10.jpg" alt="" loading="lazy"></div>
+
+    <!-- Reihe 3 -->
+    <div class="grid-item"><img src="gal-11.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-12.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-13.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-14.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-15.jpg" alt="" loading="lazy"></div>
+
+    <!-- Reihe 4 -->
+    <div class="grid-item"><img src="gal-16.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-17.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-18.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-19.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-20.jpg" alt="" loading="lazy"></div>
+
+    <!-- Reihe 5 -->
+    <div class="grid-item"><img src="gal-21.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-22.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-23.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-24.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-25.jpg" alt="" loading="lazy"></div>
+
+    <!-- Reihe 6 -->
+    <div class="grid-item"><img src="gal-26.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-27.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-28.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-29.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-30.jpg" alt="" loading="lazy"></div>
+
+    <!-- Reihe 7 -->
+    <div class="grid-item"><img src="gal-31.jpg" alt="" loading="lazy"></div>
+    <div class="grid-item"><img src="gal-32.jpg" alt="" loading="lazy"></div>
+
+  </div>
+</section>
+
+
+<!-- =========================================================
+     FOOTER
+     ========================================================= -->
+<footer>
+  <div class="footer-inner">
+
+    <div class="footer-top">
+      <div class="footer-logo">AAP</div>
+      <div class="footer-tagline">
+        Eine Welt. Viele Geschichten. Ein Universum.
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <div>© <span id="year"></span> Austrian Anime Productions · In Zusammenarbeit mit Vantech Studios</div>
+      <div class="footer-links">
+        <a href="https://aap.fandom.com/de/wiki/Das_AAP_Wiki" target="_blank" rel="noopener">Wiki</a>
+        <button type="button" data-modal-open="impressum">Impressum</button>
+        <button type="button" data-modal-open="datenschutz">Datenschutz</button>
+      </div>
+    </div>
+
+  </div>
+</footer>
+
+
+<!-- =========================================================
+     MODAL: IMPRESSUM
+     ========================================================= -->
+<div class="modal" id="modal-impressum" role="dialog" aria-modal="true" aria-labelledby="impressum-title">
+  <div class="modal-backdrop" data-modal-close></div>
+  <div class="modal-panel">
+    <div class="modal-header">
+      <h2 class="modal-title" id="impressum-title">
+        <small>Rechtliche Informationen</small>
+        Impressum
+      </h2>
+      <button class="modal-close" type="button" data-modal-close aria-label="Schließen">×</button>
+    </div>
+    <div class="modal-body">
+
+      <h3>Medieninhaber &amp; Entwickler</h3>
+      <p>
+        <strong>Lukas Forstner</strong><br>
+        Markenname: Vantech Studios<br>
+        Wiener Neustädter Straße 24, Tür 2<br>
+        2823 Pitten<br>
+        Österreich
+      </p>
+      <p>
+        Gewerbeberechtigung seit <strong>14.06.2026</strong><br>
+        Gewerbeart: Freies Gewerbe<br>
+        Gewerbewortlaut: Dienstleistungen in der automatischen Datenverarbeitung und Informationstechnik<br>
+        GISA-Zahl: 39837868<br>
+        Behörde gemäß ECG: Bezirkshauptmannschaft Neunkirchen
+      </p>
+
+      <h3>Publisher im Google Play Store</h3>
+      <p>
+        Vantech Studios tritt im Google Play Store unter dem Namen
+        <strong>„Vantech Studios Publishing“</strong> als Publisher auf.
+        Dabei handelt es sich um denselben Rechtsträger (Lukas Forstner).
+        Es besteht keine separate rechtliche Einheit.
+      </p>
+
+      <h3>Kontakt</h3>
+      <p>
+        E-Mail: <a href="mailto:vantechstudios@protonmail.com">vantechstudios@protonmail.com</a><br>
+        Antwortzeit: innerhalb von 7 Werktagen
+      </p>
+
+      <h3>Rechtliche Hinweise</h3>
+
+      <h4>Vertriebsweg</h4>
+      <p>
+        Die Apps von Vantech Studios werden ausschließlich über den Google Play
+        Store vertrieben und unterliegen dessen Nutzungsbedingungen. Es erfolgt
+        kein direkter Vertrieb an Endkunden. „Simple Plane“ und „Skyfall“ sind
+        kostenlos verfügbar. „Untergrund Raceways - Arena“ ist kostenpflichtig
+        erhältlich.
+      </p>
+
+      <h4>Finanzierung</h4>
+      <p>
+        Die Apps „Simple Plane“ und „Skyfall“ werden kostenlos angeboten und
+        finanzieren sich über Werbeeinblendungen (Google AdMob).
+        „Untergrund Raceways - Arena“ wird kostenpflichtig angeboten. Die
+        Einnahmen dienen zur Deckung der Entwicklungskosten (Google Play
+        Developer Fee, Asset-Käufe, etc.). Diese Website finanziert sich
+        <strong>nicht</strong> durch Werbung oder Datenverarbeitung.
+      </p>
+
+      <h4>Umsatzsteuer</h4>
+      <p>
+        Keine Umsatzsteuer-ID gemäß §6 Abs. 1 Z 27 UStG (Kleinunternehmerregelung
+        Österreich) — derzeitiger Umsatz unter der Kleinunternehmergrenze von
+        €35.000/Jahr.
+      </p>
+
+      <h4>EU-Streitschlichtung</h4>
+      <p>
+        Gemäß Verordnung über Online-Streitbeilegung in Verbraucherangelegenheiten
+        (ODR-Verordnung) informieren wir über die Online-Streitbeilegungsplattform
+        (OS-Plattform). Verbraucher haben die Möglichkeit, Beschwerden an die
+        Online-Streitbeilegungsplattform der Europäischen Kommission unter
+        <a href="http://ec.europa.eu/odr" target="_blank" rel="noopener">ec.europa.eu/odr</a>
+        zu richten.
+      </p>
+
+      <h4>Urheberrecht</h4>
+      <p>
+        Die Inhalte dieser Website (Datenschutzerklärung, Impressum) unterliegen
+        dem österreichischen Urheberrecht. Die Apps „Simple Plane“, „Skyfall“,
+        „Untergrund Raceways - Arena“ und alle dazugehörigen Assets (sofern nicht
+        von Drittanbietern) sind geistiges Eigentum von Vantech Studios.
+      </p>
+
+      <h4>Haftungsausschluss</h4>
+      <p>
+        Die Inhalte dieser Website und unserer Apps wurden mit größter Sorgfalt
+        erstellt. Für die Richtigkeit, Vollständigkeit und Aktualität der Inhalte
+        kann jedoch keine Gewähr übernommen werden. Als Diensteanbieter sind wir
+        gemäß § 17 ECG für eigene Inhalte auf dieser Website verantwortlich.
+      </p>
+
+      <div class="divider"></div>
+
+      <h3>Über die AAP</h3>
+      <p>
+        <strong>AAP – Austrian Anime Productions</strong> ist ein unabhängiges
+        Kreativkollektiv, das unter dem Dach von Vantech Studios präsentiert wird.
+        Die Inhalte, Werke und das AAP-Universum werden von den Mitgliedern des
+        Kollektivs in Eigenverantwortung erstellt.
+      </p>
+
+      <p class="meta">
+        Stand: <span id="impressum-date"></span>
+      </p>
+
+    </div>
+  </div>
+</div>
+
+
+<!-- =========================================================
+     MODAL: DATENSCHUTZ
+     ========================================================= -->
+<div class="modal" id="modal-datenschutz" role="dialog" aria-modal="true" aria-labelledby="datenschutz-title">
+  <div class="modal-backdrop" data-modal-close></div>
+  <div class="modal-panel">
+    <div class="modal-header">
+      <h2 class="modal-title" id="datenschutz-title">
+        <small>Informationen nach DSGVO</small>
+        Datenschutz
+      </h2>
+      <button class="modal-close" type="button" data-modal-close aria-label="Schließen">×</button>
+    </div>
+    <div class="modal-body">
+
+      <h3>1. Allgemeines</h3>
+      <p>
+        Der Schutz deiner persönlichen Daten ist uns ein Anliegen. Diese Website
+        wurde so gestaltet, dass sie so wenig Daten wie möglich verarbeitet.
+        Nachfolgend informieren wir dich darüber, welche Daten beim Besuch dieser
+        Website verarbeitet werden — und, was wichtiger ist, welche nicht.
+      </p>
+
+      <h3>2. Verantwortlicher</h3>
+      <p>
+        Verantwortlich für die Datenverarbeitung im Sinne der DSGVO ist:
+      </p>
+      <p>
+        <strong>Lukas Forstner</strong><br>
+        Markenname: Vantech Studios<br>
+        Wiener Neustädter Straße 24, Tür 2<br>
+        2823 Pitten<br>
+        Österreich<br>
+        E-Mail: <a href="mailto:vantechstudios@protonmail.com">vantechstudios@protonmail.com</a>
+      </p>
+
+      <h3>3. Keine Verarbeitung personenbezogener Daten</h3>
+      <p>
+        Diese Website ist so gestaltet, dass sie <strong>keine personenbezogenen
+        Daten aktiv erhebt, speichert oder auswertet</strong>. Insbesondere:
+      </p>
+      <ul>
+        <li>Es werden keine Cookies gesetzt.</li>
+        <li>Es werden keine Analyse- oder Tracking-Dienste eingesetzt.</li>
+        <li>Es werden keine Kontaktformulare, Newsletter oder Kommentarfunktionen angeboten.</li>
+        <li>Es werden keine personenbezogenen Daten an Dritte übermittelt.</li>
+        <li>Es findet keine Profilbildung und kein Tracking über mehrere Websites hinweg statt.</li>
+      </ul>
+
+      <h3>4. Keine Speicherung von IP-Adressen</h3>
+      <p>
+        Diese Website speichert keine IP-Adressen. Es findet keine Auswertung des
+        Nutzerverhaltens statt. Die Website dient ausschließlich der Präsentation
+        von Inhalten (Portfolio, Informationen zu Projekten und Werken des
+        AAP-Universums).
+      </p>
+
+            <h3>5. Externe Inhalte</h3>
+      <p>
+        Diese Website lädt Schriftarten von <strong>Google Fonts</strong>
+        (ein Dienst der Google Ireland Limited, Gordon House, Barrow Street,
+        Dublin 4, Irland). Beim Aufruf der Seite wird deine IP-Adresse an
+        Google übermittelt, damit die Schriftarten an deinen Browser
+        ausgeliefert werden können. Dabei können auch Verbindungsdaten wie
+        Browsertyp, Betriebssystem und Uhrzeit an Google übertragen werden.
+      </p>
+      <p>
+        Rechtsgrundlage für diese Verarbeitung ist Art. 6 Abs. 1 lit. f DSGVO
+        (berechtigtes Interesse an einer einheitlichen und ansprechenden
+        Darstellung der Website). Weitere Informationen findest du in der
+        Datenschutzerklärung von Google:
+        <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">
+          policies.google.com/privacy
+        </a>.
+      </p>
+      <p>
+        Verlinkungen zu externen Websites (z.&nbsp;B. dem AAP-Wiki auf Fandom)
+        erfolgen ausschließlich auf Grundlage eines Klicks durch die Nutzerin
+        oder den Nutzer. Für die Datenverarbeitung auf verlinkten Seiten sind
+        ausschließlich deren Betreiber verantwortlich.
+      </p>
+
+      <h3>6. Deine Rechte</h3>
+      <p>
+        Da keine personenbezogenen Daten verarbeitet werden, entstehen dir durch
+        den Besuch dieser Website keine datenschutzrechtlichen Risiken. Solltest
+        du dennoch Fragen zum Datenschutz haben, kannst du dich jederzeit unter
+        der oben angegebenen E-Mail-Adresse an uns wenden.
+      </p>
+      <p>
+        Grundsätzlich stehen dir – sofern personenbezogene Daten verarbeitet
+        würden – die Rechte auf Auskunft, Berichtigung, Löschung, Einschränkung,
+        Datenübertragbarkeit und Widerspruch zu. Da wir keine Daten verarbeiten,
+        laufen diese Rechte ins Leere — das ist beabsichtigt.
+      </p>
+
+      <h3>7. Beschwerderecht</h3>
+      <p>
+        Wenn du der Ansicht bist, dass die Verarbeitung deiner Daten gegen
+        Datenschutzrecht verstößt, kannst du dich bei der zuständigen
+        Aufsichtsbehörde beschweren:
+      </p>
+      <p>
+        Österreichische Datenschutzbehörde<br>
+        Barichgasse 40–42<br>
+        1030 Wien<br>
+        E-Mail: <a href="mailto:dsb@dsb.gv.at">dsb@dsb.gv.at</a>
+      </p>
+
+      <h3>8. Änderungen</h3>
+      <p>
+        Diese Datenschutzerklärung kann bei Bedarf angepasst werden, falls sich
+        die Website oder die rechtlichen Rahmenbedingungen ändern.
+      </p>
+
+      <p class="meta">
+        Stand: <span id="datenschutz-date"></span>
+      </p>
+
+    </div>
+  </div>
+</div>
+
+
+<!-- =========================================================
+     SCRIPTS
+     ========================================================= -->
+<script>
+/* ---------- Jahr + Datum ---------- */
+(function() {
+  const now = new Date();
+  const year = now.getFullYear();
+
+  const yearEl = document.getElementById('year');
+  if (yearEl) yearEl.textContent = year;
+
+  const dateStr = now.toLocaleDateString('de-AT', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  });
+  const impressumDate = document.getElementById('impressum-date');
+  if (impressumDate) impressumDate.textContent = dateStr;
+  const datenschutzDate = document.getElementById('datenschutz-date');
+  if (datenschutzDate) datenschutzDate.textContent = dateStr;
+})();
+
+/* ---------- Modals (Impressum / Datenschutz) ---------- */
+(function() {
+  const openers = document.querySelectorAll('[data-modal-open]');
+  const modals = document.querySelectorAll('.modal');
+  let lastFocus = null;
+
+  function openModal(id) {
+    const modal = document.getElementById('modal-' + id);
+    if (!modal) return;
+    lastFocus = document.activeElement;
+    modal.classList.add('open');
+    document.body.classList.add('modal-open');
+
+    // Fokus auf Schließen-Button
+    const closeBtn = modal.querySelector('.modal-close');
+    if (closeBtn) setTimeout(() => closeBtn.focus(), 80);
+  }
+
+  function closeModal(modal) {
+    if (!modal) return;
+    modal.classList.remove('open');
+    // Body nur unlocken, wenn kein anderes Modal offen ist
+    setTimeout(() => {
+      const anyOpen = document.querySelector('.modal.open');
+      if (!anyOpen) document.body.classList.remove('modal-open');
+    }, 250);
+    if (lastFocus && typeof lastFocus.focus === 'function') {
+      lastFocus.focus();
+    }
+  }
+
+  openers.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-modal-open');
+      openModal(id);
+    });
+  });
+
+  modals.forEach(modal => {
+    modal.querySelectorAll('[data-modal-close]').forEach(el => {
+      el.addEventListener('click', () => closeModal(modal));
+    });
+  });
+
+  // ESC schließt das aktuell offene Modal
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const open = document.querySelector('.modal.open');
+      if (open) closeModal(open);
+    }
+  });
+})();
+
+/* ---------- Ring-Gallery: Drag + 3D-Transformation ---------- */
+(function() {
+  const stage = document.getElementById('dragGallery');
+  const track = document.getElementById('dragTrack');
+  if (!stage || !track) return;
+
+  const items = Array.from(track.querySelectorAll('.ring-item'));
+  let isDown = false;
+  let startX = 0;
+  let scrollLeft = 0;
+
+  function updateRing() {
+    const viewportCenter = window.innerWidth / 2;
+
+    items.forEach((item) => {
+      const rect = item.getBoundingClientRect();
+      const itemCenter = rect.left + rect.width / 2;
+
+      const dist = (itemCenter - viewportCenter) / (window.innerWidth * 0.5);
+      const clamped = Math.max(-1.4, Math.min(1.4, dist));
+      const abs = Math.abs(clamped);
+
+      const rotateY = clamped * -28;
+      const rotateX = abs * 4;
+      const rotateZ = clamped * 2.5;
+
+      const scale = 1.1 - abs * 0.38;
+      const translateZ = -abs * 180;
+      const translateY = abs * 22;
+
+      const opacity = 1 - abs * 0.55;
+      const brightness = 1 - abs * 0.45;
+      const saturate = 1 - abs * 0.35;
+
+      item.style.transform = `
+        perspective(1200px)
+        translate3d(0, ${translateY}px, ${translateZ}px)
+        rotateY(${rotateY}deg)
+        rotateX(${rotateX}deg)
+        rotateZ(${rotateZ}deg)
+        scale(${scale})
+      `;
+      item.style.opacity = opacity.toFixed(3);
+      item.style.filter = `brightness(${brightness.toFixed(3)}) saturate(${saturate.toFixed(3)})`;
+      item.style.zIndex = String(Math.round((1 - abs) * 100));
+
+      if (abs < 0.18) {
+        item.classList.add('is-center');
+      } else {
+        item.classList.remove('is-center');
+      }
+    });
+  }
+
+  track.addEventListener('scroll', () => {
+    requestAnimationFrame(updateRing);
+  }, { passive: true });
+
+  window.addEventListener('resize', () => {
+    requestAnimationFrame(updateRing);
+  });
+
+  /* Maus-Drag */
+  stage.addEventListener('mousedown', (e) => {
+    isDown = true;
+    stage.classList.add('active');
+    startX = e.pageX - track.offsetLeft;
+    scrollLeft = track.scrollLeft;
+  });
+
+  stage.addEventListener('mouseleave', () => {
+    isDown = false;
+    stage.classList.remove('active');
+  });
+
+  stage.addEventListener('mouseup', () => {
+    isDown = false;
+    stage.classList.remove('active');
+  });
+
+  stage.addEventListener('mousemove', (e) => {
+    if (!isDown) return;
+    e.preventDefault();
+    const x = e.pageX - track.offsetLeft;
+    const walk = (x - startX) * 1.8;
+    track.scrollLeft = scrollLeft - walk;
+  });
+
+  /* Mausrad → horizontal */
+  stage.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      e.preventDefault();
+      track.scrollLeft += e.deltaY;
+    }
+  }, { passive: false });
+
+  /* Touch */
+  let touchStartX = 0;
+  let touchScrollLeft = 0;
+  stage.addEventListener('touchstart', (e) => {
+    touchStartX = e.touches[0].pageX;
+    touchScrollLeft = track.scrollLeft;
+  }, { passive: true });
+
+  stage.addEventListener('touchmove', (e) => {
+    const x = e.touches[0].pageX;
+    const walk = (touchStartX - x) * 1.5;
+    track.scrollLeft = touchScrollLeft + walk;
+  }, { passive: true });
+
+  /* Initiale Zentrierung auf das 1. Item */
+  function centerFirst() {
+    const first = items[0];
+    if (!first) return;
+    const target = first.offsetLeft - (track.clientWidth / 2) + (first.offsetWidth / 2);
+    track.scrollLeft = Math.max(0, target);
+    requestAnimationFrame(updateRing);
+  }
+
+  if (document.readyState === 'complete') {
+    centerFirst();
+  } else {
+    window.addEventListener('load', centerFirst);
+  }
+
+  setTimeout(updateRing, 100);
+  setTimeout(updateRing, 600);
+})();
+
+/* ---------- Scroll-Reveal ---------- */
+(function() {
+  const els = document.querySelectorAll('.reveal');
+  if (!('IntersectionObserver' in window)) {
+    els.forEach(el => el.classList.add('visible'));
+    return;
+  }
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('visible');
+        io.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.12, rootMargin: '0px 0px -60px 0px' });
+  els.forEach(el => io.observe(el));
+})();
+
+/* ---------- Parallax Hero + Crew ---------- */
+(function() {
+  const heroBg = document.getElementById('heroBg');
+  const crewImg = document.getElementById('crewImg');
+  let ticking = false;
+
+  function update() {
+    const y = window.scrollY;
+    const heroH = window.innerHeight;
+
+    if (heroBg && y < heroH) {
+      heroBg.style.transform = `scale(1.08) translateY(${y * 0.35}px)`;
+    }
+
+    if (crewImg) {
+      const rect = crewImg.parentElement.getBoundingClientRect();
+      if (rect.top < window.innerHeight && rect.bottom > 0) {
+        const progress = (window.innerHeight - rect.top) / (window.innerHeight + rect.height);
+        const offset = (progress - 0.5) * 40;
+        crewImg.style.transform = `scale(1.1) translateY(${offset}px)`;
+      }
+    }
+
+    ticking = false;
+  }
+
+  window.addEventListener('scroll', () => {
+    if (!ticking) {
+      requestAnimationFrame(update);
+      ticking = true;
+    }
+  }, { passive: true });
+
+  update();
+})();
+</script>
+
+</body>
+</html>

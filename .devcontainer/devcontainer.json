@@ -1,0 +1,13 @@
+{
+  "name": "AAP Wiki Live Testing",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-20-bookworm",
+  "postCreateCommand": "npm install",
+  "postStartCommand": "npm run dev -- --hostname 0.0.0.0 --port 3000",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "AAP Wiki App",
+      "onAutoForward": "openPreview"
+    }
+  }
+}

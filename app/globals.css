@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-display: "Libre Caslon Condensed", var(--font-cormorant), Georgia, serif;
+  --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+:root {
+  --bg: #0a0908;
+  --bg-soft: #131110;
+  --bg-elevated: #171411;
+  --text: #f2ede8;
+  --text-prose: rgba(242, 237, 232, 0.84);
+  --text-dim: rgba(242, 237, 232, 0.65);
+  --text-dimmer: rgba(242, 237, 232, 0.42);
+  --border: rgba(255, 255, 255, 0.11);
+
+  --aap-red: #c4170a;
+  --aap-red-hot: #e62310;
+  --aap-brown: #7a4a1e;
+  --aap-brown-warm: #9c5a24;
+  --aap-green: #4a8b3a;
+  --aap-green-bright: #4ab91e;
+
+  --aap-gradient: linear-gradient(
+    135deg,
+    var(--aap-red) 0%,
+    var(--aap-red) 45%,
+    var(--aap-brown-warm) 50%,
+    var(--aap-brown) 55%,
+    var(--aap-green) 60%,
+    var(--aap-green) 100%
+  );
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--bg);
+  color: var(--text);
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg);
+  color: var(--text);
+  font-weight: 300;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.grad-text {
+  background: var(--aap-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+.aap-gradient-bg {
+  background: var(--aap-gradient);
+}
+
+.aap-top-accent {
+  position: relative;
+}
+
+.aap-top-accent::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--aap-gradient);
+}
+
+.headline-balance {
+  text-wrap: balance;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

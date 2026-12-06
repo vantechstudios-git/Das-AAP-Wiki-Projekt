@@ -1,11 +1,111 @@
-<div align="center">
+# AAP Wiki — Austrian Anime Productions
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Das offizielle Wiki-, Lore- und Produktionsarchiv der **Austrian Anime Productions (AAP)** — vereint die AAP-Landing-Page-Ästhetik (Obsidian-Dark-Theme, Rot-Braun-Grün-Spektrum, kursive Serif-Typografie und 3D-Werk-Galerie) mit einem modernen, foundation-freien Fandom-Wiki-Framework.
 
-  <h1>Built with AI Studio</h2>
+---
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Features
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+- **Kein HTML erforderlich (Visueller Block-Editor):** Artikel bestehen aus modularen Blöcken (`Infobox`, `Überschrift`, `Textabsatz`, `Zitat`, `Liste`, `Einzelbild`, `Galerie/Slideshow`, `Spoiler-Trenner`, `Hotspot-Karte`).
+- **Moderne Fandom-UI-Architektur:**
+  - Fixierte Global-Leiste mit Live-Suche und direkter Artikelerstellung
+  - Community-Banner mit Dropdown-Navigation (`Erkunden`, `Charaktere`, `Filme / Bücher / Games`, `Welt & Systeme`) und Seitenzähler
+  - Schwebendes Artikelblatt mit linker Schnellaktionsleiste (Breitbild-/Theater-Modus, TOC-Sprung, Bearbeiten, Link kopieren) und einklappbarem Inhaltsverzeichnis
+- **Multi-Infoboxen & Tabber:** Getrennte Infoboxen pro Abschnitt (z. B. *Spoilerfrei* vs. *Im Detail*) inkl. umschaltbarer Bild-Tabs (`Haupt | URA`).
+- **Interaktives Spoiler-Gate:** Artikel lassen sich sauber in einen spoilerfreien Bereich und einen geschützten Detail-Bereich unterteilen.
+- **Custom Page Backgrounds:** Pro Seite direkt im Editor einstellbarer Hintergrund (Standard-Obsidian, Farbverlauf mit Presets/Color-Picker oder eigenes Hintergrundbild mit Abdunkelung und Weichzeichner).
+- **Wikitext-Importer:** Bestehender Fandom-Quelltext (`{{Infobox_Charakter|...}}`, `<tabber>`, `== Überschriften ==`, `[[Links]]`, `[[Kategorie:...]]`) lässt sich automatisch in strukturierte Blöcke umwandeln.
+- **Interaktive Hotspot-Karte & Lore-Graph:** Anklickbare Schauplätze auf Karten (inkl. Klick-zum-Platzieren-Editor) sowie ein interaktiver Beziehungsgraph aus automatischen Wiki-Links und kuratierten Relationen.
+- **Mediathek & Versionierung:** Bild-Upload mit `[ TEMP IMAGE ]`-Platzhaltern zur klaren Unterscheidung von echten Artworks sowie automatische Revisionshistorie mit Ein-Klick-Wiederherstellung.
 
-</div>
+---
+
+## Tech Stack
+
+- **Framework:** Next.js 15 (App Router, Server & Client Components)
+- **UI & Styling:** React 19, TypeScript, Tailwind CSS v4, Motion (`motion/react`), Lucide Icons
+- **Datenhaltung (aktueller Stand):** Server-seitige JSON-Persistenz (`data/wiki-db.json`) und lokaler Medien-Upload (`public/uploads/`)
+
+---
+
+## Lokal starten
+
+```bash
+# 1. Abhängigkeiten installieren
+npm install
+
+# 2. Entwicklungsserver starten (Port 3000)
+npm run dev
+```
+
+Die Anwendung läuft anschließend unter `http://localhost:3000`.
+
+### Verfügbare Skripte
+
+| Befehl | Beschreibung |
+| --- | --- |
+| `npm run dev` | Startet den Next.js-Dev-Server |
+| `npm run build` | Erstellt den Production-Build (`standalone`) |
+| `npm run start` | Startet den Production-Server |
+| `npm run lint` | Prüft den Code mit ESLint |
+| `npx tsc --noEmit` | Prüft alle TypeScript-Typen |
+
+---
+
+## Live-Testing über GitHub
+
+Da das AAP Wiki über echte Server-API-Routen (`/api/wiki`, `/api/media`) verfügt, unterstützt reines statisches Hosting (wie GitHub Pages) das Bearbeiten und Speichern nicht. Für **Live-Testing direkt über GitHub** sind folgende Optionen eingerichtet:
+
+### 1. GitHub Codespaces (1-Klick Live-Test mit vollem Speichern & Upload)
+Im Repository liegt unter `.devcontainer/devcontainer.json` eine fertige Codespaces-Konfiguration:
+1. Auf GitHub im Repository auf **Code → Codespaces → Create codespace on main** klicken.
+2. GitHub installiert automatisch alle Pakete und startet den Server auf **Port 3000**.
+3. Über die Port-Weiterleitung (auf *Public* oder *Private* stellbar) lässt sich die komplette Live-App inkl. Editor, Upload und JSON-Speicherung direkt im Team testen.
+
+### 2. GitHub Actions CI & Server-Smoke-Test
+Unter `.github/workflows/ci.yml` läuft bei jedem `push` und `pull_request` automatisch:
+- `npx tsc --noEmit` (TypeScript-Prüfung)
+- `npm run lint` (ESLint-Prüfung)
+- `npm run build` (Production-Build)
+- Live-Server-Start (`standalone`) mit automatischem HTTP-Smoke-Test auf `/` und `/api/wiki`
+
+### 3. Preview-Deployments (Vercel / Railway / Render)
+- **Vercel:** GitHub-Repo mit Vercel verbinden → jeder Push erzeugt sofort eine öffentliche Live-Preview-URL (ideal zum UI-Testen; Schreibzugriffe auf lokale JSON-Dateien sind auf Serverless-Plattformen jedoch flüchtig).
+- **Railway / Render (mit Persistent Volume):** Ideal für dauerhaftes Live-Testing inkl. gespeicherter Artikel und Uploads, indem `data/` und `public/uploads/` als Volume gemountet werden.
+
+---
+
+## Projektstruktur
+
+```text
+app/
+  api/wiki/route.ts      # REST-Endpunkt für Artikel, Kategorien, Karten, Relationen & Versionen
+  api/media/route.ts     # Medienbibliothek & Bild-Upload
+  layout.tsx             # Globales Layout, Metadaten & Schriften
+  page.tsx               # Server-Einstiegspunkt (lädt Initialdaten)
+components/
+  WikiShell.tsx          # Global-Bar, Fandom-Banner, Hintergrund-Layer & Navigation
+  FrontPageView.tsx      # AAP Hero, 3D-Ring-Galerie, Sagas & Wichtige Artikel
+  ArticleReader.tsx      # Artikelansicht, Quick-Rail, TOC, Spoiler-Gate & Versionen
+  BlockEditor.tsx        # Visueller Block-Editor, Wikitext-Importer & Custom Background
+  InfoboxCard.tsx        # Infobox-Renderer mit Tabber-Umschaltung
+  HotspotMapView.tsx     # Interaktive Weltkarte mit Pin-Editor
+  LoreGraphView.tsx      # Beziehungsgraph
+  CategoriesView.tsx     # Kategorien-Übersicht & -Verwaltung
+  MediaPickerModal.tsx   # Mediathek & Upload-Dialog
+lib/
+  seed-data.ts           # Startinhalte (Rodriguez Sanchez, Bad Vöslau, Werke, Sagas)
+  slug.ts                # Isomorphe Slug- & Wiki-Link-Helfer
+  wikitext-importer.ts   # Parser für Fandom-Wikitext
+  wiki-store.ts          # Atomare JSON-Persistenz
+public/temp/             # Eindeutig markierte [ TEMP IMAGE ] Platzhalter-Grafiken
+```
+
+---
+
+## Geplante nächste Ausbaustufen (Roadmap)
+
+- [ ] **Mitglieder-Accounts & Rollen (RBAC):** Öffentliches Nur-Lese-Wiki für Gäste, geschütztes Editieren/Moderieren für angemeldete AAP-Mitglieder
+- [ ] **Cloud-Datenbank & Object Storage:** Umstellung von `data/wiki-db.json` und lokalem Upload auf Postgres/Firestore + Cloud-Bucket
+- [ ] **Direkte Artikel-Routen (`/wiki/[slug]`):** Teilbare Permalinks, OpenGraph-Metadaten pro Artikel und SEO
+- [ ] **Community & Redaktion:** Globale „Letzte Änderungen“-Chronik, Vorlagen-Manager, Diskussionsbereich und DE/EN-Sprachumschaltung

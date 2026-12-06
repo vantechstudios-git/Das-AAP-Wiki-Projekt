@@ -1,0 +1,6 @@
+{
+  "name": "AAP Wiki",
+  "description": "Modernes Lore- & Produktionsarchiv für das AAP-Universum mit visuellem Block-Editor, Infoboxen, interaktiven Karten und Beziehungsgraph.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

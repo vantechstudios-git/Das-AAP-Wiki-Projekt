@@ -1,0 +1,59 @@
+name: AAP Wiki CI & Live Smoke Test
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Build Next.js production bundle
+        run: npm run build
+
+      - name: Live server smoke test
+        run: |
+          cp -r public .next/standalone/public
+          mkdir -p .next/standalone/.next
+          cp -r .next/static .next/standalone/.next/static
+          PORT=3000 HOSTNAME=127.0.0.1 node .next/standalone/server.js &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID || true" EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/api/wiki > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+
+          echo "Checking homepage..."
+          curl -fsS http://127.0.0.1:3000/ | grep -q "AAP"
+
+          echo "Checking wiki API..."
+          curl -fsS http://127.0.0.1:3000/api/wiki | grep -q "rodriguez-sanchez"
+
+          echo "Checking media API..."
+          curl -fsS http://127.0.0.1:3000/api/media | grep -q "temp-rodriguez-haupt.svg"
+
+          echo "All live smoke checks passed!"
