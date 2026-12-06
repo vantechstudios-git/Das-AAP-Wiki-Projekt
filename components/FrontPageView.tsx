@@ -286,14 +286,7 @@ export function FrontPageView({
                       ))
                     ) : (
                       <div className="p-4 text-xs text-[#F2EDE8]/65">
-                        <p>Kein Artikel zu „{query}“ gefunden.</p>
-                        <button
-                          type="button"
-                          onClick={() => onNavigatePage('', query.trim())}
-                          className="mt-2 font-semibold text-[#F0715E] hover:underline cursor-pointer"
-                        >
-                          + Artikel „{query.trim()}“ direkt anlegen
-                        </button>
+                        <p>Kein Artikel zu „{query}“ im Kanon gefunden.</p>
                       </div>
                     )}
                   </div>

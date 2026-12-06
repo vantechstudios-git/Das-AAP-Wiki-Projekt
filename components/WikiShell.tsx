@@ -18,6 +18,7 @@ import {
   ArrowRight,
   ChevronDown,
   Compass,
+  ExternalLink,
   FolderTree,
   MapPin,
   Menu,
@@ -292,6 +293,17 @@ export function WikiShell({ initialDb }: WikiShellProps) {
             <span className="hidden sm:inline-flex items-center rounded-full border border-[#4AB91E]/40 bg-[#4AB91E]/10 px-3 py-1 text-[11px] font-semibold text-[#5CD62E] whitespace-nowrap shrink-0">
               Klickbare Testview
             </span>
+
+            <a
+              href="https://vantechstudios-git.github.io/Das-AAP-Wiki-Projekt/"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Offizielle Live-Version auf GitHub Pages öffnen"
+              className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E]/60 hover:text-[#5CD62E] transition-colors whitespace-nowrap shrink-0"
+            >
+              <ExternalLink className="h-3 w-3 text-[#4AB91E]" />
+              <span>GitHub Pages</span>
+            </a>
 
             <button
               type="button"
@@ -819,6 +831,24 @@ export function WikiShell({ initialDb }: WikiShellProps) {
               >
                 Wiki-Archiv
               </button>
+              <a
+                href="https://vantechstudios-git.github.io/Das-AAP-Wiki-Projekt/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-[#5CD62E] inline-flex items-center gap-1 transition-colors"
+              >
+                <span>GitHub Pages</span>
+                <ExternalLink className="h-3 w-3 text-[#4AB91E]" />
+              </a>
+              <a
+                href="https://github.com/vantechstudios-git/Das-AAP-Wiki-Projekt"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-[#5CD62E] inline-flex items-center gap-1 transition-colors"
+              >
+                <span>GitHub Repo</span>
+                <ExternalLink className="h-3 w-3 text-[#4AB91E]" />
+              </a>
               <button
                 type="button"
                 onClick={() => setLegalModal('impressum')}

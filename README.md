@@ -1,46 +1,36 @@
-# AAP Wiki — Klickbare GitHub-Testview (Austrian Anime Productions)
+# AAP Wiki — Austrian Anime Productions
 
-Die offizielle, interaktive Test-Übersicht des **AAP-Wikis (Austrian Anime Productions)** für GitHub Pages — vereint die AAP-Landing-Page-Ästhetik (Obsidian-Dark-Theme, Rot-Braun-Grün-Spektrum, Caslon-Serif-Typografie und 3D-Werk-Galerie) mit einer modernen, foundation-freien Fandom-Wiki-Architektur.
+Offizielle interaktive Wiki- und Lore-Übersicht des **AAP-Universums (Austrian Anime Productions)**.
 
----
-
-## Live-Testing über GitHub Pages (1-Klick Setup)
-
-Dieses Repository ist so konfiguriert, dass es bei jedem Push automatisch eine **vollständig anklickbare Testview** auf GitHub Pages bereitstellt:
-
-1. Gehe in deinem GitHub-Repository auf **Settings → Pages**.
-2. Wähle unter **Build and deployment → Source** den Eintrag **GitHub Actions** aus.
-3. Sobald der Workflow `.github/workflows/pages.yml` durchgelaufen ist, ist deine klickbare Testview unter `https://<dein-nutzername>.github.io/<repo-name>/` öffentlich erreichbar.
+🌐 **Live-Wiki auf GitHub Pages:**  
+👉 **[https://vantechstudios-git.github.io/Das-AAP-Wiki-Projekt/](https://vantechstudios-git.github.io/Das-AAP-Wiki-Projekt/)**
 
 ---
 
-## Was lässt sich in der Testview interaktiv ausprobieren?
+## Über das Projekt
 
-- **3D-Ring-Galerie („Die Werke“):** Ziehe die Film-, Buch- und Spiele-Cover per Maus/Touch im 3D-Karussell und klicke auf ein Werk, um direkt in den zugehörigen Wiki-Artikel zu springen.
-- **Leitartikel *Rodriguez Sanchez*:**
-  - Multi-Infoboxen mit umschaltbarem **Tabber** (`GadW (Ingame)`, `Haupt`, `URA`)
-  - **Interaktives Spoiler-Gate:** Klicke auf „Spoiler-Bereich aufdecken“, um die geheimen Gezeitenzauber und kosmischen Hintergründe freizuschalten
-  - Verknüpfte Wiki-Links zu *Anderson*, *Bad Vöslau*, *Ewige Bibliothek*, *Jason Black* und *Magiefarben*
-  - **Custom Page Background:** Düsterer Blutrot-/Smaragd-Farbverlauf hinter dem Artikelblatt
-- **Interaktive Weltkarte (*Untergrundreich Bad Vöslau*):**
-  - Klicke auf die nummerierten Hotspot-Pins der Kavernen (GP Tower, Ewige Bibliothek, Raceways Arena, Kristallkavernen, Obere Bastion)
-  - Lies die Zonendetails und springe mit einem Klick in den Artikel
+Das AAP Wiki vereint die filmische AAP-Landing-Page-Ästhetik (Obsidian-Dark-Theme, Rot-Braun-Grün-Farbharmonie, Caslon-Serif-Typografie und interaktive 3D-Ring-Galerie) mit einer modernen, foundation-freien Fandom-Wiki-Architektur.
+
+### Interaktive Features in der Live-Ansicht
+
+- **3D-Ring-Galerie („Die Werke“):** 3D-Karussell mit physikbasiertem Dragging für Filme, Bücher und Spiele der AAP. Direkter Sprung in die jeweiligen Wiki-Artikel per Klick.
+- **Charakter-Dossier *Rodriguez Sanchez*:**
+  - Mehrteilige Infoboxen mit umschaltbaren Tabbern (`GadW (Ingame)`, `Haupt`, `URA`)
+  - **Spoiler-Gate:** Interaktives Aufdecken geheimer Gezeitenzauber und kosmischer Hintergründe
+  - Semantische Wiki-Links zu *Anderson*, *Bad Vöslau*, *Ewige Bibliothek*, *Jason Black* und *Magiefarben*
+  - Individuelles Page-Theme mit atmosphärischem Farbverlauf
+- **Interaktive Kavernen-Karte (*Untergrundreich Bad Vöslau*):**
+  - Klickbare Hotspot-Pins (GP Tower, Ewige Bibliothek, Raceways Arena, Kristallkavernen, Obere Bastion) mit direkter Zonen- und Artikelverknüpfung
 - **Lore Overview Graph:**
-  - Interaktives Beziehungsnetzwerk aus kanonischen Relationen und automatischen Wiki-Links
-  - Filtere nach *Charaktere*, *Orte*, *Werke* oder *Systeme*
-  - Klicke auf Knoten, um Verbindungen hervorzuheben und Details anzuzeigen
-- **Kategorien-Portal:**
-  - Alle 7 AAP-Hauptkategorien (*Hauptcharaktere*, *Eigen*, *Orte*, *Filme*, *Spiele*, *Bücher*, *Magiesysteme*) durchstöbern
-- **Fandom-Header & Navigation:**
-  - Globale Suchleiste mit Sofort-Trefferliste
-  - Dropdown-Reiter (`Erkunden`, `Charaktere`, `Filme / Bücher / Games`, `Welt & Systeme`)
-  - „Zufällig“-Button zum Entdecken von Artikeln
-  - Schnelltasten für Breitbild-/Theater-Modus, Inhaltsverzeichnis und Link-Kopieren
-  - Impressum & Datenschutz nach österreichischem Recht (Lukas Forstner / Vantech Studios)
+  - Dynamisches Beziehungsnetzwerk mit Knoten für Charaktere, Orte, Werke und Magiesysteme
+- **Kategorien-System & Volltextsuche:**
+  - Filterung nach AAP-Kategorien sowie Sofortsuche über alle Artikel und Zusammenfassungen
+- **Rechtliches:**
+  - Integriertes Impressum und Datenschutz nach österreichischem Recht (Lukas Forstner / Vantech Studios)
 
 ---
 
-## Lokal testen
+## Lokale Entwicklung
 
 ```bash
 # Abhängigkeiten installieren
@@ -48,12 +38,9 @@ npm install
 
 # Entwicklungsserver starten (Port 3000)
 npm run dev
-```
 
-### Statischen Pages-Build lokal prüfen
-
-```bash
+# Statischen GitHub-Pages-Export erstellen
 npm run build:pages
 ```
 
-Der fertige statische Build liegt anschließend im Ordner `out/` und kann mit jedem statischen Webserver (z. B. `npx serve out`) betrachtet werden.
+Der statische Export wird im Verzeichnis `out/` generiert.
