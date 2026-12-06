@@ -1,84 +1,267 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useWikiAuth } from '@/lib/auth-context';
-import {
-  findKollektivAccount,
-  KOLLEKTIV_ACCOUNTS,
-  ROLE_LABELS,
-  UserRole,
-  WikiUser,
-} from '@/types/auth';
+import { KOLLEKTIV_ACCOUNTS, ROLE_LABELS } from '@/types/auth';
 import {
   Check,
+  Copy,
   Crown,
-  Feather,
-  Key,
+  Download,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
   LogIn,
   LogOut,
-  Search,
+  RefreshCw,
+  RotateCcw,
   Shield,
   Sparkles,
-  User,
+  Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 
 interface MemberLoginModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onExportArchive?: () => void;
+  onImportArchive?: (jsonText: string) => boolean;
+  onResetArchive?: () => void;
 }
 
-export function MemberLoginModal({ isOpen, onClose }: MemberLoginModalProps) {
-  const { user, isLoggedIn, loginAsDemo, login, logout } = useWikiAuth();
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedRole, setSelectedRole] = useState<UserRole>('member');
+const PASSWORD_WORDS = [
+  'Kaverne',
+  'Sektor',
+  'Voeslau',
+  'Archiv',
+  'Tower',
+  'Chronik',
+  'Aether',
+  'Kodex',
+  'Siegel',
+  'Beacon',
+];
+
+const SAFE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+
+function generateReadableStrongPassword(): string {
+  const bytes = new Uint32Array(12);
+  window.crypto.getRandomValues(bytes);
+  const word = PASSWORD_WORDS[bytes[0] % PASSWORD_WORDS.length];
+  const digits = String(1000 + (bytes[1] % 9000));
+  let suffix = '';
+  for (let i = 2; i < 8; i += 1) {
+    suffix += SAFE_CHARS[bytes[i] % SAFE_CHARS.length];
+  }
+  return `AAP-${word}-${digits}-${suffix}`;
+}
+
+export function MemberLoginModal({
+  isOpen,
+  onClose,
+  onExportArchive,
+  onImportArchive,
+  onResetArchive,
+}: MemberLoginModalProps) {
+  const {
+    user,
+    isLoggedIn,
+    authStatus,
+    refreshAuthStatus,
+    loginWithPassword,
+    bootstrapFirstAdmin,
+    setAccountPassword,
+    clearAccountPassword,
+    logout,
+  } = useWikiAuth();
+
+  // Login form state
+  const [loginUsername, setLoginUsername] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+
+  // First-run webhoster setup state
+  const [setupUsername, setSetupUsername] = useState(KOLLEKTIV_ACCOUNTS[0]?.username || 'LuYeet');
+  const [setupPassword, setSetupPassword] = useState('');
+  const [setupConfirm, setSetupConfirm] = useState('');
+  const [showSetupPassword, setShowSetupPassword] = useState(false);
+
+  // Admin account password management state
+  const [editingAccount, setEditingAccount] = useState<string | null>(null);
+  const [accountNewPassword, setAccountNewPassword] = useState('');
+  const [showAccountPassword, setShowAccountPassword] = useState(false);
+  const [confirmClearTarget, setConfirmClearTarget] = useState<string | null>(null);
+  const [oneTimeShareBox, setOneTimeShareBox] = useState<{
+    username: string;
+    password: string;
+  } | null>(null);
+  const [copiedShare, setCopiedShare] = useState(false);
+
+  // General UI state
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    refreshAuthStatus().then(() => {
+      if (!active) return;
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, refreshAuthStatus]);
 
   if (!isOpen) return null;
 
-  const filteredMembers = KOLLEKTIV_ACCOUNTS.filter((acc) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase().trim();
-    return (
-      acc.username.toLowerCase().includes(q) ||
-      acc.displayName.toLowerCase().includes(q) ||
-      (acc.title && acc.title.toLowerCase().includes(q))
-    );
-  });
-
-  const exactMatch = findKollektivAccount(searchQuery);
-
-  const handleSelectAccount = (account: WikiUser) => {
-    loginAsDemo(account.username);
-    setFeedbackMsg(`Erfolgreich als ${account.displayName} angemeldet.`);
-    setTimeout(() => {
-      setFeedbackMsg(null);
-      onClose();
-    }, 450);
+  const handleClose = () => {
+    setErrorMsg(null);
+    setFeedbackMsg(null);
+    setLoginPassword('');
+    setSetupPassword('');
+    setSetupConfirm('');
+    setAccountNewPassword('');
+    setEditingAccount(null);
+    setOneTimeShareBox(null);
+    setConfirmClearTarget(null);
+    setConfirmReset(false);
+    onClose();
   };
 
-  const handleFormSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!searchQuery.trim()) return;
+    setErrorMsg(null);
+    setFeedbackMsg(null);
+    setIsSubmitting(true);
+    const res = await loginWithPassword(loginUsername.trim(), loginPassword);
+    setIsSubmitting(false);
 
-    if (exactMatch) {
-      handleSelectAccount(exactMatch);
+    if (!res.ok) {
+      setErrorMsg(res.error || 'Benutzername oder Passwort ungültig.');
       return;
     }
 
-    login(searchQuery.trim(), searchQuery.trim(), selectedRole);
-    setFeedbackMsg(`Angemeldet als ${searchQuery.trim()}.`);
-    setTimeout(() => {
-      setFeedbackMsg(null);
-      onClose();
-    }, 450);
+    setLoginPassword('');
+    setFeedbackMsg('Erfolgreich als Kollektiv-Admin angemeldet.');
   };
+
+  const handleBootstrapSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setFeedbackMsg(null);
+
+    if (setupPassword.length < 8) {
+      setErrorMsg('Das Passwort muss mindestens 8 Zeichen lang sein.');
+      return;
+    }
+    if (setupPassword !== setupConfirm) {
+      setErrorMsg('Die beiden Passwörter stimmen nicht überein.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    const res = await bootstrapFirstAdmin(setupUsername, setupPassword);
+    setIsSubmitting(false);
+
+    if (!res.ok) {
+      setErrorMsg(res.error || 'Erst-Einrichtung fehlgeschlagen.');
+      return;
+    }
+
+    setOneTimeShareBox({ username: setupUsername, password: setupPassword });
+    setSetupPassword('');
+    setSetupConfirm('');
+    setFeedbackMsg('Erst-Einrichtung abgeschlossen. Du kannst nun weitere Kollektiv-Passwörter festlegen.');
+  };
+
+  const handleSaveAccountPassword = async (targetUsername: string) => {
+    setErrorMsg(null);
+    setFeedbackMsg(null);
+
+    if (accountNewPassword.length < 8) {
+      setErrorMsg('Das Passwort muss mindestens 8 Zeichen lang sein.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    const res = await setAccountPassword(targetUsername, accountNewPassword);
+    setIsSubmitting(false);
+
+    if (!res.ok) {
+      setErrorMsg(res.error || 'Passwort konnte nicht gespeichert werden.');
+      return;
+    }
+
+    setOneTimeShareBox({ username: targetUsername, password: accountNewPassword });
+    setCopiedShare(false);
+    setAccountNewPassword('');
+    setEditingAccount(null);
+    setFeedbackMsg(`Passwort für ${targetUsername} geschützt gespeichert.`);
+  };
+
+  const handleClearAccountPassword = async (targetUsername: string) => {
+    setErrorMsg(null);
+    setFeedbackMsg(null);
+    setIsSubmitting(true);
+    const res = await clearAccountPassword(targetUsername);
+    setIsSubmitting(false);
+    setConfirmClearTarget(null);
+
+    if (!res.ok) {
+      setErrorMsg(res.error || 'Passwort konnte nicht entfernt werden.');
+      return;
+    }
+
+    setFeedbackMsg(`Passwort für ${targetUsername} zurückgesetzt.`);
+  };
+
+  const handleCopyShareCredentials = async () => {
+    if (!oneTimeShareBox) return;
+    const text = `AAP Wiki Zugangsdaten\nBenutzername: ${oneTimeShareBox.username}\nPasswort: ${oneTimeShareBox.password}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedShare(true);
+      setTimeout(() => setCopiedShare(false), 2000);
+    } catch {
+      setErrorMsg('Zwischenablage nicht verfügbar – bitte manuell kopieren.');
+    }
+  };
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !onImportArchive) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        const ok = onImportArchive(reader.result);
+        setFeedbackMsg(
+          ok
+            ? 'Wiki-Archiv erfolgreich importiert.'
+            : 'Ungültige JSON-Archivdatei.'
+        );
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const serverReady = authStatus?.serverAuthAvailable ?? null;
+  const needsBootstrap =
+    serverReady === true &&
+    !isLoggedIn &&
+    !authStatus?.initialized &&
+    !authStatus?.hasEnvPasscode;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      onClick={onClose}
+      onClick={handleClose}
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#050403]/85 p-4 backdrop-blur-md"
     >
       <div
@@ -88,21 +271,25 @@ export function MemberLoginModal({ isOpen, onClose }: MemberLoginModalProps) {
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-white/10 p-6 pb-5">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="block text-[11px] font-semibold tracking-[0.26em] uppercase text-[#4AB91E]">
                 Austrian Anime Productions
               </span>
               <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-[#F2EDE8]/70">
-                8 Kollektiv-Accounts
+                8 Admin-Accounts · Passwortgeschützt
               </span>
             </div>
             <h2 className="mt-1 font-display italic text-2xl sm:text-3xl font-semibold text-[#F2EDE8]">
-              Mitglieder-Authentifizierung
+              {isLoggedIn
+                ? 'Admin- & Passwort-Verwaltung'
+                : needsBootstrap
+                ? 'Webhoster Erst-Einrichtung'
+                : 'Kollektiv-Anmeldung'}
             </h2>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Schließen"
             className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/[0.03] text-[#F2EDE8]/80 hover:bg-[#C4170A] hover:text-white transition-colors cursor-pointer"
           >
@@ -111,204 +298,558 @@ export function MemberLoginModal({ isOpen, onClose }: MemberLoginModalProps) {
         </div>
 
         {/* Scrollable Body */}
-        <div className="space-y-6 overflow-y-auto p-6 text-xs text-[#F2EDE8]/80">
-          {/* Explanation Banner */}
-          <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4 text-xs leading-relaxed text-[#F2EDE8]/75">
+        <div className="space-y-5 overflow-y-auto p-6 text-xs text-[#F2EDE8]/80">
+          {/* Status / Security Info */}
+          <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4 leading-relaxed text-[#F2EDE8]/75">
             <p>
-              <strong className="text-[#F2EDE8]">Öffentlichkeit vs. Kollektiv:</strong> Nicht angemeldete Besucher
-              sehen das AAP-Wiki als rein klickbare Leseansicht ohne Edit-Buttons. Kollektiv-Mitglieder schalten durch
-              ihren Login Autorenrechte für Infoboxen, Kavernen-Karten, Lore-Graph und Dossiers frei.
+              <strong className="text-[#F2EDE8]">Geschützter Admin-Zugang:</strong> Alle 8 Kollektiv-Mitglieder
+              besitzen eigene Admin-Konten mit individuellem, serverseitig gehashtem Passwort. Öffentliche Besucher
+              sehen ausschließlich die schreibgeschützte Leseansicht.
             </p>
           </div>
 
-          {/* If already logged in */}
-          {isLoggedIn && user ? (
-            <div className="space-y-4 rounded-xl border border-[#4AB91E]/30 bg-[#4AB91E]/10 p-5">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#4AB91E]/25 text-[#5CD62E] font-display text-lg font-bold">
-                    {user.role === 'admin' ? (
-                      <Crown className="h-6 w-6" />
-                    ) : user.role === 'editor' ? (
-                      <Feather className="h-6 w-6" />
-                    ) : (
-                      <Shield className="h-6 w-6" />
-                    )}
+          {/* Static-only Hosting Notice */}
+          {serverReady === false && (
+            <div className="space-y-2 rounded-xl border border-[#E62310]/40 bg-[#C4170A]/10 p-4 text-xs text-[#F2EDE8]/85">
+              <div className="flex items-center gap-2 font-semibold text-[#F0715E]">
+                <Lock className="h-4 w-4" />
+                <span>Statische Vorschau (kein Node.js-Auth-Server aktiv)</span>
+              </div>
+              <p className="leading-relaxed text-[#F2EDE8]/75">
+                Auf rein statischem Hosting (z. B. GitHub Pages oder klassischem PHP/HTML-Webspace) ist kein
+                Passwort-Backend aktiv. Starte das Projekt über Node.js (<code className="text-[#5CD62E]">npm start</code>{' '}
+                bzw. auf deinem Server), um Passwörter zu setzen und dich anzumelden.
+              </p>
+            </div>
+          )}
+
+          {/* Error & Feedback Banners */}
+          {errorMsg && (
+            <div className="rounded-xl border border-[#E62310]/50 bg-[#C4170A]/15 px-4 py-3 text-xs font-medium text-[#F0715E]">
+              {errorMsg}
+            </div>
+          )}
+          {feedbackMsg && (
+            <div className="rounded-xl border border-[#4AB91E]/50 bg-[#4AB91E]/15 px-4 py-3 text-xs font-medium text-[#5CD62E]">
+              {feedbackMsg}
+            </div>
+          )}
+
+          {/* One-time Share Credentials Box */}
+          {oneTimeShareBox && isLoggedIn && (
+            <div className="space-y-2.5 rounded-xl border border-[#4AB91E]/50 bg-[#4AB91E]/10 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-semibold text-[#5CD62E]">
+                  <KeyRound className="h-4 w-4" />
+                  <span>Einmalige Weitergabe-Ansicht (wird nicht im Klartext gespeichert)</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOneTimeShareBox(null)}
+                  className="text-[11px] text-[#F2EDE8]/60 hover:text-white cursor-pointer"
+                >
+                  Ausblenden
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#0A0908] px-3.5 py-2.5 font-mono text-xs">
+                <div className="space-y-0.5">
+                  <div>
+                    <span className="text-[#F2EDE8]/50">Username: </span>
+                    <span className="text-[#F2EDE8] font-semibold">{oneTimeShareBox.username}</span>
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
-                      <p className="font-display italic text-xl font-semibold text-[#F2EDE8]">
-                        {user.displayName}
-                      </p>
-                      <span className="rounded-full bg-[#4AB91E]/20 border border-[#4AB91E]/40 px-2 py-0.5 text-[10px] font-semibold text-[#5CD62E]">
-                        {ROLE_LABELS[user.role]}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[#F2EDE8]/60 mt-0.5">
-                      Username: <code className="text-[#4AB91E]">@{user.username}</code> · {user.title}
-                    </p>
+                    <span className="text-[#F2EDE8]/50">Passwort: </span>
+                    <span className="text-[#5CD62E] font-semibold">{oneTimeShareBox.password}</span>
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={handleCopyShareCredentials}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#4AB91E]/40 bg-[#4AB91E]/15 px-3 py-1.5 text-[11px] font-sans font-semibold text-[#5CD62E] hover:bg-[#4AB91E]/25 cursor-pointer"
+                >
+                  {copiedShare ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  <span>{copiedShare ? 'Kopiert' : 'Kopieren'}</span>
+                </button>
+              </div>
+            </div>
+          )}
 
-                <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-[#4AB91E]/20 px-2.5 py-1 text-[11px] font-medium text-[#5CD62E]">
-                  <Check className="h-3 w-3" />
-                  Redaktion aktiv
+          {/* Case 1: First-run Bootstrap Setup */}
+          {needsBootstrap && (
+            <form
+              onSubmit={handleBootstrapSubmit}
+              className="space-y-4 rounded-xl border border-[#4AB91E]/35 bg-[#0A0908]/75 p-5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Shield className="h-4 w-4 text-[#4AB91E]" />
+                  <h3 className="font-semibold text-sm text-[#F2EDE8]">
+                    Ersten Webhoster-Admin einrichten
+                  </h3>
+                </div>
+                <span className="rounded-full bg-[#4AB91E]/20 px-2.5 py-0.5 text-[10px] font-semibold text-[#5CD62E]">
+                  Einmaliges Setup
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
-                <p className="text-[11px] text-[#F2EDE8]/60">
-                  Du kannst alle Artikel, Kavernen-Zonen und Lore-Relationen des Universums editieren.
-                </p>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      logout();
-                      setFeedbackMsg('Abgemeldet. Wiki läuft im Gastmodus.');
-                      setTimeout(() => setFeedbackMsg(null), 1200);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#C4170A]/50 bg-[#C4170A]/20 px-4 py-2 text-xs font-semibold text-[#F0715E] hover:bg-[#C4170A] hover:text-white transition-colors cursor-pointer"
+              <p className="text-[11px] text-[#F2EDE8]/65 leading-relaxed">
+                Es ist noch kein Konto-Passwort hinterlegt. Lege jetzt das Passwort für deinen ersten Admin-Account
+                fest — danach kannst du eingeloggt die Passwörter für alle übrigen 7 Kollektiv-Konten vergeben.
+              </p>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/60">
+                    Dein Admin-Username
+                  </label>
+                  <select
+                    value={setupUsername}
+                    onChange={(e) => setSetupUsername(e.target.value)}
+                    className="w-full rounded-xl border border-white/15 bg-[#131110] px-3.5 py-2.5 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
                   >
-                    <LogOut className="h-3.5 w-3.5" />
-                    <span>Abmelden</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white transition-transform hover:-translate-y-0.5 cursor-pointer"
-                  >
-                    <span>Zum Wiki</span>
-                  </button>
+                    {KOLLEKTIV_ACCOUNTS.map((acc) => (
+                      <option key={acc.id} value={acc.username}>
+                        {acc.username} — {acc.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/60">
+                      Neues Passwort (min. 8 Zeichen)
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showSetupPassword ? 'text' : 'password'}
+                        value={setupPassword}
+                        onChange={(e) => setSetupPassword(e.target.value)}
+                        autoComplete="new-password"
+                        required
+                        minLength={8}
+                        placeholder="Passwort wählen…"
+                        className="w-full rounded-xl border border-white/15 bg-[#131110] px-3.5 py-2.5 pr-9 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSetupPassword((v) => !v)}
+                        aria-label="Passwort anzeigen"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#F2EDE8]/50 hover:text-white cursor-pointer"
+                      >
+                        {showSetupPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/60">
+                      Passwort bestätigen
+                    </label>
+                    <input
+                      type={showSetupPassword ? 'text' : 'password'}
+                      value={setupConfirm}
+                      onChange={(e) => setSetupConfirm(e.target.value)}
+                      autoComplete="new-password"
+                      required
+                      minLength={8}
+                      placeholder="Passwort wiederholen…"
+                      className="w-full rounded-xl border border-white/15 bg-[#131110] px-3.5 py-2.5 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
-          ) : null}
 
-          {/* Quick 1-Click Kollektiv Member Selection Grid */}
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <span className="font-semibold uppercase tracking-wider text-[#F2EDE8]/60 text-[11px]">
-                Offizielle Kollektiv-Accounts (1-Klick Login)
-              </span>
-              <span className="text-[11px] text-[#F2EDE8]/40">Klicke zum Einloggen</span>
-            </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pw = generateReadableStrongPassword();
+                    setSetupPassword(pw);
+                    setSetupConfirm(pw);
+                    setShowSetupPassword(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.04] px-3 py-2 text-[11px] font-medium text-[#F2EDE8]/85 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[#4AB91E]" />
+                  <span>Sicheres Passwort generieren</span>
+                </button>
 
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {filteredMembers.map((member) => {
-                const isCurrent = user?.username.toLowerCase() === member.username.toLowerCase();
-                return (
-                  <button
-                    key={member.id}
-                    type="button"
-                    onClick={() => handleSelectAccount(member)}
-                    className={`group relative flex items-start gap-3 rounded-xl border p-3 text-left transition-all cursor-pointer ${
-                      isCurrent
-                        ? 'border-[#4AB91E] bg-[#4AB91E]/15 shadow-[0_0_15px_rgba(74,185,30,0.15)]'
-                        : 'border-white/10 bg-white/[0.03] hover:border-[#4AB91E]/60 hover:bg-white/[0.06]'
-                    }`}
-                  >
-                    <div
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-bold text-xs ${
-                        member.role === 'admin'
-                          ? 'bg-[#C4170A]/25 text-[#F0715E]'
-                          : member.role === 'editor'
-                          ? 'bg-[#4AB91E]/25 text-[#5CD62E]'
-                          : 'bg-white/10 text-[#F2EDE8]'
-                      }`}
+                <button
+                  type="submit"
+                  disabled={isSubmitting || setupPassword.length < 8}
+                  className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white transition-opacity disabled:opacity-40 cursor-pointer"
+                >
+                  <Shield className="h-3.5 w-3.5" />
+                  <span>{isSubmitting ? 'Speichere…' : 'Erst-Admin aktivieren'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Case 2: Standard Username + Password Login (No 1-Click Login) */}
+          {serverReady === true && !isLoggedIn && !needsBootstrap && (
+            <form
+              onSubmit={handleLoginSubmit}
+              className="space-y-4 rounded-xl border border-white/15 bg-[#0A0908]/75 p-5"
+            >
+              <div className="flex items-center gap-2 text-[#F2EDE8]">
+                <Lock className="h-4 w-4 text-[#4AB91E]" />
+                <h3 className="font-semibold text-sm">Mit Benutzername &amp; Passwort anmelden</h3>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/60">
+                    Benutzername
+                  </label>
+                  <input
+                    type="text"
+                    value={loginUsername}
+                    onChange={(e) => setLoginUsername(e.target.value)}
+                    autoComplete="username"
+                    required
+                    placeholder="Kollektiv-Username eingeben…"
+                    className="w-full rounded-xl border border-white/15 bg-[#131110] px-3.5 py-2.5 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/35 focus:border-[#4AB91E] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/60">
+                    Passwort
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showLoginPassword ? 'text' : 'password'}
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      autoComplete="current-password"
+                      required
+                      placeholder="Persönliches Konto-Passwort…"
+                      className="w-full rounded-xl border border-white/15 bg-[#131110] px-3.5 py-2.5 pr-9 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/35 focus:border-[#4AB91E] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLoginPassword((v) => !v)}
+                      aria-label="Passwort anzeigen"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#F2EDE8]/50 hover:text-white cursor-pointer"
                     >
-                      {member.role === 'admin' ? (
-                        <Crown className="h-4 w-4" />
-                      ) : member.role === 'editor' ? (
-                        <Feather className="h-4 w-4" />
-                      ) : (
-                        <User className="h-4 w-4" />
-                      )}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E] truncate">
-                          {member.displayName}
-                        </span>
-                        <span
-                          className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${
-                            member.role === 'admin'
-                              ? 'bg-[#C4170A]/20 text-[#F0715E]'
-                              : member.role === 'editor'
-                              ? 'bg-[#4AB91E]/20 text-[#5CD62E]'
-                              : 'bg-white/10 text-[#F2EDE8]/60'
-                          }`}
-                        >
-                          {member.role === 'admin'
-                            ? 'Admin'
-                            : member.role === 'editor'
-                            ? 'Redaktion'
-                            : 'Mitglied'}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#F2EDE8]/50 truncate mt-0.5">
-                        {member.title}
-                      </p>
-                    </div>
-
-                    {isCurrent && (
-                      <span className="absolute top-2 right-2 flex h-2 w-2 rounded-full bg-[#4AB91E]" />
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Quick Username Input Form */}
-          <div className="rounded-xl border border-white/10 bg-[#0A0908]/60 p-4">
-            <div className="flex items-center gap-2 mb-2 text-[#F2EDE8]/70">
-              <Key className="h-3.5 w-3.5 text-[#4AB91E]" />
-              <span className="font-semibold text-xs">Direkte Username-Eingabe</span>
-            </div>
-
-            <form onSubmit={handleFormSubmit} className="space-y-3">
-              <div className="relative">
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="z. B. LuYeet, Anderson, RodriguezSanchez, DimitriGorbatschow…"
-                  className="w-full rounded-xl border border-white/15 bg-[#131110] px-3.5 py-2.5 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/35 focus:border-[#4AB91E] focus:outline-none"
-                />
-                {exactMatch && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 text-[11px] font-semibold text-[#5CD62E]">
-                    <Check className="h-3.5 w-3.5" />
-                    Kollektiv-Match
-                  </span>
-                )}
+                      {showLoginPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <span className="text-[11px] text-[#F2EDE8]/50">
-                  {exactMatch
-                    ? `Erkannt: ${exactMatch.displayName} (${ROLE_LABELS[exactMatch.role]})`
-                    : 'Tippe einen der 8 Namen für Direkt-Freischaltung.'}
+                  Zugangsdaten erhältst du direkt vom Webhoster des Kollektivs.
                 </span>
 
                 <button
                   type="submit"
-                  disabled={!searchQuery.trim()}
+                  disabled={isSubmitting || !loginUsername.trim() || !loginPassword}
                   className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white transition-opacity disabled:opacity-40 cursor-pointer"
                 >
                   <LogIn className="h-3.5 w-3.5" />
-                  <span>Einloggen</span>
+                  <span>{isSubmitting ? 'Prüfe…' : 'Als Admin anmelden'}</span>
                 </button>
               </div>
             </form>
-          </div>
+          )}
 
-          {/* Feedback Toast */}
-          {feedbackMsg && (
-            <div className="rounded-lg border border-[#4AB91E]/50 bg-[#4AB91E]/20 px-3.5 py-2 text-center text-xs font-semibold text-[#5CD62E]">
-              {feedbackMsg}
-            </div>
+          {/* Case 3: Logged-in Admin Session + Password Vault */}
+          {isLoggedIn && user && (
+            <>
+              <div className="space-y-4 rounded-xl border border-[#4AB91E]/30 bg-[#4AB91E]/10 p-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#4AB91E]/25 text-[#5CD62E]">
+                      <Crown className="h-6 w-6" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <p className="font-display italic text-xl font-semibold text-[#F2EDE8]">
+                          {user.displayName}
+                        </p>
+                        <span className="rounded-full bg-[#4AB91E]/20 border border-[#4AB91E]/40 px-2 py-0.5 text-[10px] font-semibold text-[#5CD62E]">
+                          {ROLE_LABELS[user.role]}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#F2EDE8]/60 mt-0.5">
+                        Username: <code className="text-[#4AB91E]">@{user.username}</code> · {user.title}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-[#4AB91E]/20 px-2.5 py-1 text-[11px] font-medium text-[#5CD62E]">
+                    <Check className="h-3 w-3" />
+                    Admin aktiv
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
+                  <p className="text-[11px] text-[#F2EDE8]/60">
+                    Voller Zugriff auf Block-Editor, Medien, Kavernen-Karte, Lore-Graph und Account-Passwörter.
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        logout();
+                        setOneTimeShareBox(null);
+                        setFeedbackMsg('Abgemeldet. Wiki läuft im öffentlichen Gastmodus.');
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#C4170A]/50 bg-[#C4170A]/20 px-4 py-2 text-xs font-semibold text-[#F0715E] hover:bg-[#C4170A] hover:text-white transition-colors cursor-pointer"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      <span>Abmelden</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClose}
+                      className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white transition-transform hover:-translate-y-0.5 cursor-pointer"
+                    >
+                      <span>Zum Wiki</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Password Management for all 8 Admin Accounts */}
+              <div className="space-y-3 rounded-xl border border-white/10 bg-[#0A0908]/60 p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-semibold text-sm text-[#F2EDE8]">
+                      Kollektiv-Accounts &amp; Passwörter (Alle Admin)
+                    </h3>
+                    <p className="text-[11px] text-[#F2EDE8]/55 mt-0.5">
+                      Vergib oder generiere für jeden Username ein eigenes Passwort zum Weitergeben.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => refreshAuthStatus()}
+                    aria-label="Status aktualisieren"
+                    className="rounded-lg border border-white/10 bg-white/[0.03] p-2 text-[#F2EDE8]/70 hover:text-white cursor-pointer"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {(authStatus?.accounts || []).map((acc) => {
+                    const isEditingThis = editingAccount === acc.username;
+                    const isSelf = acc.username.toLowerCase() === user.username.toLowerCase();
+
+                    return (
+                      <div
+                        key={acc.username}
+                        className="rounded-xl border border-white/10 bg-white/[0.02] p-3"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold text-[#F2EDE8]">{acc.displayName}</span>
+                              {isSelf && (
+                                <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-[#F2EDE8]/70">
+                                  Du
+                                </span>
+                              )}
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                                  acc.hasPassword
+                                    ? 'bg-[#4AB91E]/20 text-[#5CD62E]'
+                                    : 'bg-[#C4170A]/20 text-[#F0715E]'
+                                }`}
+                              >
+                                {acc.hasPassword ? 'Passwort aktiv' : 'Kein Passwort'}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#F2EDE8]/45 truncate mt-0.5">
+                              {acc.title}
+                              {acc.updatedBy ? ` · zuletzt geändert von ${acc.updatedBy}` : ''}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isEditingThis) {
+                                  setEditingAccount(null);
+                                  setAccountNewPassword('');
+                                } else {
+                                  setEditingAccount(acc.username);
+                                  setAccountNewPassword('');
+                                  setShowAccountPassword(true);
+                                  setConfirmClearTarget(null);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8]/85 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
+                            >
+                              <KeyRound className="h-3 w-3" />
+                              <span>{acc.hasPassword ? 'Ändern' : 'Passwort setzen'}</span>
+                            </button>
+
+                            {acc.hasPassword && !isSelf && (
+                              confirmClearTarget === acc.username ? (
+                                <div className="inline-flex items-center gap-1 rounded-lg border border-[#C4170A]/60 bg-[#C4170A]/15 px-2 py-1 text-[11px]">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleClearAccountPassword(acc.username)}
+                                    className="font-semibold text-white hover:underline cursor-pointer"
+                                  >
+                                    Sperren
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmClearTarget(null)}
+                                    className="text-[#F2EDE8]/70 hover:text-white cursor-pointer"
+                                  >
+                                    Abbr.
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmClearTarget(acc.username)}
+                                  aria-label={`Passwort von ${acc.username} entfernen`}
+                                  className="rounded-lg border border-white/15 bg-[#131110] p-1.5 text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              )
+                            )}
+                          </div>
+                        </div>
+
+                        {isEditingThis && (
+                          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/10 pt-3">
+                            <div className="relative flex-1 min-w-[180px]">
+                              <input
+                                type={showAccountPassword ? 'text' : 'password'}
+                                value={accountNewPassword}
+                                onChange={(e) => setAccountNewPassword(e.target.value)}
+                                placeholder="Neues Passwort (min. 8 Zeichen)…"
+                                className="w-full rounded-lg border border-white/15 bg-[#131110] px-3 py-1.5 pr-8 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setShowAccountPassword((v) => !v)}
+                                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#F2EDE8]/50 hover:text-white cursor-pointer"
+                              >
+                                {showAccountPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                              </button>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAccountNewPassword(generateReadableStrongPassword());
+                                setShowAccountPassword(true);
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.04] px-2.5 py-1.5 text-[11px] text-[#F2EDE8]/85 hover:border-[#4AB91E] cursor-pointer"
+                            >
+                              <Sparkles className="h-3 w-3 text-[#4AB91E]" />
+                              <span>Generieren</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={isSubmitting || accountNewPassword.length < 8}
+                              onClick={() => handleSaveAccountPassword(acc.username)}
+                              className="aap-gradient-bg inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-semibold text-white disabled:opacity-40 cursor-pointer"
+                            >
+                              <Check className="h-3 w-3" />
+                              <span>Speichern</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Archive Export / Import / Reset for Local Browser Persistence */}
+              {(onExportArchive || onImportArchive || onResetArchive) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3">
+                  <span className="text-[11px] font-medium text-[#F2EDE8]/65">
+                    Lokaler Speicher &amp; Kollektiv-Backup:
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onExportArchive && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onExportArchive();
+                          setFeedbackMsg('JSON-Backup heruntergeladen.');
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0A0908] px-2.5 py-1 text-[11px] font-medium text-[#F2EDE8]/85 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>JSON Export</span>
+                      </button>
+                    )}
+
+                    {onImportArchive && (
+                      <>
+                        <input
+                          ref={fileRef}
+                          type="file"
+                          accept="application/json,.json"
+                          onChange={handleImportFile}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => fileRef.current?.click()}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0A0908] px-2.5 py-1 text-[11px] font-medium text-[#F2EDE8]/85 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
+                        >
+                          <Upload className="h-3 w-3" />
+                          <span>JSON Import</span>
+                        </button>
+                      </>
+                    )}
+
+                    {onResetArchive && (
+                      confirmReset ? (
+                        <div className="inline-flex items-center gap-1.5 rounded-lg border border-[#C4170A]/60 bg-[#C4170A]/15 px-2.5 py-1 text-[11px]">
+                          <span className="text-[#F0715E]">Zurücksetzen?</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onResetArchive();
+                              setConfirmReset(false);
+                              setFeedbackMsg('Auf Standard-Kanon zurückgesetzt.');
+                            }}
+                            className="font-semibold text-white hover:underline cursor-pointer"
+                          >
+                            Ja
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmReset(false)}
+                            className="text-[#F2EDE8]/70 hover:text-white cursor-pointer"
+                          >
+                            Nein
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmReset(true)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0A0908] px-2.5 py-1 text-[11px] font-medium text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          <span>Reset</span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>

@@ -3,12 +3,15 @@
 import React, { useMemo, useState } from 'react';
 import { LoreRelation, WikiPage, WikiPageType } from '@/types/wiki';
 import { extractWikiLinksFromText } from '@/lib/inline-markup';
-import { ArrowRight } from 'lucide-react';
+import { useWikiAuth } from '@/lib/auth-context';
+import { ArrowRight, Plus, Trash2 } from 'lucide-react';
 
 interface LoreGraphViewProps {
   pages: WikiPage[];
   relations: LoreRelation[];
   onNavigatePage: (slug: string) => void;
+  onAddRelation?: (relation: LoreRelation) => void;
+  onDeleteRelation?: (id: string) => void;
 }
 
 const TYPE_LABELS: Record<WikiPageType, string> = {
@@ -31,11 +34,20 @@ export function LoreGraphView({
   pages,
   relations,
   onNavigatePage,
+  onAddRelation,
+  onDeleteRelation,
 }: LoreGraphViewProps) {
+  const { permissions } = useWikiAuth();
+  const canEditRelations = permissions.canManageRelations && !!onAddRelation;
+
   const [filterType, setFilterType] = useState<'all' | WikiPageType>('all');
   const [selectedSlug, setSelectedSlug] = useState<string>(
     pages[0]?.slug || 'rodriguez-sanchez'
   );
+  const [newTargetSlug, setNewTargetSlug] = useState<string>(
+    pages[1]?.slug || pages[0]?.slug || ''
+  );
+  const [newRelLabel, setNewRelLabel] = useState('');
 
   const visiblePages = useMemo(() => {
     if (filterType === 'all') return pages;
@@ -360,11 +372,72 @@ export function LoreGraphView({
                             {otherPage.title}
                           </span>
                         </button>
+                        {canEditRelations && e.curated && e.id && onDeleteRelation && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteRelation(e.id!)}
+                            title="Kuratierte Relation entfernen"
+                            className="p-1 text-[#F0715E] hover:text-white cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        )}
                       </li>
                     );
                   })}
                 </ul>
               </div>
+
+              {canEditRelations && onAddRelation && (
+                <form
+                  onSubmit={(ev) => {
+                    ev.preventDefault();
+                    if (!newTargetSlug || !newRelLabel.trim()) return;
+                    if (newTargetSlug === activePage.slug) return;
+                    onAddRelation({
+                      id: `rel-${Date.now().toString(36)}`,
+                      sourceSlug: activePage.slug,
+                      targetSlug: newTargetSlug,
+                      label: newRelLabel.trim(),
+                    });
+                    setNewRelLabel('');
+                  }}
+                  className="mt-4 space-y-2 border-t border-white/10 pt-4"
+                >
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5CD62E]">
+                    Neue Relation verknüpfen
+                  </p>
+                  <select
+                    value={newTargetSlug}
+                    onChange={(e) => setNewTargetSlug(e.target.value)}
+                    className="w-full rounded-lg border border-white/15 bg-[#0A0908] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
+                  >
+                    {pages
+                      .filter((p) => p.slug !== activePage.slug)
+                      .map((p) => (
+                        <option key={p.slug} value={p.slug}>
+                          Ziel: {p.title}
+                        </option>
+                      ))}
+                  </select>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={newRelLabel}
+                      onChange={(e) => setNewRelLabel(e.target.value)}
+                      placeholder="z. B. verbündet mit"
+                      className="min-w-0 flex-1 rounded-lg border border-white/15 bg-[#0A0908] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!newRelLabel.trim()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#4AB91E]/50 bg-[#4AB91E]/20 px-3 py-1.5 text-xs font-semibold text-[#5CD62E] disabled:opacity-40 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </form>
+              )}
 
               <button
                 type="button"

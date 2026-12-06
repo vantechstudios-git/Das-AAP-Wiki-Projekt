@@ -1,9 +1,10 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { WikiCategory, WikiPage } from '@/types/wiki';
 import { slugifyTitle } from '@/lib/inline-markup';
-import { ArrowRight, FolderOpen } from 'lucide-react';
+import { useWikiAuth } from '@/lib/auth-context';
+import { ArrowRight, Check, FolderOpen, Pencil, Plus, X } from 'lucide-react';
 
 interface CategoriesViewProps {
   categories: WikiCategory[];
@@ -11,6 +12,8 @@ interface CategoriesViewProps {
   selectedCategoryName?: string;
   onSelectCategory: (name?: string) => void;
   onNavigatePage: (slug: string) => void;
+  onCreatePageInCategory?: (categoryName: string) => void;
+  onSaveCategory?: (category: WikiCategory) => void;
 }
 
 export function CategoriesView({
@@ -19,7 +22,19 @@ export function CategoriesView({
   selectedCategoryName,
   onSelectCategory,
   onNavigatePage,
+  onCreatePageInCategory,
+  onSaveCategory,
 }: CategoriesViewProps) {
+  const { canCreate, permissions } = useWikiAuth();
+  const canManage = permissions.canManageCategories && !!onSaveCategory;
+
+  const [creatingCat, setCreatingCat] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatDesc, setNewCatDesc] = useState('');
+
+  const [editingDesc, setEditingDesc] = useState(false);
+  const [draftDesc, setDraftDesc] = useState('');
+
   const activeCategory = selectedCategoryName
     ? categories.find(
         (c) =>
@@ -41,13 +56,45 @@ export function CategoriesView({
     return (
       <div className="space-y-8 pb-16">
         <div className="border-b border-white/10 pb-6">
-          <button
-            type="button"
-            onClick={() => onSelectCategory(undefined)}
-            className="text-xs font-semibold text-[#5CD62E] hover:underline cursor-pointer"
-          >
-            ← Alle Kategorien
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                setEditingDesc(false);
+                onSelectCategory(undefined);
+              }}
+              className="text-xs font-semibold text-[#5CD62E] hover:underline cursor-pointer"
+            >
+              ← Alle Kategorien
+            </button>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {canManage && !editingDesc && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraftDesc(activeCategory.description);
+                    setEditingDesc(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0A0908] px-3.5 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>Beschreibung bearbeiten</span>
+                </button>
+              )}
+
+              {canCreate && onCreatePageInCategory && (
+                <button
+                  type="button"
+                  onClick={() => onCreatePageInCategory(activeCategory.name)}
+                  className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Artikel in „{activeCategory.name}“</span>
+                </button>
+              )}
+            </div>
+          </div>
 
           <div className="mt-3">
             <p className="text-xs font-semibold tracking-[0.14em] uppercase text-[#F0715E]">
@@ -56,9 +103,44 @@ export function CategoriesView({
             <h1 className="mt-1 font-display italic text-4xl font-semibold text-[#F2EDE8] sm:text-5xl">
               {activeCategory.name}
             </h1>
-            <p className="mt-3 max-w-2xl text-base leading-relaxed text-[#F2EDE8]/70">
-              {activeCategory.description}
-            </p>
+
+            {editingDesc && canManage && onSaveCategory ? (
+              <div className="mt-3 max-w-2xl space-y-2">
+                <textarea
+                  rows={3}
+                  value={draftDesc}
+                  onChange={(e) => setDraftDesc(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-[#0A0908] p-3 text-sm text-[#F2EDE8]"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSaveCategory({
+                        ...activeCategory,
+                        description: draftDesc.trim(),
+                        updatedAt: new Date().toISOString(),
+                      });
+                      setEditingDesc(false);
+                    }}
+                    className="aap-gradient-bg inline-flex items-center gap-1 rounded-full px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    <Check className="h-3.5 w-3.5" /> Speichern
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingDesc(false)}
+                    className="rounded-full border border-white/15 px-3 py-1.5 text-xs text-[#F2EDE8]/70 cursor-pointer"
+                  >
+                    Abbrechen
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-3 max-w-2xl text-base leading-relaxed text-[#F2EDE8]/70">
+                {activeCategory.description}
+              </p>
+            )}
           </div>
         </div>
 
@@ -102,10 +184,81 @@ export function CategoriesView({
             Kategorien
           </h1>
         </div>
-        <span className="rounded-full border border-white/15 bg-[#0A0908] px-3.5 py-1 text-xs font-semibold text-[#5CD62E] tabular-nums">
-          {categories.length} Themengebiete
-        </span>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-xs font-semibold text-[#5CD62E] tabular-nums">
+            {categories.length} Themengebiete
+          </span>
+          {canManage && (
+            <button
+              type="button"
+              onClick={() => setCreatingCat((v) => !v)}
+              className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Neue Kategorie</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {canManage && creatingCat && onSaveCategory && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const clean = newCatName.trim();
+            const slug = slugifyTitle(clean);
+            if (!clean || !slug) return;
+            onSaveCategory({
+              slug,
+              name: clean,
+              description:
+                newCatDesc.trim() || `Kanonische Einträge zum Themenbereich ${clean}.`,
+              updatedAt: new Date().toISOString(),
+            });
+            setNewCatName('');
+            setNewCatDesc('');
+            setCreatingCat(false);
+          }}
+          className="aap-top-accent space-y-4 rounded-2xl border border-white/15 bg-[#0A0908] p-5"
+        >
+          <div className="flex items-center justify-between">
+            <h3 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
+              Neue Kategorie anlegen
+            </h3>
+            <button
+              type="button"
+              onClick={() => setCreatingCat(false)}
+              className="text-[#F2EDE8]/60 hover:text-white cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <input
+              type="text"
+              value={newCatName}
+              onChange={(e) => setNewCatName(e.target.value)}
+              placeholder="Name (z. B. Fraktionen)"
+              className="rounded-xl border border-white/15 bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8]"
+            />
+            <input
+              type="text"
+              value={newCatDesc}
+              onChange={(e) => setNewCatDesc(e.target.value)}
+              placeholder="Kurzbeschreibung…"
+              className="rounded-xl border border-white/15 bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8]"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={!newCatName.trim()}
+            className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
+          >
+            <Check className="h-3.5 w-3.5" /> Speichern
+          </button>
+        </form>
+      )}
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         {categories.map((cat) => {

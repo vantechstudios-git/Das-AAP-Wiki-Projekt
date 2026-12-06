@@ -3,14 +3,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  HotspotMap,
+  LoreRelation,
   WikiCategory,
   WikiDatabase,
   WikiPage,
+  WikiPageBackground,
   WikiPageType,
+  WikiRevision,
 } from '@/types/wiki';
 import { withBasePath } from '@/lib/assets';
+import { slugifyTitle } from '@/lib/slug';
+import { LocalStorageAdapter } from '@/lib/storage/adapter';
 import { FrontPageView } from './FrontPageView';
 import { ArticleReader } from './ArticleReader';
+import { BlockEditor } from './BlockEditor';
 import { CategoriesView } from './CategoriesView';
 import { HotspotMapView } from './HotspotMapView';
 import { LoreGraphView } from './LoreGraphView';
@@ -25,6 +32,7 @@ import {
   MapPin,
   Menu,
   Network,
+  Plus,
   Search,
   Shield,
   Sparkles,
@@ -36,8 +44,17 @@ interface WikiShellProps {
   initialDb: WikiDatabase;
 }
 
-type ActiveView = 'home' | 'articles' | 'article' | 'categories' | 'map' | 'graph';
+type ActiveView =
+  | 'home'
+  | 'articles'
+  | 'article'
+  | 'editor'
+  | 'categories'
+  | 'map'
+  | 'graph';
 type HeaderMenu = 'explore' | 'characters' | 'works' | 'world' | null;
+
+const storageAdapter = new LocalStorageAdapter();
 
 const PAGE_TYPE_LABEL: Record<WikiPageType, string> = {
   character: 'Charakter',
@@ -54,14 +71,54 @@ function pickRandomWikiPage(pages: WikiPage[], currentSlug: string): WikiPage | 
   return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
+function buildBlankWikiPage(presetTitle = '', presetCategory?: string): WikiPage {
+  const cleanTitle = presetTitle.trim();
+  const stamp = Date.now().toString(36);
+  return {
+    id: `page-${stamp}`,
+    slug: cleanTitle ? slugifyTitle(cleanTitle) : '',
+    title: cleanTitle,
+    subtitle: '',
+    summary: '',
+    pageType: 'character',
+    categories: presetCategory ? [presetCategory] : ['Eigen'],
+    status: 'published',
+    background: { mode: 'default' },
+    blocks: [
+      {
+        id: `h-${stamp}`,
+        type: 'heading',
+        level: 2,
+        text: 'Allgemein',
+      },
+      {
+        id: `p-${stamp}`,
+        type: 'paragraph',
+        text: '',
+      },
+    ],
+    updatedAt: new Date().toISOString(),
+    revisions: [],
+  };
+}
+
 function WikiShellInner({ initialDb }: WikiShellProps) {
-  const { user, isLoggedIn, role, canEdit } = useWikiAuth();
+  const { user, isLoggedIn, role, canEdit, canCreate } = useWikiAuth();
   const [loginModalOpen, setLoginModalOpen] = useState(false);
-  const db = initialDb;
+  const [db, setDb] = useState<WikiDatabase>(initialDb);
   const [view, setView] = useState<ActiveView>('home');
   const [activeSlug, setActiveSlug] = useState<string>(
     initialDb.pages[0]?.slug || 'rodriguez-sanchez'
   );
+  const [editingDraft, setEditingDraft] = useState<{
+    page: WikiPage;
+    isNew: boolean;
+  } | null>(null);
+  const [previewBackground, setPreviewBackground] = useState<
+    WikiPageBackground | undefined
+  >(undefined);
+  const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
+
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
   const [articleFilter, setArticleFilter] = useState<'all' | WikiPageType>('all');
   const [articleSearch, setArticleSearch] = useState('');
@@ -77,6 +134,19 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   const navRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
 
+  // Hydrate collective edits from browser LocalStorage
+  useEffect(() => {
+    let active = true;
+    storageAdapter.loadDatabase().then((loaded) => {
+      if (active && loaded && Array.isArray(loaded.pages) && loaded.pages.length > 0) {
+        setDb(loaded);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (navRef.current && !navRef.current.contains(e.target as Node)) {
@@ -90,23 +160,41 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const persistDb = (nextDb: WikiDatabase) => {
+    setDb(nextDb);
+    storageAdapter.saveDatabase(nextDb);
+  };
+
+  const showToast = (msg: string) => {
+    setNoticeBanner(msg);
+    setTimeout(() => {
+      setNoticeBanner((cur) => (cur === msg ? null : cur));
+    }, 3500);
+  };
+
+  // Guests only see published articles; logged-in members also see drafts
+  const visiblePages = useMemo(() => {
+    if (isLoggedIn) return db.pages;
+    return db.pages.filter((p) => p.status === 'published');
+  }, [db.pages, isLoggedIn]);
+
   const knownSlugs = useMemo(() => {
     const map = new Map<string, string>();
-    for (const p of db.pages) {
+    for (const p of visiblePages) {
       map.set(p.slug, p.title);
     }
     return map;
-  }, [db.pages]);
+  }, [visiblePages]);
 
   const activePage = useMemo(
-    () => db.pages.find((p) => p.slug === activeSlug) || db.pages[0],
-    [db.pages, activeSlug]
+    () => visiblePages.find((p) => p.slug === activeSlug) || visiblePages[0],
+    [visiblePages, activeSlug]
   );
 
   const globalSearchResults = useMemo(() => {
     const q = globalQuery.trim().toLowerCase();
     if (!q) return [];
-    return db.pages
+    return visiblePages
       .filter(
         (p) =>
           p.title.toLowerCase().includes(q) ||
@@ -114,51 +202,248 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           p.categories.some((c) => c.toLowerCase().includes(q))
       )
       .slice(0, 7);
-  }, [db.pages, globalQuery]);
+  }, [visiblePages, globalQuery]);
 
   const characterPages = useMemo(
-    () => db.pages.filter((p) => p.pageType === 'character'),
-    [db.pages]
+    () => visiblePages.filter((p) => p.pageType === 'character'),
+    [visiblePages]
   );
   const workPages = useMemo(
-    () => db.pages.filter((p) => p.pageType === 'work'),
-    [db.pages]
+    () => visiblePages.filter((p) => p.pageType === 'work'),
+    [visiblePages]
   );
   const worldPages = useMemo(
-    () => db.pages.filter((p) => p.pageType === 'location' || p.pageType === 'system'),
-    [db.pages]
+    () => visiblePages.filter((p) => p.pageType === 'location' || p.pageType === 'system'),
+    [visiblePages]
   );
 
-  const navigateToPage = (slug: string) => {
+  const startNewPage = (presetTitle = '', presetCategory?: string) => {
+    if (!canCreate) {
+      setLoginModalOpen(true);
+      return;
+    }
+    const blankPage = buildBlankWikiPage(presetTitle, presetCategory);
+    setEditingDraft({ page: blankPage, isNew: true });
     setOpenMenu(null);
     setSearchFocused(false);
     setGlobalQuery('');
-    const existing = db.pages.find((p) => p.slug === slug);
+    setMobileMenuOpen(false);
+    setView('editor');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const startEditPage = (page: WikiPage) => {
+    if (!canEdit) {
+      setLoginModalOpen(true);
+      return;
+    }
+    setEditingDraft({ page: structuredClone(page), isNew: false });
+    setView('editor');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const navigateToPage = (slug: string, missingTitle?: string) => {
+    setOpenMenu(null);
+    setSearchFocused(false);
+    setGlobalQuery('');
+    const existing = visiblePages.find((p) => p.slug === slug);
     if (existing) {
       setActiveSlug(existing.slug);
+      setEditingDraft(null);
       setView('article');
       setMobileMenuOpen(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (missingTitle) {
+      if (canCreate) {
+        startNewPage(missingTitle);
+      } else {
+        showToast(
+          `„${missingTitle}“ existiert noch nicht im Kanon. Mitglieder können diesen Artikel nach Login direkt anlegen.`
+        );
+      }
     }
   };
 
   const navigateToView = (target: ActiveView) => {
     setOpenMenu(null);
+    if (target !== 'editor') {
+      setEditingDraft(null);
+      setPreviewBackground(undefined);
+    }
     setView(target);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const openRandomPage = () => {
-    const chosen = pickRandomWikiPage(db.pages, activeSlug);
+    const chosen = pickRandomWikiPage(visiblePages, activeSlug);
     if (chosen) {
       navigateToPage(chosen.slug);
     }
   };
 
+  const handleSavePage = (updatedPage: WikiPage) => {
+    let targetSlug = updatedPage.slug;
+    const isExisting = db.pages.some((p) => p.id === updatedPage.id);
+    if (!isExisting && db.pages.some((p) => p.slug === targetSlug)) {
+      targetSlug = `${targetSlug}-${Date.now().toString(36).slice(-4)}`;
+    }
+    const finalPage: WikiPage = { ...updatedPage, slug: targetSlug };
+
+    const nextPages = isExisting
+      ? db.pages.map((p) => (p.id === finalPage.id ? finalPage : p))
+      : [finalPage, ...db.pages];
+
+    // Ensure any newly entered categories are tracked in db.categories
+    const nextCategories = [...db.categories];
+    for (const catName of finalPage.categories) {
+      const catSlug = slugifyTitle(catName);
+      if (
+        catSlug &&
+        !nextCategories.some(
+          (c) => c.slug === catSlug || c.name.toLowerCase() === catName.toLowerCase()
+        )
+      ) {
+        nextCategories.push({
+          slug: catSlug,
+          name: catName,
+          description: `Kanonische Einträge in der Kategorie ${catName}.`,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+    }
+
+    persistDb({
+      ...db,
+      pages: nextPages,
+      categories: nextCategories,
+    });
+    setEditingDraft(null);
+    setPreviewBackground(undefined);
+    setActiveSlug(finalPage.slug);
+    setView('article');
+    showToast(`„${finalPage.title}“ gespeichert.`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleDeletePage = (slug: string) => {
+    const nextPages = db.pages.filter((p) => p.slug !== slug);
+    const nextRelations = db.relations.filter(
+      (r) => r.sourceSlug !== slug && r.targetSlug !== slug
+    );
+    persistDb({
+      ...db,
+      pages: nextPages,
+      relations: nextRelations,
+    });
+    setEditingDraft(null);
+    setPreviewBackground(undefined);
+    setView('articles');
+    showToast('Artikel entfernt.');
+  };
+
+  const handleRestoreRevision = (rev: WikiRevision) => {
+    if (!activePage) return;
+    const restored: WikiPage = {
+      ...activePage,
+      title: rev.title,
+      subtitle: rev.subtitle,
+      summary: rev.summary,
+      categories: rev.categories,
+      background: rev.background,
+      blocks: structuredClone(rev.blocks),
+      updatedAt: new Date().toISOString(),
+      revisions: [
+        {
+          id: `rev-${Date.now().toString(36)}`,
+          createdAt: new Date().toISOString(),
+          note: `${user?.displayName || 'Mitglied'}: Wiederhergestellt aus Stand ${new Date(
+            rev.createdAt
+          ).toLocaleDateString('de-AT')}`,
+          title: activePage.title,
+          subtitle: activePage.subtitle,
+          summary: activePage.summary,
+          categories: activePage.categories,
+          background: activePage.background,
+          blocks: structuredClone(activePage.blocks),
+        },
+        ...activePage.revisions.slice(0, 14),
+      ],
+    };
+    handleSavePage(restored);
+  };
+
+  const handleSaveMap = (updatedMap: HotspotMap) => {
+    const exists = db.hotspotMaps.some((m) => m.id === updatedMap.id);
+    const nextMaps = exists
+      ? db.hotspotMaps.map((m) => (m.id === updatedMap.id ? updatedMap : m))
+      : [...db.hotspotMaps, updatedMap];
+    persistDb({ ...db, hotspotMaps: nextMaps });
+    showToast('Karten-Hotspots gespeichert.');
+  };
+
+  const handleAddRelation = (rel: LoreRelation) => {
+    persistDb({ ...db, relations: [...db.relations, rel] });
+    showToast('Relation verknüpft.');
+  };
+
+  const handleDeleteRelation = (id: string) => {
+    persistDb({
+      ...db,
+      relations: db.relations.filter((r) => r.id !== id),
+    });
+    showToast('Relation entfernt.');
+  };
+
+  const handleSaveCategory = (cat: WikiCategory) => {
+    const exists = db.categories.some((c) => c.slug === cat.slug);
+    const nextCategories = exists
+      ? db.categories.map((c) => (c.slug === cat.slug ? cat : c))
+      : [...db.categories, cat];
+    persistDb({ ...db, categories: nextCategories });
+    showToast(`Kategorie „${cat.name}“ gespeichert.`);
+  };
+
+  const handleExportArchive = () => {
+    const blob = new Blob([JSON.stringify(db, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `aap-wiki-archiv-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportArchive = (jsonText: string): boolean => {
+    try {
+      const parsed = JSON.parse(jsonText) as WikiDatabase;
+      if (!parsed || !Array.isArray(parsed.pages) || !Array.isArray(parsed.categories)) {
+        return false;
+      }
+      persistDb(parsed);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleResetArchive = () => {
+    storageAdapter.resetToDefaults().then((fresh) => {
+      setDb(fresh);
+      setEditingDraft(null);
+      setPreviewBackground(undefined);
+      setView('home');
+    });
+  };
+
   const filteredArticles = useMemo(() => {
     const q = articleSearch.trim().toLowerCase();
-    return db.pages.filter((p) => {
+    return visiblePages.filter((p) => {
       if (articleFilter !== 'all' && p.pageType !== articleFilter) return false;
       if (!q) return true;
       return (
@@ -167,12 +452,17 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         p.categories.some((c) => c.toLowerCase().includes(q))
       );
     });
-  }, [db.pages, articleFilter, articleSearch]);
+  }, [visiblePages, articleFilter, articleSearch]);
 
   const currentYear = new Date().getFullYear();
 
-  // Active custom background when viewing an article
-  const pageBg = view === 'article' ? activePage?.background : undefined;
+  // Active custom background when viewing or editing an article
+  const pageBg =
+    view === 'editor'
+      ? previewBackground
+      : view === 'article'
+      ? activePage?.background
+      : undefined;
 
   return (
     <div className="relative min-h-screen flex flex-col bg-[#0A0908] text-[#F2EDE8]">
@@ -276,15 +566,24 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                     </button>
                   ))
                 ) : (
-                  <div className="p-4 text-xs text-[#F2EDE8]/65">
+                  <div className="p-4 text-xs text-[#F2EDE8]/65 space-y-2">
                     <p>Kein Artikel zu „{globalQuery}“ im Kanon gefunden.</p>
+                    {canCreate && (
+                      <button
+                        type="button"
+                        onClick={() => startNewPage(globalQuery)}
+                        className="font-semibold text-[#5CD62E] hover:underline cursor-pointer"
+                      >
+                        + Artikel „{globalQuery.trim()}“ direkt anlegen
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
             )}
           </div>
 
-          {/* Quick Nav & Mode Badge */}
+          {/* Quick Nav & Member Actions */}
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
@@ -296,9 +595,16 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               <span>Zufällig</span>
             </button>
 
-            <span className="hidden sm:inline-flex items-center rounded-full border border-[#4AB91E]/40 bg-[#4AB91E]/10 px-3 py-1 text-[11px] font-semibold text-[#5CD62E] whitespace-nowrap shrink-0">
-              Klickbare Testview
-            </span>
+            {canCreate && (
+              <button
+                type="button"
+                onClick={() => startNewPage()}
+                className="aap-gradient-bg hidden sm:inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Neue Seite</span>
+              </button>
+            )}
 
             {/* Member Login / Status Button */}
             <button
@@ -438,7 +744,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                       className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
                     >
                       <span>Alle Wiki-Artikel</span>
-                      <span className="font-mono text-[10px] text-[#5CD62E]">{db.pages.length}</span>
+                      <span className="font-mono text-[10px] text-[#5CD62E]">{visiblePages.length}</span>
                     </button>
                     <button
                       type="button"
@@ -604,7 +910,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           <div className="hidden lg:flex items-center gap-4 shrink-0">
             <div className="text-right leading-none">
               <span className="block font-display italic text-lg font-bold text-[#5CD62E] tabular-nums">
-                {db.pages.length}
+                {visiblePages.length}
               </span>
               <span className="text-[9px] font-semibold tracking-[0.18em] uppercase text-[#F2EDE8]/65">
                 Seiten
@@ -674,7 +980,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         >
           {view === 'home' && (
             <FrontPageView
-              pages={db.pages}
+              pages={visiblePages}
               categories={db.categories}
               hotspotMap={db.hotspotMaps[0]}
               onNavigatePage={navigateToPage}
@@ -692,7 +998,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 <div>
                   <p className="grad-text inline-block text-xs font-semibold tracking-[0.2em] uppercase">
                     Vollständiges Verzeichnis ·{' '}
-                    <span className="tabular-nums">{db.pages.length} Einträge</span>
+                    <span className="tabular-nums">{visiblePages.length} Einträge</span>
                   </p>
                   <h1 className="mt-1 font-display italic text-4xl font-semibold text-[#F2EDE8] sm:text-5xl">
                     Alle Wiki-Artikel
@@ -700,6 +1006,17 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
+                  {canCreate && (
+                    <button
+                      type="button"
+                      onClick={() => startNewPage()}
+                      className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Neue Seite</span>
+                    </button>
+                  )}
+
                   <div className="relative">
                     <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#F2EDE8]/45" />
                     <input
@@ -750,6 +1067,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                       <div className="flex items-center justify-between gap-2 text-xs text-[#F2EDE8]/55">
                         <span className="font-semibold text-[#F0715E]">
                           {PAGE_TYPE_LABEL[page.pageType]}
+                          {page.status === 'draft' ? ' · Entwurf' : ''}
                         </span>
                         <span className="truncate">
                           {page.categories.join(' · ')}
@@ -779,11 +1097,13 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           {view === 'article' && activePage && (
             <ArticleReader
               page={activePage}
-              allPages={db.pages}
+              allPages={visiblePages}
               hotspotMaps={db.hotspotMaps}
               knownSlugs={knownSlugs}
               theaterMode={theaterMode}
               onToggleTheaterMode={() => setTheaterMode((v) => !v)}
+              onEditPage={canEdit ? () => startEditPage(activePage) : undefined}
+              onRestoreRevision={canEdit ? handleRestoreRevision : undefined}
               onNavigatePage={navigateToPage}
               onNavigateCategory={(catName) => {
                 setSelectedCategory(catName);
@@ -792,14 +1112,36 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
             />
           )}
 
+          {view === 'editor' && editingDraft && canEdit && (
+            <BlockEditor
+              initialPage={editingDraft.page}
+              isNewPage={editingDraft.isNew}
+              allPages={db.pages}
+              categories={db.categories}
+              templates={db.templates}
+              hotspotMaps={db.hotspotMaps}
+              canDelete={!editingDraft.isNew && db.pages.length > 1}
+              onSave={handleSavePage}
+              onDelete={handleDeletePage}
+              onCancel={() => {
+                setEditingDraft(null);
+                setPreviewBackground(undefined);
+                setView(editingDraft.isNew ? 'articles' : 'article');
+              }}
+              onPreviewBackground={setPreviewBackground}
+            />
+          )}
+
           {view === 'categories' && (
             <div className="rounded-2xl border border-white/12 bg-[#131110]/94 p-6 backdrop-blur-md shadow-[0_24px_80px_rgba(0,0,0,0.65)] sm:p-9">
               <CategoriesView
                 categories={db.categories}
-                pages={db.pages}
+                pages={visiblePages}
                 selectedCategoryName={selectedCategory}
                 onSelectCategory={setSelectedCategory}
                 onNavigatePage={(slug) => navigateToPage(slug)}
+                onCreatePageInCategory={(catName) => startNewPage('', catName)}
+                onSaveCategory={handleSaveCategory}
               />
             </div>
           )}
@@ -816,8 +1158,9 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               </div>
               <HotspotMapView
                 hotspotMap={db.hotspotMaps[0]}
-                pages={db.pages}
+                pages={visiblePages}
                 onNavigatePage={(slug) => navigateToPage(slug)}
+                onSaveMap={handleSaveMap}
               />
             </div>
           )}
@@ -825,9 +1168,11 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           {view === 'graph' && (
             <div className="rounded-2xl border border-white/12 bg-[#131110]/94 p-6 backdrop-blur-md shadow-[0_24px_80px_rgba(0,0,0,0.65)] sm:p-9">
               <LoreGraphView
-                pages={db.pages}
+                pages={visiblePages}
                 relations={db.relations}
                 onNavigatePage={(slug) => navigateToPage(slug)}
+                onAddRelation={handleAddRelation}
+                onDeleteRelation={handleDeleteRelation}
               />
             </div>
           )}
@@ -981,10 +1326,27 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           </div>
         </div>
       )}
+      {/* Subtle Action Toast Banner */}
+      {noticeBanner && (
+        <div className="fixed right-4 bottom-4 z-50 flex items-center gap-3 rounded-xl border border-[#4AB91E]/40 bg-[#131110]/95 px-4 py-3 text-xs font-medium text-[#F2EDE8] shadow-2xl backdrop-blur-md">
+          <span className="text-[#5CD62E]">{noticeBanner}</span>
+          <button
+            type="button"
+            onClick={() => setNoticeBanner(null)}
+            className="text-[#F2EDE8]/50 hover:text-white cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Member Login Modal */}
       <MemberLoginModal
         isOpen={loginModalOpen}
         onClose={() => setLoginModalOpen(false)}
+        onExportArchive={handleExportArchive}
+        onImportArchive={handleImportArchive}
+        onResetArchive={handleResetArchive}
       />
     </div>
   );

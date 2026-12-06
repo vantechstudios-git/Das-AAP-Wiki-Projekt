@@ -88,6 +88,22 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'Administrator',
 };
 
+export interface AccountCredentialSummary {
+  username: string;
+  displayName: string;
+  title?: string;
+  hasPassword: boolean;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface AuthStatusResponse {
+  serverAuthAvailable: boolean;
+  initialized: boolean;
+  hasEnvPasscode: boolean;
+  accounts: AccountCredentialSummary[];
+}
+
 export const KOLLEKTIV_ACCOUNTS: WikiUser[] = [
   {
     id: 'user-luyeet',
@@ -103,7 +119,7 @@ export const KOLLEKTIV_ACCOUNTS: WikiUser[] = [
     username: 'RoyEastmanCodec',
     displayName: 'RoyEastmanCodec',
     title: 'Filmregie & Hauptdrehbuch',
-    role: 'editor',
+    role: 'admin',
     avatarUrl: '/temp/temp-der-flexer.svg',
     joinedAt: '2023-03-12T00:00:00Z',
   },
@@ -112,7 +128,7 @@ export const KOLLEKTIV_ACCOUNTS: WikiUser[] = [
     username: 'Royboy',
     displayName: 'Royboy',
     title: 'Kreativ-Entwicklung & Audioproduktion',
-    role: 'member',
+    role: 'admin',
     avatarUrl: '/temp/temp-der-flexer.svg',
     joinedAt: '2023-04-05T00:00:00Z',
   },
@@ -121,7 +137,7 @@ export const KOLLEKTIV_ACCOUNTS: WikiUser[] = [
     username: 'DimitriGorbatschow',
     displayName: 'DimitriGorbatschow',
     title: 'Sicherheit & Bad Vöslau Taktik',
-    role: 'member',
+    role: 'admin',
     avatarUrl: '/temp/temp-bad-voslau-map.svg',
     joinedAt: '2023-06-20T00:00:00Z',
   },
@@ -130,7 +146,7 @@ export const KOLLEKTIV_ACCOUNTS: WikiUser[] = [
     username: 'Anderson',
     displayName: 'Anderson',
     title: 'Hüter des GP Towers & Archivist',
-    role: 'editor',
+    role: 'admin',
     avatarUrl: '/temp/temp-rodriguez-haupt.svg',
     joinedAt: '2023-01-15T00:00:00Z',
   },
@@ -139,7 +155,7 @@ export const KOLLEKTIV_ACCOUNTS: WikiUser[] = [
     username: 'RodriguezSanchez',
     displayName: 'RodriguezSanchez',
     title: 'Reichsverwaltung & Beobachter',
-    role: 'editor',
+    role: 'admin',
     avatarUrl: '/temp/temp-rodriguez-ura.svg',
     joinedAt: '2023-01-10T00:00:00Z',
   },
@@ -148,7 +164,7 @@ export const KOLLEKTIV_ACCOUNTS: WikiUser[] = [
     username: 'Susoweger',
     displayName: 'Susoweger',
     title: 'Kollektiv-Autor & Lore-Scout',
-    role: 'member',
+    role: 'admin',
     avatarUrl: '/temp/temp-jason-black.svg',
     joinedAt: '2023-08-01T00:00:00Z',
   },
@@ -157,16 +173,15 @@ export const KOLLEKTIV_ACCOUNTS: WikiUser[] = [
     username: 'HeinzRüdiger',
     displayName: 'HeinzRüdiger',
     title: 'Technik & Archiv-Dokumentation',
-    role: 'member',
+    role: 'admin',
     avatarUrl: '/temp/temp-aap-hero.svg',
     joinedAt: '2023-09-18T00:00:00Z',
   },
 ];
 
-export const DEMO_USERS: WikiUser[] = KOLLEKTIV_ACCOUNTS;
-
 export function findKollektivAccount(usernameOrId: string): WikiUser | undefined {
   const norm = usernameOrId.trim().toLowerCase();
+  if (!norm) return undefined;
   return KOLLEKTIV_ACCOUNTS.find(
     (u) =>
       u.username.toLowerCase() === norm ||

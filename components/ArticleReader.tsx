@@ -6,6 +6,7 @@ import {
   WikiBlock,
   WikiPage,
   WikiPageType,
+  WikiRevision,
 } from '@/types/wiki';
 import { extractWikiLinksFromText, InlineWikiText, slugifyTitle } from '@/lib/inline-markup';
 import { withBasePath } from '@/lib/assets';
@@ -20,9 +21,12 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  History,
   ListTree,
   Maximize2,
   Minimize2,
+  Pencil,
+  RotateCcw,
   Shield,
   ShieldAlert,
 } from 'lucide-react';
@@ -35,6 +39,8 @@ interface ArticleReaderProps {
   knownSlugs: Map<string, string>;
   theaterMode?: boolean;
   onToggleTheaterMode?: () => void;
+  onEditPage?: () => void;
+  onRestoreRevision?: (revision: WikiRevision) => void;
   onNavigatePage: (slug: string, missingTitle?: string) => void;
   onNavigateCategory: (categoryName: string) => void;
 }
@@ -170,13 +176,16 @@ export function ArticleReader({
   knownSlugs,
   theaterMode = false,
   onToggleTheaterMode,
+  onEditPage,
+  onRestoreRevision,
   onNavigatePage,
   onNavigateCategory,
 }: ArticleReaderProps) {
-  const { canEdit, user } = useWikiAuth();
+  const { canEdit } = useWikiAuth();
   const [spoilersRevealed, setSpoilersRevealed] = useState(false);
   const [tocExpanded, setTocExpanded] = useState(true);
   const [copiedSlug, setCopiedSlug] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const spoilerIdx = page.blocks.findIndex((b) => b.type === 'spoiler');
   const publicSection =
@@ -486,6 +495,17 @@ export function ArticleReader({
             <Bookmark className="h-4 w-4" />
           )}
         </button>
+
+        {canEdit && onEditPage && (
+          <button
+            type="button"
+            onClick={onEditPage}
+            title="Seite bearbeiten"
+            className="aap-gradient-bg flex h-10 w-10 items-center justify-center rounded-full text-white shadow-lg transition-transform hover:scale-105 cursor-pointer"
+          >
+            <Pencil className="h-4 w-4" />
+          </button>
+        )}
       </aside>
 
       {/* Main Elevated Fandom Article Sheet */}
@@ -513,6 +533,12 @@ export function ArticleReader({
                 ))}
                 <span aria-hidden="true">·</span>
                 <span className="tabular-nums">Kanon-Stand {formattedDate}</span>
+                {page.status === 'draft' && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-semibold text-[#F0715E]">Entwurf</span>
+                  </>
+                )}
               </div>
 
               <h1 className="headline-balance mt-3 max-w-3xl font-display italic text-4xl font-semibold tracking-tight text-[#F2EDE8] sm:text-5xl">
@@ -527,14 +553,30 @@ export function ArticleReader({
 
             {/* Right-aligned Action Cluster */}
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {canEdit && (
-                <span
-                  title={`Angemeldet als ${user?.displayName} – Bearbeitungsrechte bereit`}
-                  className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#4AB91E]/40 bg-[#4AB91E]/15 px-3 py-1.5 text-xs font-medium text-[#5CD62E] whitespace-nowrap"
+              {canEdit && onEditPage && (
+                <button
+                  type="button"
+                  onClick={onEditPage}
+                  className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white shadow transition-transform hover:-translate-y-0.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Shield className="h-3.5 w-3.5" />
-                  <span>Kollektiv-Autor</span>
-                </span>
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>Seite bearbeiten</span>
+                </button>
+              )}
+
+              {canEdit && page.revisions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setHistoryOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                    historyOpen
+                      ? 'border-[#4AB91E] bg-[#4AB91E]/15 text-[#5CD62E]'
+                      : 'border-white/15 bg-[#0A0908] text-[#F2EDE8]/80 hover:border-[#4AB91E]/60'
+                  }`}
+                >
+                  <History className="h-3.5 w-3.5" />
+                  <span className="tabular-nums">Verlauf ({page.revisions.length})</span>
+                </button>
               )}
 
               {onToggleTheaterMode && (
@@ -569,6 +611,53 @@ export function ArticleReader({
               )}
             </div>
           </div>
+
+          {/* Member-Only Revision History Drawer */}
+          {canEdit && historyOpen && page.revisions.length > 0 && (
+            <div className="mt-5 rounded-xl border border-white/12 bg-[#0A0908]/90 p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#5CD62E]">
+                  <Shield className="h-3.5 w-3.5" />
+                  <span>Versionsverlauf ({page.revisions.length} Stände)</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setHistoryOpen(false)}
+                  className="text-xs text-[#F2EDE8]/55 hover:text-[#F2EDE8] cursor-pointer"
+                >
+                  Schließen
+                </button>
+              </div>
+              <ul className="divide-y divide-white/10 text-xs">
+                {page.revisions.map((rev) => (
+                  <li
+                    key={rev.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-[#F2EDE8]">{rev.note || 'Überarbeitung'}</p>
+                      <p className="text-[11px] text-[#F2EDE8]/50 tabular-nums">
+                        {new Date(rev.createdAt).toLocaleString('de-AT')} · {rev.blocks.length} Blöcke
+                      </p>
+                    </div>
+                    {onRestoreRevision && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onRestoreRevision(rev);
+                          setHistoryOpen(false);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#131110] px-3 py-1.5 text-[11px] font-medium text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>Wiederherstellen</span>
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </header>
 
         {/* Collapsible Fandom-Style Inhaltsverzeichnis (TOC) */}

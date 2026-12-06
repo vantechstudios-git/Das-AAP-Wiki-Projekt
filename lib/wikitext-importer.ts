@@ -1,4 +1,5 @@
 import { InfoboxField, InfoboxTab, WikiBlock, WikiPageType } from '@/types/wiki';
+import { slugifyTitle } from '@/lib/slug';
 
 function uid(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
@@ -14,17 +15,35 @@ function normalizeInlineSyntax(text: string): string {
 
 function mapMediaFilenameToFallback(filename: string): string {
   const lower = filename.toLowerCase();
-  if (lower.includes('rodriguezgadw') || lower.includes('reada')) {
+  if (lower.includes('rodriguezgadw') || lower.includes('reada') || lower.includes('haupt')) {
     return '/temp/temp-rodriguez-haupt.svg';
   }
   if (lower.includes('rodriguez') || lower.includes('ura')) {
     return '/temp/temp-rodriguez-ura.svg';
+  }
+  if (lower.includes('anderson')) {
+    return '/temp/temp-anderson.svg';
   }
   if (lower.includes('flexer')) {
     return '/temp/temp-der-flexer.svg';
   }
   if (lower.includes('jason')) {
     return '/temp/temp-jason-black.svg';
+  }
+  if (lower.includes('falling')) {
+    return '/temp/temp-falling-worlds.svg';
+  }
+  if (lower.includes('overload')) {
+    return '/temp/temp-overload.svg';
+  }
+  if (lower.includes('raceway')) {
+    return '/temp/temp-raceways.svg';
+  }
+  if (lower.includes('schwitzer')) {
+    return '/temp/temp-schwitzerreich.svg';
+  }
+  if (lower.includes('bad') || lower.includes('voslau') || lower.includes('map') || lower.includes('karte')) {
+    return '/temp/temp-bad-voslau-map.svg';
   }
   return '/temp/temp-aap-hero.svg';
 }
@@ -249,9 +268,7 @@ export function importFandomWikitext(raw: string): ImportedWikitextResult {
           id: uid('gal'),
           url: mapMediaFilenameToFallback(filePart),
           label: linkMatch ? (linkMatch[2] || linkMatch[1]).trim() : normalizeInlineSyntax(labelPart),
-          linkSlug: linkMatch
-            ? linkMatch[1].trim().toLowerCase().replace(/\s+/g, '-')
-            : undefined,
+          linkSlug: linkMatch ? slugifyTitle(linkMatch[1]) : undefined,
           caption: filePart,
         };
       });
@@ -403,3 +420,5 @@ export function importFandomWikitext(raw: string): ImportedWikitextResult {
     blocks,
   };
 }
+
+export const parseWikitextToWikiPage = importFandomWikitext;
