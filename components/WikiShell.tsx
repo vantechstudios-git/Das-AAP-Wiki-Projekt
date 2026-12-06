@@ -190,6 +190,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
   const navRef = useRef<HTMLDivElement>(null);
   const navPopupRef = useRef<HTMLDivElement>(null);
+  const navPopupScrollYRef = useRef<number>(0);
   const searchRef = useRef<HTMLDivElement>(null);
 
   const resolvedSiteConfig = useMemo(
@@ -248,7 +249,12 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         setSearchFocused(false);
       }
     };
-    const handleDismissPopup = () => setOpenNavPopup(null);
+    const handleDismissPopup = () => {
+      if (Math.abs(window.scrollY - navPopupScrollYRef.current) > 18) {
+        setOpenNavPopup(null);
+      }
+    };
+    const handleResizeDismiss = () => setOpenNavPopup(null);
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpenNavPopup(null);
@@ -258,12 +264,12 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     document.addEventListener('mousedown', handleClickOutside);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('scroll', handleDismissPopup, { passive: true });
-    window.addEventListener('resize', handleDismissPopup);
+    window.addEventListener('resize', handleResizeDismiss);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('scroll', handleDismissPopup);
-      window.removeEventListener('resize', handleDismissPopup);
+      window.removeEventListener('resize', handleResizeDismiss);
     };
   }, []);
 
@@ -795,6 +801,13 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     }
 
     const customList: HeaderNavLinkItem[] = menu.customItems || [];
+    if (customList.length === 0) {
+      return (
+        <div className="px-4 py-2.5 text-xs text-[#F2EDE8]/55">
+          Keine Einträge in diesem Menü hinterlegt.
+        </div>
+      );
+    }
     return (
       <>
         {customList.map((item) => (
@@ -1158,12 +1171,15 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 <button
                   key={menu.id}
                   type="button"
+                  aria-expanded={isOpen}
+                  aria-haspopup="menu"
                   onClick={(e) => {
                     const rect = e.currentTarget.getBoundingClientRect();
                     const clampedLeft = Math.max(
                       12,
                       Math.min(window.innerWidth - 280, rect.left)
                     );
+                    navPopupScrollYRef.current = window.scrollY;
                     setOpenNavPopup((cur) =>
                       cur?.menu.id === menu.id
                         ? null
@@ -1528,8 +1544,9 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       {openNavPopup && (
         <div
           ref={navPopupRef}
+          role="menu"
           style={{ top: openNavPopup.top, left: openNavPopup.left }}
-          className="aap-top-accent aap-shadow-panel fixed z-50 max-h-[70vh] min-w-[235px] max-w-[300px] overflow-y-auto rounded-xl bg-[#131110]/98 py-1.5 backdrop-blur-md"
+          className="aap-top-accent aap-shadow-panel fixed z-50 max-h-[70vh] min-w-[235px] max-w-[300px] overflow-y-auto rounded-xl bg-[#131110]/95 py-1.5 backdrop-blur-md"
         >
           {renderDropdownContent(openNavPopup.menu)}
         </div>

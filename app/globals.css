@@ -71,18 +71,20 @@ body {
   background: var(--aap-gradient);
 }
 
-.aap-top-accent {
-  position: relative;
-}
+@layer components {
+  .aap-top-accent {
+    position: relative;
+  }
 
-.aap-top-accent::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--aap-gradient);
+  .aap-top-accent::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--aap-gradient);
+  }
 }
 
 @layer utilities {
