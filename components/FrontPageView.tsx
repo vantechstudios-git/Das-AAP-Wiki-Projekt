@@ -400,9 +400,9 @@ export function FrontPageView({
 
   return (
     <div className="space-y-20 pb-20">
-      {/* 1. AAP UNIVERSE HERO + INTERACTIVE CRYSTAL PORTALS */}
-      <section className="relative -mx-4 sm:-mx-6 overflow-hidden border-b border-white/10">
-        <div className="relative px-4 pt-12 pb-16 sm:px-8 sm:pt-16 sm:pb-20">
+      {/* 1. AAP UNIVERSE HERO + INTERACTIVE CRYSTAL ORBIT */}
+      <section className="aap-shadow-panel relative -mx-4 sm:-mx-6 overflow-hidden rounded-b-3xl">
+        <div className="relative px-4 pt-10 pb-14 sm:px-8 sm:pt-12 sm:pb-16">
           {siteConfig.heroBackdropUrl && (
             <img
               src={withBasePath(siteConfig.heroBackdropUrl)}
@@ -417,147 +417,289 @@ export function FrontPageView({
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
             style={{
-              background: `radial-gradient(ellipse at 18% 25%, ${primaryTint}D8 0%, transparent 58%), radial-gradient(ellipse at 82% 28%, ${secondaryTint}E0 0%, transparent 58%), radial-gradient(ellipse at 50% 85%, ${secondaryTint}80 0%, transparent 62%), linear-gradient(180deg, rgba(10,9,8,0.52) 0%, rgba(10,9,8,0.78) 65%, #0A0908 100%)`,
+              background: `radial-gradient(ellipse at 18% 25%, ${primaryTint}D8 0%, transparent 58%), radial-gradient(ellipse at 82% 28%, ${secondaryTint}E0 0%, transparent 58%), radial-gradient(ellipse at 50% 85%, ${secondaryTint}80 0%, transparent 62%), linear-gradient(180deg, rgba(10,9,8,0.52) 0%, rgba(10,9,8,0.82) 68%, #0A0908 100%)`,
             }}
           />
 
-          <div className="relative z-10 mx-auto max-w-[1160px] space-y-10">
-            {/* Hero Header & Admin Inline Shortcut */}
-            <div className="mx-auto max-w-4xl text-center">
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <span className="grad-text font-display text-sm font-bold tracking-[0.26em] uppercase sm:text-base">
-                  {siteConfig.heroKicker || 'AAP Universum'}
-                </span>
-                {isAdmin && onEditFrontPage && (
-                  <button
-                    type="button"
-                    onClick={onEditFrontPage}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#4AB91E]/45 bg-[#0A0908]/85 px-3 py-1 text-[11px] font-semibold text-[#5CD62E] hover:bg-[#4AB91E]/15 whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <Pencil className="h-3 w-3" />
-                    <span>Startseite &amp; Kristalle bearbeiten</span>
-                  </button>
-                )}
-              </div>
+          <div className="relative z-10 mx-auto max-w-[1160px]">
+            {/* Desktop Orbital Crystal Ring around Main Hero Text */}
+            {(() => {
+              const crystals = siteConfig.crystals;
+              const count = Math.max(1, crystals.length);
+              const rx = count <= 4 ? 36.5 : count <= 6 ? 38.5 : 40;
+              const ry = count <= 4 ? 35.5 : count <= 6 ? 37.5 : 39;
+              const stageHeightClass =
+                count <= 4
+                  ? 'min-h-[650px]'
+                  : count <= 6
+                  ? 'min-h-[710px]'
+                  : 'min-h-[770px]';
 
-              <h1 className="headline-balance mt-4 font-display italic text-4xl font-semibold leading-[1.08] tracking-tight text-[#F2EDE8] sm:text-6xl">
-                {siteConfig.heroHeadline}
-              </h1>
+              const heroCoreContent = (
+                <div className="aap-shadow-panel aap-top-accent relative z-20 mx-auto w-full max-w-[430px] overflow-hidden rounded-3xl bg-[#0D0B0A]/92 p-6 text-center backdrop-blur-xl sm:p-7">
+                  <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <span className="grad-text font-display text-xs font-bold tracking-[0.26em] uppercase sm:text-sm">
+                      {siteConfig.heroKicker || 'AAP Universum'}
+                    </span>
+                    {isAdmin && onEditFrontPage && (
+                      <button
+                        type="button"
+                        onClick={onEditFrontPage}
+                        className="aap-shadow-control inline-flex items-center gap-1.5 rounded-full bg-[#131110]/95 px-3 py-1 text-[11px] font-semibold text-[#5CD62E] hover:border-[#4AB91E] hover:bg-[#4AB91E]/15 whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        <span>Startseite bearbeiten</span>
+                      </button>
+                    )}
+                  </div>
 
-              <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-[#F2EDE8]/72 sm:text-base">
-                {siteConfig.heroSubheadline}
-              </p>
+                  <h1 className="headline-balance mt-3.5 font-display italic text-3xl font-semibold leading-[1.08] tracking-tight text-[#F2EDE8] sm:text-4xl lg:text-[42px]">
+                    {siteConfig.heroHeadline}
+                  </h1>
 
-              {/* Integrated Wiki Search */}
-              <div className="mx-auto mt-7 max-w-xl">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-[#F2EDE8]/45" />
-                  <input
-                    type="search"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder={
-                      siteConfig.searchPlaceholder ||
-                      'Wiki durchsuchen (z. B. Rodriguez, Bad Vöslau)…'
-                    }
-                    className="w-full rounded-full border border-white/15 bg-[#131110]/90 py-3 pr-4 pl-11 text-sm text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 backdrop-blur-sm focus:border-[#4AB91E] focus:outline-none"
-                  />
-                  {query.trim() && (
-                    <div className="absolute right-0 left-0 top-full z-30 mt-2 max-h-64 overflow-y-auto rounded-2xl border border-white/15 bg-[#131110] text-left shadow-2xl">
-                      {searchResults.length > 0 ? (
-                        searchResults.map((res) => (
-                          <button
-                            key={res.slug}
-                            type="button"
-                            onClick={() => {
-                              onNavigatePage(res.slug);
-                              setQuery('');
-                            }}
-                            className="flex w-full items-center justify-between border-b border-white/10 px-4 py-3 text-xs hover:bg-white/[0.04] cursor-pointer"
-                          >
-                            <div>
-                              <span className="font-semibold text-[#F2EDE8]">
-                                {res.title}
-                              </span>
-                              <p className="text-[11px] text-[#F2EDE8]/55 line-clamp-1">
-                                {res.subtitle}
-                              </p>
+                  <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-[#F2EDE8]/72 sm:text-sm">
+                    {siteConfig.heroSubheadline}
+                  </p>
+
+                  {/* Integrated Wiki Search */}
+                  <div className="mx-auto mt-5 max-w-md">
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-[#F2EDE8]/45" />
+                      <input
+                        type="search"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                        placeholder={
+                          siteConfig.searchPlaceholder ||
+                          'Wiki durchsuchen (z. B. Rodriguez, Bad Vöslau)…'
+                        }
+                        className="aap-shadow-inset w-full rounded-full bg-[#131110]/95 py-2.5 pr-4 pl-10 text-xs sm:text-sm text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 backdrop-blur-sm focus:border-[#4AB91E] focus:outline-none"
+                      />
+                      {query.trim() && (
+                        <div className="aap-shadow-panel absolute right-0 left-0 top-full z-30 mt-2 max-h-60 overflow-y-auto rounded-2xl bg-[#131110] text-left">
+                          {searchResults.length > 0 ? (
+                            searchResults.map((res) => (
+                              <button
+                                key={res.slug}
+                                type="button"
+                                onClick={() => {
+                                  onNavigatePage(res.slug);
+                                  setQuery('');
+                                }}
+                                className="flex w-full items-center justify-between border-b border-black/80 px-4 py-3 text-xs hover:bg-white/[0.04] cursor-pointer"
+                              >
+                                <div>
+                                  <span className="font-semibold text-[#F2EDE8]">
+                                    {res.title}
+                                  </span>
+                                  <p className="text-[11px] text-[#F2EDE8]/55 line-clamp-1">
+                                    {res.subtitle}
+                                  </p>
+                                </div>
+                                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#4AB91E]" />
+                              </button>
+                            ))
+                          ) : (
+                            <div className="p-4 text-xs text-[#F2EDE8]/65">
+                              <p>Kein Artikel zu „{query}“ im Kanon gefunden.</p>
                             </div>
-                            <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#4AB91E]" />
-                          </button>
-                        ))
-                      ) : (
-                        <div className="p-4 text-xs text-[#F2EDE8]/65">
-                          <p>Kein Artikel zu „{query}“ im Kanon gefunden.</p>
+                          )}
                         </div>
                       )}
                     </div>
-                  )}
+                  </div>
+
+                  <p className="mt-4 text-[10px] font-semibold tracking-[0.22em] uppercase text-[#5CD62E]/85">
+                    Kristalle im Orbit wählen
+                  </p>
                 </div>
-              </div>
-            </div>
+              );
 
-            {/* UNIVERSE CRYSTALS NAVIGATION */}
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                <p className="text-[11px] font-semibold tracking-[0.24em] uppercase text-[#5CD62E]">
-                  Durch die Kristalle navigieren
-                </p>
-                <span className="text-xs text-[#F2EDE8]/45">
-                  Direkte Portale zu Handlung, Werken, Timeline &amp; Charakteren
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {siteConfig.crystals.map((crystal, idx) => {
-                  const palette = TONE_PALETTE[crystal.tone] || TONE_PALETTE.emerald;
-                  return (
-                    <button
-                      key={crystal.id}
-                      type="button"
-                      onClick={() => handleCrystalClick(crystal)}
-                      className={`group relative flex items-center gap-4 overflow-hidden rounded-2xl border border-white/12 bg-[#131110]/82 p-5 text-left backdrop-blur-md transition-all duration-300 hover:-translate-y-1 hover:bg-[#181412]/95 cursor-pointer ${palette.borderHover} ${palette.glow}`}
+              return (
+                <>
+                  {/* Desktop: Radial Circle Layout */}
+                  <div className={`hidden lg:flex relative mx-auto w-full items-center justify-center ${stageHeightClass}`}>
+                    {/* Orbital Rings + Connector Rays */}
+                    <svg
+                      viewBox="0 0 1000 700"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 h-full w-full"
                     >
-                      {/* Subtle Facet Accent Gradient */}
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute -top-10 -right-10 h-32 w-32 rounded-full opacity-20 blur-2xl transition-opacity group-hover:opacity-45"
-                        style={{ background: palette.core }}
+                      <defs>
+                        <radialGradient id="aapOrbitGlow" cx="50%" cy="50%" r="50%">
+                          <stop offset="0%" stopColor="#4AB91E" stopOpacity="0.16" />
+                          <stop offset="55%" stopColor="#C4170A" stopOpacity="0.08" />
+                          <stop offset="100%" stopColor="#0A0908" stopOpacity="0" />
+                        </radialGradient>
+                      </defs>
+                      <circle cx="500" cy="350" r="320" fill="url(#aapOrbitGlow)" />
+                      <ellipse
+                        cx="500"
+                        cy="350"
+                        rx={rx * 10}
+                        ry={ry * 7}
+                        fill="none"
+                        stroke="rgba(74, 185, 30, 0.2)"
+                        strokeWidth="1.2"
+                        strokeDasharray="6 8"
                       />
-
-                      <CrystalPrismShard tone={crystal.tone} variantIndex={idx} />
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <CrystalIconGlyph
-                            icon={crystal.icon}
-                            className={`h-3.5 w-3.5 shrink-0 ${palette.badgeText}`}
+                      <ellipse
+                        cx="500"
+                        cy="350"
+                        rx={rx * 7.6}
+                        ry={ry * 5.2}
+                        fill="none"
+                        stroke="rgba(196, 23, 10, 0.22)"
+                        strokeWidth="1"
+                      />
+                      {crystals.map((crystal, idx) => {
+                        const angle = (idx / count) * Math.PI * 2 - Math.PI / 2;
+                        const x2 = 500 + Math.cos(angle) * (rx * 10);
+                        const y2 = 350 + Math.sin(angle) * (ry * 7);
+                        const palette = TONE_PALETTE[crystal.tone] || TONE_PALETTE.emerald;
+                        return (
+                          <line
+                            key={crystal.id}
+                            x1="500"
+                            y1="350"
+                            x2={x2}
+                            y2={y2}
+                            stroke={palette.core}
+                            strokeOpacity="0.28"
+                            strokeWidth="1.2"
+                            strokeDasharray="4 6"
                           />
-                          {crystal.badge && (
-                            <span
-                              className={`text-[10px] font-semibold tracking-[0.2em] uppercase ${palette.badgeText}`}
-                            >
-                              {crystal.badge}
-                            </span>
-                          )}
-                        </div>
+                        );
+                      })}
+                    </svg>
 
-                        <h2 className="mt-1 font-display italic text-xl font-semibold leading-tight text-[#F2EDE8] group-hover:text-white">
-                          {crystal.title}
-                        </h2>
-                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#F2EDE8]/62">
-                          {crystal.subtitle}
+                    {heroCoreContent}
+
+                    {/* Orbital Crystal Shards arranged in a Circle */}
+                    {crystals.map((crystal, idx) => {
+                      const palette = TONE_PALETTE[crystal.tone] || TONE_PALETTE.emerald;
+                      const angle = (idx / count) * Math.PI * 2 - Math.PI / 2;
+                      const leftPct = 50 + Math.cos(angle) * rx;
+                      const topPct = 50 + Math.sin(angle) * ry;
+
+                      return (
+                        <button
+                          key={crystal.id}
+                          type="button"
+                          onClick={() => handleCrystalClick(crystal)}
+                          style={{
+                            left: `${leftPct.toFixed(2)}%`,
+                            top: `${topPct.toFixed(2)}%`,
+                          }}
+                          className={`aap-shadow-panel group absolute z-20 flex w-[235px] xl:w-[255px] -translate-x-1/2 -translate-y-1/2 items-center gap-3 overflow-hidden rounded-2xl bg-[#131110]/92 p-3.5 text-left backdrop-blur-md transition-all duration-300 hover:scale-[1.04] hover:bg-[#181412] cursor-pointer ${palette.borderHover} ${palette.glow}`}
+                        >
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute -top-8 -right-8 h-24 w-24 rounded-full opacity-20 blur-2xl transition-opacity group-hover:opacity-45"
+                            style={{ background: palette.core }}
+                          />
+
+                          <CrystalPrismShard tone={crystal.tone} variantIndex={idx} />
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <CrystalIconGlyph
+                                icon={crystal.icon}
+                                className={`h-3 w-3 shrink-0 ${palette.badgeText}`}
+                              />
+                              {crystal.badge && (
+                                <span
+                                  className={`truncate text-[9px] font-semibold tracking-[0.18em] uppercase ${palette.badgeText}`}
+                                >
+                                  {crystal.badge}
+                                </span>
+                              )}
+                            </div>
+
+                            <h2 className="mt-0.5 truncate font-display italic text-lg font-semibold leading-tight text-[#F2EDE8] group-hover:text-white">
+                              {crystal.title}
+                            </h2>
+                            <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[#F2EDE8]/62">
+                              {crystal.subtitle}
+                            </p>
+                          </div>
+
+                          <ArrowRight
+                            className={`h-3.5 w-3.5 shrink-0 opacity-45 transition-all group-hover:translate-x-0.5 group-hover:opacity-100 ${palette.badgeText}`}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Mobile / Tablet Fallback: Hero Core + Crystal Grid */}
+                  <div className="space-y-8 lg:hidden">
+                    {heroCoreContent}
+
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                        <p className="text-[11px] font-semibold tracking-[0.24em] uppercase text-[#5CD62E]">
+                          Durch die Kristalle navigieren
                         </p>
+                        <span className="text-xs text-[#F2EDE8]/45">
+                          Handlung · Werke · Timeline · Charaktere
+                        </span>
                       </div>
 
-                      <ArrowRight
-                        className={`h-4 w-4 shrink-0 opacity-45 transition-all group-hover:translate-x-1 group-hover:opacity-100 ${palette.badgeText}`}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        {crystals.map((crystal, idx) => {
+                          const palette = TONE_PALETTE[crystal.tone] || TONE_PALETTE.emerald;
+                          return (
+                            <button
+                              key={crystal.id}
+                              type="button"
+                              onClick={() => handleCrystalClick(crystal)}
+                              className={`aap-shadow-panel group relative flex items-center gap-4 overflow-hidden rounded-2xl bg-[#131110]/90 p-4 text-left backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#181412] cursor-pointer ${palette.borderHover} ${palette.glow}`}
+                            >
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute -top-10 -right-10 h-32 w-32 rounded-full opacity-20 blur-2xl transition-opacity group-hover:opacity-45"
+                                style={{ background: palette.core }}
+                              />
+
+                              <CrystalPrismShard tone={crystal.tone} variantIndex={idx} />
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2">
+                                  <CrystalIconGlyph
+                                    icon={crystal.icon}
+                                    className={`h-3.5 w-3.5 shrink-0 ${palette.badgeText}`}
+                                  />
+                                  {crystal.badge && (
+                                    <span
+                                      className={`text-[10px] font-semibold tracking-[0.2em] uppercase ${palette.badgeText}`}
+                                    >
+                                      {crystal.badge}
+                                    </span>
+                                  )}
+                                </div>
+
+                                <h2 className="mt-1 font-display italic text-xl font-semibold leading-tight text-[#F2EDE8] group-hover:text-white">
+                                  {crystal.title}
+                                </h2>
+                                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#F2EDE8]/62">
+                                  {crystal.subtitle}
+                                </p>
+                              </div>
+
+                              <ArrowRight
+                                className={`h-4 w-4 shrink-0 opacity-45 transition-all group-hover:translate-x-1 group-hover:opacity-100 ${palette.badgeText}`}
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       </section>
@@ -603,7 +745,7 @@ export function FrontPageView({
                     className={`ring-item relative aspect-[3/4] w-[220px] shrink-0 overflow-hidden rounded-[20px] border bg-[#131110] text-left transition-[box-shadow,border-color] duration-300 sm:w-[270px] cursor-pointer ${
                       isCenter
                         ? 'border-[#C4170A]/60 shadow-[0_0_0_1px_rgba(196,23,10,0.25),0_28px_70px_rgba(196,23,10,0.22),0_0_100px_rgba(74,139,58,0.12)]'
-                        : 'border-white/10'
+                        : 'aap-shadow-panel'
                     }`}
                   >
                     <img
@@ -667,7 +809,7 @@ export function FrontPageView({
         </div>
 
         {/* Two-column Universe Explanation + 4-Cell Facts */}
-        <div className="border-t border-white/10 pt-12">
+        <div className="border-t border-black/80 pt-12">
           <p className="grad-text mb-4 inline-block text-xs font-semibold tracking-[0.28em] uppercase">
             Das AAP-Universum
           </p>
@@ -675,7 +817,7 @@ export function FrontPageView({
             Ein <span className="grad-text">Überbegriff</span> für einen gigantischen Haufen zusammengeschlossener Ideen.
           </h3>
 
-          <div className="mt-8 columns-1 gap-12 text-sm leading-[1.82] text-[#F2EDE8]/68 md:columns-2 md:[column-rule:1px_solid_rgba(255,255,255,0.10)]">
+          <div className="mt-8 columns-1 gap-12 text-sm leading-[1.82] text-[#F2EDE8]/68 md:columns-2 md:[column-rule:1px_solid_rgba(0,0,0,0.75)]">
             <p className="mb-5 break-inside-avoid">
               Kurzgefasst beschreibt der Ausdruck <strong className="font-medium text-[#F2EDE8]">AAP-Universe</strong> eine gemeinsame Welt, in der unterschiedlichste Geschichten — von humorvollen Filmen über Fantasy-Romane bis hin zu Videospielen — nebeneinander existieren. So entstand etwa das{' '}
               <button
@@ -708,7 +850,7 @@ export function FrontPageView({
             </p>
           </div>
 
-          <div className="mt-10 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 md:grid-cols-4">
+          <div className="aap-shadow-panel mt-10 grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-black/85 md:grid-cols-4">
             <div className="bg-[#0A0908] p-6 transition-colors hover:bg-[#131110]">
               <span className="block text-[11px] tracking-[0.22em] uppercase text-[#F2EDE8]/40">
                 Zeitlinie
@@ -760,7 +902,7 @@ export function FrontPageView({
           <button
             type="button"
             onClick={() => onNavigatePage('untergrundreich-bad-voslau')}
-            className="aap-top-accent group rounded-2xl border border-white/10 bg-white/[0.02] p-7 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C4170A]/40 hover:bg-white/[0.04] cursor-pointer"
+            className="aap-top-accent aap-shadow-panel group rounded-2xl bg-[#131110]/75 p-7 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C4170A]/40 hover:bg-[#161312] cursor-pointer"
           >
             <h3 className="font-display italic text-2xl font-semibold text-[#F2EDE8]">
               Bad Vöslau Saga
@@ -773,7 +915,7 @@ export function FrontPageView({
           <button
             type="button"
             onClick={() => onNavigatePage('magiefarben')}
-            className="aap-top-accent group rounded-2xl border border-white/10 bg-white/[0.02] p-7 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C4170A]/40 hover:bg-white/[0.04] cursor-pointer"
+            className="aap-top-accent aap-shadow-panel group rounded-2xl bg-[#131110]/75 p-7 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C4170A]/40 hover:bg-[#161312] cursor-pointer"
           >
             <h3 className="font-display italic text-2xl font-semibold text-[#F2EDE8]">
               Falling Worlds Saga
@@ -786,7 +928,7 @@ export function FrontPageView({
           <button
             type="button"
             onClick={() => onNavigatePage('jason-black')}
-            className="aap-top-accent group rounded-2xl border border-white/10 bg-white/[0.02] p-7 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C4170A]/40 hover:bg-white/[0.04] cursor-pointer"
+            className="aap-top-accent aap-shadow-panel group rounded-2xl bg-[#131110]/75 p-7 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C4170A]/40 hover:bg-[#161312] cursor-pointer"
           >
             <h3 className="font-display italic text-2xl font-semibold text-[#F2EDE8]">
               Jason Black Saga
@@ -801,7 +943,7 @@ export function FrontPageView({
       {/* 6. WIKI QUICK ACCESS: Configurable Spotlight + Map + Graph */}
       <section className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[1.2fr_1fr]">
         {spotlightPage && (
-          <div className="aap-top-accent flex flex-col justify-between rounded-2xl border border-white/10 bg-[#131110] p-6 sm:p-8">
+          <div className="aap-top-accent aap-shadow-panel flex flex-col justify-between rounded-2xl bg-[#131110] p-6 sm:p-8">
             <div>
               <p className="text-xs font-semibold tracking-[0.18em] uppercase text-[#4AB91E]">
                 Archiv-Spotlight · {spotlightPage.subtitle || 'Empfohlener Artikel'}
@@ -816,7 +958,7 @@ export function FrontPageView({
 
             {spotlightPage.slug === 'rodriguez-sanchez' ? (
               <div className="mt-6 grid grid-cols-2 gap-4">
-                <div className="aspect-[3/4] overflow-hidden rounded-xl border border-white/10 bg-[#0A0908]">
+                <div className="aap-shadow-inset aspect-[3/4] overflow-hidden rounded-xl bg-[#0A0908]">
                   <img
                     src={withBasePath('/temp/temp-rodriguez-haupt.svg')}
                     alt="Rodriguez Sanchez — GP Tower"
@@ -824,7 +966,7 @@ export function FrontPageView({
                     className="h-full w-full object-cover"
                   />
                 </div>
-                <div className="aspect-[3/4] overflow-hidden rounded-xl border border-white/10 bg-[#0A0908]">
+                <div className="aap-shadow-inset aspect-[3/4] overflow-hidden rounded-xl bg-[#0A0908]">
                   <img
                     src={withBasePath('/temp/temp-rodriguez-ura.svg')}
                     alt="Rodriguez Sanchez — URA"
@@ -834,7 +976,7 @@ export function FrontPageView({
                 </div>
               </div>
             ) : (
-              <div className="mt-6 aspect-[16/9] overflow-hidden rounded-xl border border-white/10 bg-[#0A0908]">
+              <div className="aap-shadow-inset mt-6 aspect-[16/9] overflow-hidden rounded-xl bg-[#0A0908]">
                 <img
                   src={withBasePath(spotlightPage.featuredImage || '/temp/temp-aap-hero.svg')}
                   alt={spotlightPage.title}
@@ -844,7 +986,7 @@ export function FrontPageView({
               </div>
             )}
 
-            <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4 text-xs">
+            <div className="mt-6 flex items-center justify-between border-t border-black/80 pt-4 text-xs">
               <span className="text-[#F2EDE8]/50">
                 {spotlightPage.categories.join(' · ') || 'Kanon-Artikel'}
               </span>
@@ -864,7 +1006,7 @@ export function FrontPageView({
             <button
               type="button"
               onClick={() => onNavigateView('map')}
-              className="group rounded-2xl border border-white/10 bg-[#131110] p-5 text-left transition-colors hover:border-[#C4170A]/45 cursor-pointer"
+              className="aap-shadow-panel group rounded-2xl bg-[#131110] p-5 text-left transition-colors hover:border-[#C4170A]/45 cursor-pointer"
             >
               <div className="flex items-center justify-between text-xs text-[#F2EDE8]/60">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-[#F0715E]">
@@ -875,7 +1017,7 @@ export function FrontPageView({
               <h3 className="mt-2 font-display italic text-xl font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
                 {hotspotMap.title}
               </h3>
-              <div className="mt-3 aspect-[16/9] overflow-hidden rounded-xl border border-white/10 bg-[#0A0908]">
+              <div className="aap-shadow-inset mt-3 aspect-[16/9] overflow-hidden rounded-xl bg-[#0A0908]">
                 <img
                   src={withBasePath(hotspotMap.imageUrl)}
                   alt={hotspotMap.title}
@@ -890,7 +1032,7 @@ export function FrontPageView({
             <button
               type="button"
               onClick={() => onNavigateView('graph')}
-              className="rounded-2xl border border-white/10 bg-[#131110] p-5 text-left transition-colors hover:border-[#4AB91E]/50 cursor-pointer"
+              className="aap-shadow-panel rounded-2xl bg-[#131110] p-5 text-left transition-colors hover:border-[#4AB91E]/50 cursor-pointer"
             >
               <Network className="h-5 w-5 text-[#4AB91E]" />
               <h3 className="mt-3 font-display italic text-lg font-semibold text-[#F2EDE8]">
@@ -904,7 +1046,7 @@ export function FrontPageView({
             <button
               type="button"
               onClick={() => onNavigateView('articles')}
-              className="rounded-2xl border border-white/10 bg-[#131110] p-5 text-left transition-colors hover:border-[#C4170A]/50 cursor-pointer"
+              className="aap-shadow-panel rounded-2xl bg-[#131110] p-5 text-left transition-colors hover:border-[#C4170A]/50 cursor-pointer"
             >
               <span className="grad-text font-display italic text-2xl font-bold tabular-nums">
                 {pages.length}
@@ -921,8 +1063,8 @@ export function FrontPageView({
       </section>
 
       {/* 6B. FANDOM PORTAL: WICHTIGE ARTIKEL */}
-      <section className="space-y-6 rounded-2xl border border-white/10 bg-[#131110]/85 p-6 sm:p-8">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-4">
+      <section className="aap-shadow-panel space-y-6 rounded-2xl bg-[#131110]/85 p-6 sm:p-8">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-black/80 pb-4">
           <div>
             <p className="text-xs font-semibold tracking-[0.2em] uppercase text-[#5CD62E]">
               Offizielles AAP-Kanon-Portal
@@ -947,7 +1089,7 @@ export function FrontPageView({
               key={item.slug}
               type="button"
               onClick={() => onNavigatePage(item.slug)}
-              className="group overflow-hidden rounded-xl border border-white/10 bg-[#0A0908] text-left transition-all hover:-translate-y-0.5 hover:border-[#4AB91E]/55 cursor-pointer"
+              className="aap-shadow-panel group overflow-hidden rounded-xl bg-[#0A0908] text-left transition-all hover:-translate-y-0.5 hover:border-[#4AB91E]/55 cursor-pointer"
             >
               <div className="aspect-[3/4] overflow-hidden bg-[#131110]">
                 <img
@@ -971,7 +1113,7 @@ export function FrontPageView({
       </section>
 
       {/* 7. CATEGORIES & OFFICIAL CHANNELS */}
-      <section className="grid grid-cols-1 gap-8 border-t border-white/10 pt-10 lg:grid-cols-[1.2fr_1fr]">
+      <section className="grid grid-cols-1 gap-8 border-t border-black/80 pt-10 lg:grid-cols-[1.2fr_1fr]">
         <div className="space-y-4">
           <p className="grad-text inline-block text-xs font-semibold tracking-[0.2em] uppercase">
             Kategorien &amp; Kanäle
@@ -993,11 +1135,11 @@ export function FrontPageView({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-[#131110] p-6">
+        <div className="aap-shadow-panel rounded-2xl bg-[#131110] p-6">
           <h3 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
             Offizielle Profile &amp; Plattformen
           </h3>
-          <ul className="mt-4 divide-y divide-white/10 text-sm">
+          <ul className="mt-4 divide-y divide-black/80 text-sm">
             {OFFICIAL_CHANNELS.map((ch) => (
               <li key={ch.name} className="py-2.5">
                 <a

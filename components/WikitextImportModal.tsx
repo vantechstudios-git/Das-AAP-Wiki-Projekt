@@ -51,9 +51,9 @@ export function WikitextImportModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="aap-top-accent flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-b from-[#17140F] to-[#0A0908] text-[#F2EDE8] shadow-2xl"
+        className="aap-top-accent aap-shadow-panel flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-gradient-to-b from-[#17140F] to-[#0A0908] text-[#F2EDE8]"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-white/10 px-6 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-black/80 px-6 py-4">
           <div>
             <span className="block text-[11px] font-semibold tracking-[0.2em] uppercase text-[#4AB91E]">
               Fandom Migration
@@ -66,7 +66,7 @@ export function WikitextImportModal({
             type="button"
             onClick={onClose}
             aria-label="Schließen"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/[0.03] text-[#F2EDE8]/80 hover:bg-[#C4170A] hover:text-white transition-colors cursor-pointer"
+            className="aap-shadow-control flex h-9 w-9 items-center justify-center rounded-full bg-[#0A0908] text-[#F2EDE8]/80 hover:bg-[#C4170A] hover:text-white transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -84,7 +84,7 @@ export function WikitextImportModal({
             <button
               type="button"
               onClick={() => setRawText(SAMPLE_FANDOM_CODE)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#131110] px-3.5 py-1.5 text-xs font-medium text-[#5CD62E] hover:border-[#4AB91E] whitespace-nowrap shrink-0 cursor-pointer"
+              className="aap-shadow-control inline-flex items-center gap-1.5 rounded-full bg-[#131110] px-3.5 py-1.5 text-xs font-medium text-[#5CD62E] hover:border-[#4AB91E] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span>Beispiel laden</span>
@@ -96,12 +96,12 @@ export function WikitextImportModal({
             onChange={(e) => setRawText(e.target.value)}
             rows={10}
             placeholder="{{Infobox_Charakter|Name=...|...}}&#10;&#10;== Spoilerfrei ==&#10;Text mit [[WikiLink]]..."
-            className="w-full rounded-xl border border-white/15 bg-[#0A0908] p-4 font-mono text-xs leading-relaxed text-[#F2EDE8] placeholder:text-[#F2EDE8]/30 focus:border-[#4AB91E] focus:outline-none"
+            className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] p-4 font-mono text-xs leading-relaxed text-[#F2EDE8] placeholder:text-[#F2EDE8]/30 focus:border-[#4AB91E] focus:outline-none"
           />
 
           {preview && (
-            <div className="rounded-xl border border-white/10 bg-[#131110] p-4 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+            <div className="aap-shadow-panel rounded-xl bg-[#131110] p-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-black/80 pb-2.5">
                 <div className="flex items-center gap-2 font-semibold text-[#F2EDE8]">
                   <FileCode2 className="h-4 w-4 text-[#4AB91E]" />
                   <span>
@@ -120,7 +120,7 @@ export function WikitextImportModal({
                 {preview.blocks.map((b, i) => (
                   <span
                     key={b.id}
-                    className="rounded-md border border-white/10 bg-[#0A0908] px-2 py-1 text-[11px] text-[#F2EDE8]/75 tabular-nums"
+                    className="aap-shadow-inset rounded-md bg-[#0A0908] px-2 py-1 text-[11px] text-[#F2EDE8]/75 tabular-nums"
                   >
                     {i + 1}.{' '}
                     {b.type === 'infobox'
@@ -144,8 +144,8 @@ export function WikitextImportModal({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
-            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#131110] p-1 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-black/80 pt-4">
+            <div className="aap-shadow-inset flex items-center gap-2 rounded-xl bg-[#131110] p-1 text-xs">
               <button
                 type="button"
                 onClick={() => setImportMode('replace')}
@@ -174,7 +174,7 @@ export function WikitextImportModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-full border border-white/15 px-4 py-2 text-xs font-medium text-[#F2EDE8]/75 hover:text-[#F2EDE8] cursor-pointer"
+                className="aap-shadow-control rounded-full bg-[#131110] px-4 py-2 text-xs font-medium text-[#F2EDE8]/75 hover:text-[#F2EDE8] cursor-pointer"
               >
                 Abbrechen
               </button>
@@ -186,7 +186,7 @@ export function WikitextImportModal({
                   onImport(preview, importMode);
                   onClose();
                 }}
-                className="aap-gradient-bg inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
+                className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
               >
                 <Upload className="h-3.5 w-3.5" />
                 <span>In Editor übernehmen</span>

@@ -21,6 +21,38 @@ export interface GalleryItem {
   caption?: string;
 }
 
+export interface StatBarItem {
+  id: string;
+  label: string;
+  value: number;
+  max?: number;
+  note?: string;
+}
+
+export interface TimelineEntry {
+  id: string;
+  era: string;
+  title: string;
+  detail: string;
+  linkSlug?: string;
+}
+
+export interface SectionTabItem {
+  id: string;
+  label: string;
+  heading?: string;
+  body: string;
+}
+
+export interface WikiPageColorScheme {
+  enabled: boolean;
+  presetId?: string;
+  canvasColor: string;
+  surfaceColor: string;
+  accentPrimary: string;
+  accentSecondary: string;
+}
+
 export type WikiBlock =
   | {
       id: string;
@@ -53,6 +85,7 @@ export type WikiBlock =
       caption?: string;
       align: 'left' | 'right' | 'center' | 'wide';
       widthPx?: number;
+      wrapText?: boolean;
     }
   | {
       id: string;
@@ -65,7 +98,7 @@ export type WikiBlock =
       id: string;
       type: 'gallery';
       title?: string;
-      mode: 'grid' | 'slideshow';
+      mode: 'grid' | 'slideshow' | 'ring';
       items: GalleryItem[];
     }
   | {
@@ -87,6 +120,24 @@ export type WikiBlock =
       type: 'hotspot_map';
       mapId: string;
       title?: string;
+    }
+  | {
+      id: string;
+      type: 'stats';
+      title?: string;
+      items: StatBarItem[];
+    }
+  | {
+      id: string;
+      type: 'timeline';
+      title?: string;
+      entries: TimelineEntry[];
+    }
+  | {
+      id: string;
+      type: 'tabs';
+      title?: string;
+      tabs: SectionTabItem[];
     };
 
 export interface WikiPageBackground {
@@ -107,6 +158,7 @@ export interface WikiRevision {
   summary: string;
   categories: string[];
   background?: WikiPageBackground;
+  colorScheme?: WikiPageColorScheme;
   blocks: WikiBlock[];
 }
 
@@ -120,6 +172,7 @@ export interface WikiPage {
   categories: string[];
   featuredImage?: string;
   background?: WikiPageBackground;
+  colorScheme?: WikiPageColorScheme;
   status: 'published' | 'draft';
   blocks: WikiBlock[];
   updatedAt: string;

@@ -100,9 +100,9 @@ export function HotspotMapView({
   };
 
   return (
-    <section className="aap-top-accent overflow-hidden rounded-2xl border border-white/10 bg-[#131110]">
+    <section className="aap-top-accent aap-shadow-panel overflow-hidden rounded-2xl bg-[#131110]">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 bg-white/[0.02] px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-black/80 bg-[#0A0908]/45 px-5 py-4">
         <div>
           <h3 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
             {hotspotMap.title}
@@ -127,7 +127,7 @@ export function HotspotMapView({
             <button
               type="button"
               onClick={startEditing}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0A0908] px-3.5 py-1.5 text-xs font-medium text-[#5CD62E] hover:border-[#4AB91E] whitespace-nowrap cursor-pointer"
+              className="aap-shadow-control inline-flex items-center gap-1.5 rounded-full bg-[#0A0908] px-3.5 py-1.5 text-xs font-medium text-[#5CD62E] hover:border-[#4AB91E] whitespace-nowrap cursor-pointer"
             >
               <Pencil className="h-3.5 w-3.5" />
               <span>Orte bearbeiten</span>
@@ -139,10 +139,10 @@ export function HotspotMapView({
               <button
                 type="button"
                 onClick={() => setClickMode((m) => (m === 'add' ? 'select' : 'add'))}
-                className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                className={`aap-shadow-control inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
                   clickMode === 'add'
                     ? 'aap-gradient-bg border-transparent text-white'
-                    : 'border-white/15 bg-[#0A0908] text-[#F2EDE8] hover:border-[#4AB91E]'
+                    : 'bg-[#0A0908] text-[#F2EDE8] hover:border-[#4AB91E]'
                 }`}
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -151,7 +151,7 @@ export function HotspotMapView({
               <button
                 type="button"
                 onClick={cancelEditing}
-                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#0A0908] px-3 py-1.5 text-xs font-medium text-[#F2EDE8]/75 hover:text-white cursor-pointer"
+                className="aap-shadow-control inline-flex items-center gap-1 rounded-full bg-[#0A0908] px-3 py-1.5 text-xs font-medium text-[#F2EDE8]/75 hover:text-white cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
                 <span>Abbrechen</span>
@@ -159,7 +159,7 @@ export function HotspotMapView({
               <button
                 type="button"
                 onClick={commitEditing}
-                className="aap-gradient-bg inline-flex items-center gap-1 rounded-full px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1 rounded-full px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
               >
                 <Check className="h-3.5 w-3.5" />
                 <span>Speichern</span>
@@ -175,10 +175,10 @@ export function HotspotMapView({
           <div
             ref={containerRef}
             onClick={handleMapClick}
-            className={`relative aspect-[16/9] w-full overflow-hidden rounded-xl border bg-[#0A0908] ${
+            className={`relative aspect-[16/9] w-full overflow-hidden rounded-xl bg-[#0A0908] ${
               isEditing && clickMode !== 'select'
-                ? 'border-[#4AB91E] cursor-crosshair'
-                : 'border-white/10'
+                ? 'border border-[#4AB91E] cursor-crosshair'
+                : 'aap-shadow-inset'
             }`}
           >
             <img
@@ -207,15 +207,15 @@ export function HotspotMapView({
                   aria-label={spot.label}
                 >
                   <span
-                    className={`flex h-8 w-8 items-center justify-center rounded-full border text-xs font-semibold tabular-nums shadow-lg ${
+                    className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold tabular-nums shadow-lg ${
                       isSelected
-                        ? 'aap-gradient-bg border-[#F2EDE8] text-white'
-                        : 'border-white/40 bg-[#0A0908]/90 text-[#F2EDE8] group-hover:bg-[#C4170A]'
+                        ? 'aap-gradient-bg border border-[#4AB91E] text-white'
+                        : 'aap-shadow-control bg-[#0A0908]/95 text-[#F2EDE8] group-hover:bg-[#C4170A]'
                     }`}
                   >
                     {index + 1}
                   </span>
-                  <span className="pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 rounded-md border border-white/10 bg-[#0A0908]/92 px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-[#F2EDE8]">
+                  <span className="aap-shadow-control pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 rounded-md bg-[#0A0908]/95 px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-[#F2EDE8]">
                     {spot.label}
                   </span>
                 </button>
@@ -225,7 +225,7 @@ export function HotspotMapView({
         </div>
 
         {/* Right Info / Edit Panel */}
-        <div className="flex flex-col justify-between border-t border-white/10 bg-[#0A0908]/60 p-5 lg:border-t-0 lg:border-l">
+        <div className="flex flex-col justify-between border-t border-black/80 bg-[#0A0908]/60 p-5 lg:border-t-0 lg:border-l">
           {isEditing && selectedSpot ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -238,10 +238,10 @@ export function HotspotMapView({
                     onClick={() =>
                       setClickMode((m) => (m === 'move' ? 'select' : 'move'))
                     }
-                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
+                    className={`aap-shadow-control rounded-lg px-2.5 py-1 text-[11px] font-medium cursor-pointer ${
                       clickMode === 'move'
                         ? 'border-[#4AB91E] bg-[#4AB91E]/20 text-[#5CD62E]'
-                        : 'border-white/15 bg-[#131110] text-[#F2EDE8]/75'
+                        : 'bg-[#131110] text-[#F2EDE8]/75'
                     }`}
                   >
                     {clickMode === 'move' ? 'Klicke auf Karte…' : 'Position ändern'}
@@ -263,7 +263,7 @@ export function HotspotMapView({
                   type="text"
                   value={selectedSpot.label}
                   onChange={(e) => updateSelectedSpot({ label: e.target.value })}
-                  className="w-full rounded-lg border border-white/15 bg-[#131110] px-3 py-1.5 text-xs text-[#F2EDE8]"
+                  className="aap-shadow-inset w-full rounded-lg bg-[#131110] px-3 py-1.5 text-xs text-[#F2EDE8]"
                 />
               </div>
 
@@ -273,7 +273,7 @@ export function HotspotMapView({
                   type="text"
                   value={selectedSpot.kind}
                   onChange={(e) => updateSelectedSpot({ kind: e.target.value })}
-                  className="w-full rounded-lg border border-white/15 bg-[#131110] px-3 py-1.5 text-xs text-[#F2EDE8]"
+                  className="aap-shadow-inset w-full rounded-lg bg-[#131110] px-3 py-1.5 text-xs text-[#F2EDE8]"
                 />
               </div>
 
@@ -283,7 +283,7 @@ export function HotspotMapView({
                   rows={3}
                   value={selectedSpot.summary}
                   onChange={(e) => updateSelectedSpot({ summary: e.target.value })}
-                  className="w-full rounded-lg border border-white/15 bg-[#131110] px-3 py-1.5 text-xs text-[#F2EDE8]"
+                  className="aap-shadow-inset w-full rounded-lg bg-[#131110] px-3 py-1.5 text-xs text-[#F2EDE8]"
                 />
               </div>
 
@@ -294,7 +294,7 @@ export function HotspotMapView({
                 <select
                   value={selectedSpot.targetSlug}
                   onChange={(e) => updateSelectedSpot({ targetSlug: e.target.value })}
-                  className="w-full rounded-lg border border-white/15 bg-[#131110] px-3 py-1.5 text-xs text-[#F2EDE8]"
+                  className="aap-shadow-inset w-full rounded-lg bg-[#131110] px-3 py-1.5 text-xs text-[#F2EDE8]"
                 >
                   {pages.map((p) => (
                     <option key={p.slug} value={p.slug}>
@@ -335,7 +335,7 @@ export function HotspotMapView({
             </div>
           )}
 
-          <div className="mt-6 border-t border-white/10 pt-4">
+          <div className="mt-6 border-t border-black/80 pt-4">
             <span className="mb-2 block text-xs font-semibold text-[#F2EDE8]/60">
               Markierte Schauplätze ({activeSpots.length})
             </span>
@@ -347,8 +347,8 @@ export function HotspotMapView({
                   onClick={() => setSelectedSpotId(spot.id)}
                   className={`rounded-lg px-2.5 py-1 text-xs font-medium tabular-nums transition-colors cursor-pointer ${
                     selectedSpot?.id === spot.id
-                      ? 'aap-gradient-bg text-white'
-                      : 'border border-white/10 bg-[#131110] text-[#F2EDE8]/80 hover:border-white/30'
+                      ? 'aap-gradient-bg aap-shadow-control text-white'
+                      : 'aap-shadow-control bg-[#131110] text-[#F2EDE8]/80 hover:border-[#4AB91E]'
                   }`}
                 >
                   {i + 1}. {spot.label}

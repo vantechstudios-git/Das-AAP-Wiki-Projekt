@@ -28,7 +28,7 @@ export function WikiImage({
     <>
       <figure className={`group ${className}`}>
         <div
-          className={`relative overflow-hidden rounded-xl border border-white/10 bg-[#131110] ${aspectClass}`}
+          className={`aap-shadow-panel relative overflow-hidden rounded-xl bg-[#131110] ${aspectClass}`}
         >
           {!failed && src ? (
             <>
@@ -44,7 +44,7 @@ export function WikiImage({
                   type="button"
                   onClick={() => setLightboxOpen(true)}
                   aria-label={`${alt} vergrößern`}
-                  className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#0A0908]/85 px-2.5 py-1.5 text-xs font-medium text-[#F2EDE8] opacity-0 backdrop-blur-xs transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
+                  className="aap-shadow-control absolute right-2.5 bottom-2.5 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0908]/90 px-2.5 py-1.5 text-xs font-medium text-[#F2EDE8] opacity-0 backdrop-blur-xs transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 cursor-pointer"
                 >
                   <Maximize2 className="h-3.5 w-3.5" />
                   <span>Vollbild</span>
@@ -78,13 +78,13 @@ export function WikiImage({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="aap-top-accent relative max-h-[90vh] max-w-4xl overflow-hidden rounded-2xl border border-white/15 bg-[#131110] p-3"
+            className="aap-top-accent aap-shadow-panel relative max-h-[90vh] max-w-4xl overflow-hidden rounded-2xl bg-[#131110] p-3"
           >
             <button
               type="button"
               onClick={() => setLightboxOpen(false)}
               aria-label="Schließen"
-              className="absolute top-4 right-4 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-[#0A0908]/85 text-[#F2EDE8] transition-colors hover:bg-[#C4170A] cursor-pointer"
+              className="aap-shadow-control absolute top-4 right-4 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#0A0908]/90 text-[#F2EDE8] transition-colors hover:bg-[#C4170A] cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   HotspotMap,
   WikiBlock,
@@ -15,13 +15,16 @@ import { WikiImage } from './WikiImage';
 import { HotspotMapView } from './HotspotMapView';
 import {
   ArrowRight,
+  BarChart3,
   Bookmark,
   Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Eye,
   EyeOff,
   History,
+  Layers,
   ListTree,
   Maximize2,
   Minimize2,
@@ -53,6 +56,157 @@ const PAGE_TYPE_LABEL: Record<WikiPageType, string> = {
   hub: 'Portal',
 };
 
+function RotationGalleryBlock({
+  block,
+  onNavigatePage,
+}: {
+  block: Extract<WikiBlock, { type: 'gallery' }>;
+  onNavigatePage: (slug: string) => void;
+}) {
+  const [angleDeg, setAngleDeg] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const dragStartRef = useRef<{ x: number; startAngle: number } | null>(null);
+  const count = block.items.length;
+  const stepDeg = count > 0 ? 360 / count : 360;
+
+  const activeIdx = useMemo(() => {
+    if (count === 0) return 0;
+    const raw = Math.round(-angleDeg / stepDeg);
+    return ((raw % count) + count) % count;
+  }, [angleDeg, count, stepDeg]);
+
+  const radius = Math.max(150, Math.min(260, count * 42));
+
+  return (
+    <div className="aap-themed-card aap-shadow-panel my-8 clear-both rounded-2xl bg-[#0A0908]/95 p-5">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div>
+          {block.title && (
+            <h4 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
+              {block.title}
+            </h4>
+          )}
+          <p className="text-[11px] text-[#F2EDE8]/50">
+            Ziehen oder Pfeile nutzen · {activeIdx + 1} / {count}
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setAngleDeg((a) => a + stepDeg)}
+            aria-label="Vorheriges Objekt"
+            className="aap-shadow-control inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#131110] text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setAngleDeg((a) => a - stepDeg)}
+            aria-label="Nächstes Objekt"
+            className="aap-shadow-control inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#131110] text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+
+      <div
+        onPointerDown={(e) => {
+          dragStartRef.current = { x: e.clientX, startAngle: angleDeg };
+          setDragging(true);
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          if (!dragStartRef.current) return;
+          const dx = e.clientX - dragStartRef.current.x;
+          setAngleDeg(dragStartRef.current.startAngle + dx * 0.42);
+        }}
+        onPointerUp={() => {
+          dragStartRef.current = null;
+          setDragging(false);
+        }}
+        onPointerCancel={() => {
+          dragStartRef.current = null;
+          setDragging(false);
+        }}
+        className="relative h-[300px] w-full overflow-hidden rounded-xl bg-black/55 select-none touch-none cursor-grab active:cursor-grabbing"
+        style={{ perspective: '950px' }}
+      >
+        <div
+          className="absolute inset-0 flex items-center justify-center"
+          style={{
+            transformStyle: 'preserve-3d',
+            transform: `translateZ(-${radius}px) rotateY(${angleDeg}deg)`,
+            transition: dragging ? 'none' : 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1)',
+          }}
+        >
+          {block.items.map((item, idx) => {
+            const itemAngle = idx * stepDeg;
+            const isFront = idx === activeIdx;
+            return (
+              <div
+                key={item.id}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isFront && item.linkSlug) {
+                    onNavigatePage(item.linkSlug);
+                  } else {
+                    setAngleDeg(-idx * stepDeg);
+                  }
+                }}
+                style={{
+                  transform: `rotateY(${itemAngle}deg) translateZ(${radius}px)`,
+                  backfaceVisibility: 'hidden',
+                }}
+                className={`aap-shadow-panel absolute w-[190px] overflow-hidden rounded-xl bg-[#131110] p-2 transition-opacity cursor-pointer ${
+                  isFront ? 'ring-2 ring-[#4AB91E]/75 opacity-100' : 'opacity-80 hover:opacity-100'
+                }`}
+              >
+                <div className="aspect-[3/4] overflow-hidden rounded-lg bg-[#0A0908]">
+                  <img
+                    src={withBasePath(item.url)}
+                    alt={item.label}
+                    draggable={false}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <p className="mt-2 truncate text-center text-xs font-semibold text-[#F2EDE8]">
+                  {item.label}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {block.items[activeIdx] && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="min-w-0">
+            <span className="font-semibold text-[#F2EDE8]">
+              {block.items[activeIdx].label}
+            </span>
+            {block.items[activeIdx].caption && (
+              <span className="ml-2 text-[#F2EDE8]/60">
+                — {block.items[activeIdx].caption}
+              </span>
+            )}
+          </div>
+          {block.items[activeIdx].linkSlug && (
+            <button
+              type="button"
+              onClick={() => onNavigatePage(block.items[activeIdx].linkSlug!)}
+              className="aap-gradient-bg a-button rounded-lg px-3 py-1 text-[11px] font-semibold text-white cursor-pointer"
+            >
+              Seite öffnen
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function GalleryRenderer({
   block,
   onNavigatePage,
@@ -64,16 +218,21 @@ function GalleryRenderer({
 
   if (block.items.length === 0) return null;
 
+  if (block.mode === 'ring') {
+    return <RotationGalleryBlock block={block} onNavigatePage={onNavigatePage} />;
+  }
+
   if (block.mode === 'slideshow') {
-    const active = block.items[slideIdx] || block.items[0];
+    const safeIdx = Math.min(slideIdx, block.items.length - 1);
+    const active = block.items[safeIdx] || block.items[0];
     return (
-      <div className="my-8 rounded-2xl border border-white/10 bg-[#0A0908] p-4">
+      <div className="aap-themed-card aap-shadow-panel my-8 clear-both rounded-2xl bg-[#0A0908] p-4">
         {block.title && (
           <h4 className="mb-3 font-display italic text-xl font-semibold text-[#F2EDE8]">
             {block.title}
           </h4>
         )}
-        <div className="relative overflow-hidden rounded-xl border border-white/10 bg-[#0A0908]">
+        <div className="aap-shadow-panel relative overflow-hidden rounded-xl bg-[#0A0908]">
           <div className="aspect-[16/9] w-full">
             <img
               src={withBasePath(active.url)}
@@ -86,7 +245,7 @@ function GalleryRenderer({
           <div className="absolute right-0 bottom-0 left-0 flex items-end justify-between gap-4 p-5 text-[#F2EDE8]">
             <div>
               <p className="text-xs font-medium text-[#F2EDE8]/65 tabular-nums">
-                {slideIdx + 1} / {block.items.length}
+                {safeIdx + 1} / {block.items.length}
               </p>
               <p className="mt-1 font-display italic text-2xl font-semibold">
                 {active.label}
@@ -100,7 +259,7 @@ function GalleryRenderer({
                 <button
                   type="button"
                   onClick={() => onNavigatePage(active.linkSlug!)}
-                  className="aap-gradient-bg rounded-full px-4 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                  className="aap-gradient-bg rounded-lg px-4 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Öffnen
                 </button>
@@ -111,7 +270,7 @@ function GalleryRenderer({
                   setSlideIdx((i) => (i - 1 + block.items.length) % block.items.length)
                 }
                 aria-label="Vorheriges Bild"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/60 text-[#F2EDE8] hover:bg-[#C4170A] cursor-pointer"
+                className="aap-shadow-control inline-flex h-9 w-9 items-center justify-center rounded-lg bg-black/75 text-[#F2EDE8] hover:bg-[#C4170A] cursor-pointer"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
@@ -119,7 +278,7 @@ function GalleryRenderer({
                 type="button"
                 onClick={() => setSlideIdx((i) => (i + 1) % block.items.length)}
                 aria-label="Nächstes Bild"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/60 text-[#F2EDE8] hover:bg-[#C4170A] cursor-pointer"
+                className="aap-shadow-control inline-flex h-9 w-9 items-center justify-center rounded-lg bg-black/75 text-[#F2EDE8] hover:bg-[#C4170A] cursor-pointer"
               >
                 <ChevronRight className="h-4 w-4" />
               </button>
@@ -131,7 +290,7 @@ function GalleryRenderer({
   }
 
   return (
-    <div className="my-8">
+    <div className="my-8 clear-both">
       {block.title && (
         <h4 className="mb-3 font-display italic text-xl font-semibold text-[#F2EDE8]">
           {block.title}
@@ -141,7 +300,7 @@ function GalleryRenderer({
         {block.items.map((item) => (
           <div
             key={item.id}
-            className="rounded-xl border border-white/10 bg-[#0A0908] p-2.5 transition-colors hover:border-[#C4170A]/45"
+            className="aap-themed-card aap-shadow-panel rounded-xl bg-[#0A0908] p-2.5 transition-colors hover:border-[#C4170A]/60"
           >
             <WikiImage
               src={item.url}
@@ -166,6 +325,73 @@ function GalleryRenderer({
         ))}
       </div>
     </div>
+  );
+}
+
+function TabsBlockRenderer({
+  block,
+  knownSlugs,
+  onNavigatePage,
+}: {
+  block: Extract<WikiBlock, { type: 'tabs' }>;
+  knownSlugs: Map<string, string>;
+  onNavigatePage: (slug: string, missingTitle?: string) => void;
+}) {
+  const [activeIdx, setActiveIdx] = useState(0);
+  if (block.tabs.length === 0) return null;
+  const safeIdx = Math.min(activeIdx, block.tabs.length - 1);
+  const current = block.tabs[safeIdx] || block.tabs[0];
+
+  return (
+    <section className="aap-themed-card aap-shadow-panel my-7 clear-both rounded-2xl bg-[#0A0908]/90 p-5">
+      {block.title && (
+        <div className="mb-3 flex items-center gap-2">
+          <Layers className="h-4 w-4 text-[#5CD62E]" />
+          <h4 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
+            {block.title}
+          </h4>
+        </div>
+      )}
+      <div
+        role="tablist"
+        className="aap-shadow-inset mb-4 flex flex-wrap gap-1.5 rounded-xl bg-[#131110] p-1"
+      >
+        {block.tabs.map((t, idx) => {
+          const active = idx === safeIdx;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveIdx(idx)}
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                active
+                  ? 'aap-gradient-bg text-white shadow'
+                  : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
+              }`}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="space-y-2">
+        {current.heading && (
+          <h5 className="font-display italic text-lg font-semibold text-[#F2EDE8]">
+            {current.heading}
+          </h5>
+        )}
+        <p className="text-sm leading-relaxed text-[#F2EDE8]/84">
+          <InlineWikiText
+            text={current.body}
+            knownSlugs={knownSlugs}
+            onNavigatePage={onNavigatePage}
+          />
+        </p>
+      </div>
+    </section>
   );
 }
 
@@ -211,7 +437,7 @@ export function ArticleReader({
     return allPages.filter((other) => {
       if (other.slug === page.slug) return false;
       for (const b of other.blocks) {
-        if (b.type === 'paragraph' || b.type === 'quote') {
+        if (b.type === 'paragraph' || b.type === 'quote' || b.type === 'callout') {
           if (extractWikiLinksFromText(b.text).includes(page.slug)) return true;
         } else if (b.type === 'list') {
           if (b.items.some((it) => extractWikiLinksFromText(it).includes(page.slug))) {
@@ -219,6 +445,20 @@ export function ArticleReader({
           }
         } else if (b.type === 'infobox') {
           if (b.fields.some((f) => extractWikiLinksFromText(f.value).includes(page.slug))) {
+            return true;
+          }
+        } else if (b.type === 'tabs') {
+          if (b.tabs.some((t) => extractWikiLinksFromText(t.body).includes(page.slug))) {
+            return true;
+          }
+        } else if (b.type === 'timeline') {
+          if (
+            b.entries.some(
+              (en) =>
+                en.linkSlug === page.slug ||
+                extractWikiLinksFromText(en.detail).includes(page.slug)
+            )
+          ) {
             return true;
           }
         }
@@ -249,7 +489,7 @@ export function ArticleReader({
             <h2
               key={block.id}
               id={block.id}
-              className="mt-10 mb-4 flex items-center gap-3 border-b border-white/10 pb-2 font-display italic text-3xl font-semibold text-[#F2EDE8] sm:text-4xl scroll-mt-32"
+              className="mt-10 mb-4 flex items-center gap-3 border-b border-black/80 pb-2 font-display italic text-3xl font-semibold text-[#F2EDE8] sm:text-4xl scroll-mt-32"
             >
               <span>{block.text}</span>
             </h2>
@@ -287,7 +527,7 @@ export function ArticleReader({
         return (
           <blockquote
             key={block.id}
-            className="my-7 max-w-[64ch] rounded-xl border border-white/10 bg-[#0A0908]/80 px-6 py-5"
+            className="aap-themed-card aap-shadow-panel my-7 clear-both max-w-[64ch] rounded-xl bg-[#0A0908]/90 px-6 py-5"
           >
             <p className="font-display italic text-xl leading-relaxed text-[#F2EDE8]/92">
               „
@@ -328,7 +568,21 @@ export function ArticleReader({
         );
       }
 
-      case 'image':
+      case 'image': {
+        const wrapText = block.wrapText === true;
+        const posClass =
+          block.align === 'wide'
+            ? 'w-full clear-both'
+            : wrapText && block.align === 'left'
+            ? `${block.widthPx ? '' : 'max-w-sm'} sm:float-left sm:mr-6 sm:mb-4`
+            : wrapText && block.align === 'right'
+            ? `${block.widthPx ? '' : 'max-w-sm'} sm:float-right sm:ml-6 sm:mb-4`
+            : block.align === 'left'
+            ? `${block.widthPx ? '' : 'max-w-md'} clear-both mr-auto`
+            : block.align === 'right'
+            ? `${block.widthPx ? '' : 'max-w-md'} clear-both ml-auto`
+            : `${block.widthPx ? 'mx-auto' : 'mx-auto max-w-md'} clear-both`;
+
         return (
           <div
             key={block.id}
@@ -337,15 +591,7 @@ export function ArticleReader({
                 ? { width: `${block.widthPx}px`, maxWidth: '100%' }
                 : undefined
             }
-            className={`my-5 ${
-              block.align === 'wide'
-                ? 'w-full clear-both'
-                : block.align === 'left'
-                ? `${block.widthPx ? '' : 'max-w-sm'} sm:float-left sm:mr-6 sm:mb-4`
-                : block.align === 'right'
-                ? `${block.widthPx ? '' : 'max-w-sm'} sm:float-right sm:ml-6 sm:mb-4`
-                : `${block.widthPx ? 'mx-auto' : 'mx-auto max-w-md'} clear-both`
-            }`}
+            className={`my-5 ${posClass}`}
           >
             <WikiImage
               src={block.url}
@@ -355,6 +601,7 @@ export function ArticleReader({
             />
           </div>
         );
+      }
 
       case 'callout': {
         const toneStyles =
@@ -362,7 +609,7 @@ export function ArticleReader({
             ? 'border-[#4AB91E]/35 bg-[#4AB91E]/[0.07]'
             : block.kind === 'lore'
             ? 'border-[#C4170A]/35 bg-[#C4170A]/[0.07]'
-            : 'border-white/15 bg-white/[0.03]';
+            : 'aap-themed-card aap-shadow-panel bg-[#0A0908]/80';
         const kickerColor =
           block.kind === 'summary'
             ? 'text-[#5CD62E]'
@@ -378,7 +625,7 @@ export function ArticleReader({
         return (
           <div
             key={block.id}
-            className={`my-6 clear-both rounded-xl border p-5 ${toneStyles}`}
+            className={`my-6 clear-both rounded-xl border p-5 shadow-lg ${toneStyles}`}
           >
             <span className={`block text-[11px] font-semibold uppercase tracking-wider ${kickerColor}`}>
               {kindLabel}
@@ -408,11 +655,110 @@ export function ArticleReader({
           />
         );
 
+      case 'stats':
+        return (
+          <section
+            key={block.id}
+            className="aap-themed-card aap-shadow-panel my-7 clear-both rounded-2xl bg-[#0A0908]/92 p-5"
+          >
+            <div className="mb-4 flex items-center gap-2">
+              <BarChart3 className="h-4 w-4 text-[#5CD62E]" />
+              <h4 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
+                {block.title || 'Fähigkeiten & Werte'}
+              </h4>
+            </div>
+            <div className="space-y-3.5">
+              {block.items.map((item) => {
+                const maxVal = item.max || 100;
+                const pct = Math.max(0, Math.min(100, Math.round((item.value / maxVal) * 100)));
+                return (
+                  <div key={item.id}>
+                    <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[#F2EDE8]">{item.label}</span>
+                      <span className="font-mono text-[11px] text-[#5CD62E] tabular-nums">
+                        {item.value} / {maxVal}
+                      </span>
+                    </div>
+                    <div className="aap-shadow-inset h-2.5 w-full overflow-hidden rounded-full bg-[#131110]">
+                      <div
+                        className="aap-gradient-bg h-full rounded-full transition-all duration-500"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    {item.note && (
+                      <p className="mt-1 text-[11px] text-[#F2EDE8]/55">{item.note}</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+
+      case 'timeline':
+        return (
+          <section
+            key={block.id}
+            className="aap-themed-card aap-shadow-panel my-8 clear-both rounded-2xl bg-[#0A0908]/92 p-5"
+          >
+            <div className="mb-4 flex items-center gap-2">
+              <Clock className="h-4 w-4 text-[#F0715E]" />
+              <h4 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
+                {block.title || 'Chronik & Wendepunkte'}
+              </h4>
+            </div>
+            <ol className="relative space-y-5 border-l-2 border-black/90 pl-5">
+              {block.entries.map((entry) => (
+                <li key={entry.id} className="relative">
+                  <span className="aap-gradient-bg absolute -left-[27px] top-1.5 h-3 w-3 rounded-full ring-2 ring-[#0A0908]" />
+                  <span className="block text-[11px] font-semibold tracking-wider uppercase text-[#5CD62E] tabular-nums">
+                    {entry.era}
+                  </span>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                    <h5 className="font-display italic text-lg font-semibold text-[#F2EDE8]">
+                      {entry.title}
+                    </h5>
+                    {entry.linkSlug && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigatePage(entry.linkSlug!)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5CD62E] hover:underline cursor-pointer"
+                      >
+                        <span>Artikel</span>
+                        <ArrowRight className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                  {entry.detail && (
+                    <p className="mt-1 text-xs leading-relaxed text-[#F2EDE8]/78">
+                      <InlineWikiText
+                        text={entry.detail}
+                        knownSlugs={knownSlugs}
+                        onNavigatePage={onNavigatePage}
+                      />
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </section>
+        );
+
+      case 'tabs':
+        return (
+          <TabsBlockRenderer
+            key={block.id}
+            block={block}
+            knownSlugs={knownSlugs}
+            onNavigatePage={onNavigatePage}
+          />
+        );
+
       case 'hotspot_map': {
         const map = hotspotMaps.find((m) => m.id === block.mapId) || hotspotMaps[0];
         if (!map) return null;
         return (
-          <div key={block.id} className="my-8">
+          <div key={block.id} className="my-8 clear-both">
             <HotspotMapView
               hotspotMap={map}
               pages={allPages}
@@ -459,11 +805,11 @@ export function ArticleReader({
           ))}
 
           {includeRelatedRail && relatedPages.length > 0 && (
-            <div className="rounded-xl border border-white/10 bg-[#0A0908]/90 p-4">
+            <div className="aap-themed-card aap-shadow-panel rounded-xl bg-[#0A0908]/90 p-4">
               <p className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#F2EDE8]/50">
                 Wichtige Artikel
               </p>
-              <ul className="mt-3 divide-y divide-white/10 text-xs">
+              <ul className="mt-3 divide-y divide-black/75 text-xs">
                 {relatedPages.map((rp) => (
                   <li key={rp.slug} className="py-2 first:pt-0 last:pb-0">
                     <button
@@ -509,10 +855,10 @@ export function ArticleReader({
             type="button"
             onClick={onToggleTheaterMode}
             title={theaterMode ? 'Standardbreite' : 'Breitbild-Modus'}
-            className={`flex h-10 w-10 items-center justify-center rounded-full border transition-colors cursor-pointer ${
+            className={`aap-shadow-control flex h-10 w-10 items-center justify-center rounded-xl transition-colors cursor-pointer ${
               theaterMode
-                ? 'aap-gradient-bg border-transparent text-white'
-                : 'border-white/15 bg-[#131110]/90 text-[#5CD62E] hover:border-[#4AB91E]'
+                ? 'aap-gradient-bg text-white'
+                : 'bg-[#131110]/95 text-[#5CD62E] hover:border-[#4AB91E]'
             }`}
           >
             {theaterMode ? (
@@ -526,7 +872,7 @@ export function ArticleReader({
         <a
           href="#article-toc"
           title="Zum Inhaltsverzeichnis"
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-[#131110]/90 text-[#F2EDE8]/80 transition-colors hover:border-[#4AB91E] hover:text-[#5CD62E]"
+          className="aap-shadow-control flex h-10 w-10 items-center justify-center rounded-xl bg-[#131110]/95 text-[#F2EDE8]/80 transition-colors hover:border-[#4AB91E] hover:text-[#5CD62E]"
         >
           <ListTree className="h-4 w-4" />
         </a>
@@ -535,7 +881,7 @@ export function ArticleReader({
           type="button"
           onClick={handleCopyLink}
           title={copiedSlug ? 'Link kopiert!' : 'Seitenlink kopieren'}
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-[#131110]/90 text-[#F2EDE8]/80 transition-colors hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
+          className="aap-shadow-control flex h-10 w-10 items-center justify-center rounded-xl bg-[#131110]/95 text-[#F2EDE8]/80 transition-colors hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
         >
           {copiedSlug ? (
             <Check className="h-4 w-4 text-[#5CD62E]" />
@@ -549,7 +895,7 @@ export function ArticleReader({
             type="button"
             onClick={onEditPage}
             title="Seite bearbeiten"
-            className="aap-gradient-bg flex h-10 w-10 items-center justify-center rounded-full text-white shadow-lg transition-transform hover:scale-105 cursor-pointer"
+            className="aap-gradient-bg aap-shadow-control flex h-10 w-10 items-center justify-center rounded-xl text-white transition-transform hover:scale-105 cursor-pointer"
           >
             <Pencil className="h-4 w-4" />
           </button>
@@ -557,9 +903,9 @@ export function ArticleReader({
       </aside>
 
       {/* Main Elevated Fandom Article Sheet */}
-      <article className="aap-top-accent min-w-0 flex-1 overflow-hidden rounded-2xl border border-white/12 bg-[#131110]/94 p-6 backdrop-blur-md shadow-[0_24px_80px_rgba(0,0,0,0.65)] sm:p-9">
+      <article className="aap-top-accent aap-themed-sheet aap-shadow-panel min-w-0 flex-1 overflow-hidden rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
         {/* Header Row */}
-        <header className="border-b border-white/10 pb-6">
+        <header className="border-b border-black/80 pb-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2 text-xs text-[#F2EDE8]/60">
@@ -605,7 +951,7 @@ export function ArticleReader({
                 <button
                   type="button"
                   onClick={onEditPage}
-                  className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white shadow transition-transform hover:-translate-y-0.5 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white transition-transform hover:-translate-y-0.5 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                   <span>Seite bearbeiten</span>
@@ -616,10 +962,10 @@ export function ArticleReader({
                 <button
                   type="button"
                   onClick={() => setHistoryOpen((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`aap-shadow-control inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
                     historyOpen
                       ? 'border-[#4AB91E] bg-[#4AB91E]/15 text-[#5CD62E]'
-                      : 'border-white/15 bg-[#0A0908] text-[#F2EDE8]/80 hover:border-[#4AB91E]/60'
+                      : 'bg-[#0A0908] text-[#F2EDE8]/80 hover:border-[#4AB91E]/60'
                   }`}
                 >
                   <History className="h-3.5 w-3.5" />
@@ -631,7 +977,7 @@ export function ArticleReader({
                 <button
                   type="button"
                   onClick={onToggleTheaterMode}
-                  className="inline-flex lg:hidden items-center gap-1.5 rounded-full border border-white/15 bg-[#0A0908] px-3.5 py-2 text-xs font-medium text-[#F2EDE8] hover:border-white/30 whitespace-nowrap cursor-pointer"
+                  className="aap-shadow-control inline-flex lg:hidden items-center gap-1.5 rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs font-medium text-[#F2EDE8] whitespace-nowrap cursor-pointer"
                 >
                   <Maximize2 className="h-3.5 w-3.5" />
                   <span>{theaterMode ? 'Kompakt' : 'Breitbild'}</span>
@@ -642,7 +988,7 @@ export function ArticleReader({
                 <button
                   type="button"
                   onClick={() => setSpoilersRevealed((s) => !s)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0A0908] px-3.5 py-2 text-xs font-medium text-[#F2EDE8] hover:border-[#4AB91E]/60 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="aap-shadow-control inline-flex items-center gap-1.5 rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs font-medium text-[#F2EDE8] hover:border-[#4AB91E]/60 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {spoilersRevealed ? (
                     <>
@@ -662,7 +1008,7 @@ export function ArticleReader({
 
           {/* Member-Only Revision History Drawer */}
           {canEdit && historyOpen && page.revisions.length > 0 && (
-            <div className="mt-5 rounded-xl border border-white/12 bg-[#0A0908]/90 p-4">
+            <div className="aap-themed-card aap-shadow-panel mt-5 rounded-xl bg-[#0A0908]/90 p-4">
               <div className="mb-3 flex items-center justify-between">
                 <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#5CD62E]">
                   <Shield className="h-3.5 w-3.5" />
@@ -676,7 +1022,7 @@ export function ArticleReader({
                   Schließen
                 </button>
               </div>
-              <ul className="divide-y divide-white/10 text-xs">
+              <ul className="divide-y divide-black/75 text-xs">
                 {page.revisions.map((rev) => (
                   <li
                     key={rev.id}
@@ -695,7 +1041,7 @@ export function ArticleReader({
                           onRestoreRevision(rev);
                           setHistoryOpen(false);
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#131110] px-3 py-1.5 text-[11px] font-medium text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
+                        className="aap-shadow-control inline-flex items-center gap-1.5 rounded-lg bg-[#131110] px-3 py-1.5 text-[11px] font-medium text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
                       >
                         <RotateCcw className="h-3 w-3" />
                         <span>Wiederherstellen</span>
@@ -713,7 +1059,7 @@ export function ArticleReader({
           <nav
             id="article-toc"
             aria-label="Inhaltsverzeichnis"
-            className="my-6 max-w-md rounded-xl border border-white/12 bg-[#0A0908]/90 px-4 py-3 scroll-mt-32"
+            className="aap-themed-card aap-shadow-panel my-6 max-w-md rounded-xl bg-[#0A0908]/90 px-4 py-3 scroll-mt-32"
           >
             <div className="flex items-center justify-between gap-4">
               <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#F2EDE8]">
@@ -729,7 +1075,7 @@ export function ArticleReader({
               </button>
             </div>
             {tocExpanded && (
-              <ol className="mt-3 space-y-1.5 border-t border-white/10 pt-2.5 text-xs">
+              <ol className="mt-3 space-y-1.5 border-t border-black/80 pt-2.5 text-xs">
                 {headings.map((h, i) => (
                   <li
                     key={h.id}
@@ -757,8 +1103,8 @@ export function ArticleReader({
 
         {/* Interactive Spoiler Gate & Spoiler Section */}
         {spoilerBlock && (
-          <section className="my-12 border-t border-white/10 pt-8">
-            <div className="aap-top-accent overflow-hidden rounded-2xl border border-[#C4170A]/40 bg-[#0A0908] p-6">
+          <section className="my-12 border-t border-black/80 pt-8">
+            <div className="aap-top-accent aap-themed-card aap-shadow-panel overflow-hidden rounded-2xl border border-[#C4170A]/45 bg-[#0A0908] p-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-start gap-3">
                   <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#E62310]" />
@@ -774,7 +1120,7 @@ export function ArticleReader({
                 <button
                   type="button"
                   onClick={() => setSpoilersRevealed((s) => !s)}
-                  className="aap-gradient-bg inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                  className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   {spoilersRevealed ? (
                     <>
@@ -799,7 +1145,7 @@ export function ArticleReader({
 
         {/* Backlinks */}
         {backlinks.length > 0 && (
-          <aside className="mt-14 border-t border-white/10 pt-6">
+          <aside className="mt-14 border-t border-black/80 pt-6">
             <p className="text-xs font-semibold text-[#F2EDE8]/55">
               Verlinkt von ({backlinks.length})
             </p>
@@ -819,7 +1165,7 @@ export function ArticleReader({
         )}
 
         {/* Categories Footer */}
-        <footer className="mt-8 border-t border-white/10 pt-4 text-xs text-[#F2EDE8]/55">
+        <footer className="mt-8 border-t border-black/80 pt-4 text-xs text-[#F2EDE8]/55">
           <span>Kategorien: </span>
           {page.categories.length > 0 ? (
             page.categories.map((cat, idx) => (

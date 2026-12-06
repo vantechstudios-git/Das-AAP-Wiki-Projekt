@@ -167,10 +167,10 @@ export function MediaPickerModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="aap-top-accent flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-b from-[#17140F] to-[#0A0908] text-[#F2EDE8] shadow-2xl"
+        className="aap-top-accent aap-shadow-panel flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-gradient-to-b from-[#17140F] to-[#0A0908] text-[#F2EDE8]"
       >
         {/* Modal Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-black/80 px-6 py-4">
           <div>
             <span className="block text-[11px] font-semibold tracking-[0.2em] uppercase text-[#4AB91E]">
               AAP Mediathek &amp; Temp-Assets
@@ -181,7 +181,7 @@ export function MediaPickerModal({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="flex items-center rounded-xl border border-white/10 bg-[#0A0908] p-1">
+            <div className="aap-shadow-inset flex items-center rounded-xl bg-[#0A0908] p-1">
               <button
                 type="button"
                 onClick={() => setActiveTab('library')}
@@ -212,7 +212,7 @@ export function MediaPickerModal({
               type="button"
               onClick={onClose}
               aria-label="Schließen"
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/[0.03] text-[#F2EDE8]/80 hover:bg-[#C4170A] hover:text-white transition-colors cursor-pointer"
+              className="aap-shadow-control flex h-9 w-9 items-center justify-center rounded-full bg-[#0A0908] text-[#F2EDE8]/80 hover:bg-[#C4170A] hover:text-white transition-colors cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>
@@ -223,8 +223,8 @@ export function MediaPickerModal({
         {activeTab === 'library' ? (
           <div className="flex min-h-0 flex-1 flex-col">
             {/* Filter & Search Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 bg-[#0A0908]/60 px-6 py-3">
-              <div className="flex flex-wrap items-center gap-1 rounded-xl border border-white/10 bg-[#131110] p-1">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 bg-[#0A0908]/60 px-6 py-3">
+              <div className="aap-shadow-inset flex flex-wrap items-center gap-1 rounded-xl bg-[#131110] p-1">
                 {CATEGORY_TABS.map((t) => (
                   <button
                     key={t.key}
@@ -248,7 +248,7 @@ export function MediaPickerModal({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Medien filtern…"
-                  className="w-full rounded-full border border-white/15 bg-[#131110] py-1.5 pr-4 pl-8 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 focus:border-[#4AB91E] focus:outline-none"
+                  className="aap-shadow-inset w-full rounded-full bg-[#131110] py-1.5 pr-4 pl-8 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 focus:border-[#4AB91E] focus:outline-none"
                 />
               </div>
             </div>
@@ -287,10 +287,10 @@ export function MediaPickerModal({
                             onClose();
                           }
                         }}
-                        className={`group relative flex flex-col overflow-hidden rounded-xl border text-left transition-all cursor-pointer ${
+                        className={`group relative flex flex-col overflow-hidden rounded-xl text-left transition-all cursor-pointer ${
                           isSelected
-                            ? 'border-[#4AB91E] bg-[#4AB91E]/10'
-                            : 'border-white/10 bg-[#0A0908] hover:border-[#C4170A]/60'
+                            ? 'border border-[#4AB91E] bg-[#4AB91E]/10'
+                            : 'aap-shadow-panel bg-[#0A0908] hover:border-[#C4170A]/60'
                         }`}
                       >
                         <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#131110]">
@@ -348,7 +348,7 @@ export function MediaPickerModal({
                     value={uploadTitle}
                     onChange={(e) => setUploadTitle(e.target.value)}
                     placeholder="z. B. Kommandant Nix Portrait"
-                    className="w-full rounded-xl border border-white/15 bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/35 focus:border-[#4AB91E] focus:outline-none"
+                    className="aap-shadow-inset w-full rounded-xl bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/35 focus:border-[#4AB91E] focus:outline-none"
                   />
                 </div>
 
@@ -361,7 +361,7 @@ export function MediaPickerModal({
                     value={uploadCaption}
                     onChange={(e) => setUploadCaption(e.target.value)}
                     placeholder="z. B. Offizielle Konzeptzeichnung"
-                    className="w-full rounded-xl border border-white/15 bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/35 focus:border-[#4AB91E] focus:outline-none"
+                    className="aap-shadow-inset w-full rounded-xl bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/35 focus:border-[#4AB91E] focus:outline-none"
                   />
                 </div>
 
@@ -372,7 +372,7 @@ export function MediaPickerModal({
                   <select
                     value={uploadCategory}
                     onChange={(e) => setUploadCategory(e.target.value as MediaAssetCategory)}
-                    className="w-full rounded-xl border border-white/15 bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
+                    className="aap-shadow-inset w-full rounded-xl bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
                   >
                     <option value="character">Charakter</option>
                     <option value="work">Werk / Poster</option>
@@ -396,7 +396,7 @@ export function MediaPickerModal({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-white/25 bg-[#0A0908] px-4 py-3 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
+                    className="aap-shadow-control flex w-full items-center justify-center gap-2 rounded-xl border-dashed bg-[#0A0908] px-4 py-3 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
                   >
                     <Upload className="h-4 w-4" />
                     <span>Datei vom Gerät hochladen</span>
@@ -416,15 +416,15 @@ export function MediaPickerModal({
                       setPreviewDataUrl('');
                     }}
                     placeholder="https://…"
-                    className="w-full rounded-xl border border-white/15 bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/35 focus:border-[#4AB91E] focus:outline-none"
+                    className="aap-shadow-inset w-full rounded-xl bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/35 focus:border-[#4AB91E] focus:outline-none"
                   />
                 </div>
               </div>
 
-              <div className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#0A0908] p-4">
+              <div className="aap-shadow-panel flex flex-col justify-between rounded-xl bg-[#0A0908] p-4">
                 <div>
                   <p className="mb-2 text-xs font-semibold text-[#F2EDE8]/60">Vorschau</p>
-                  <div className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-[#131110]">
+                  <div className="aap-shadow-inset flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg bg-[#131110]">
                     {previewDataUrl || externalUrl.trim() ? (
                       <img
                         src={previewDataUrl || externalUrl.trim()}

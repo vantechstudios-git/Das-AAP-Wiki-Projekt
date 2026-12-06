@@ -2,8 +2,12 @@ import {
   GalleryItem,
   InfoboxField,
   InfoboxTab,
+  SectionTabItem,
+  StatBarItem,
+  TimelineEntry,
   WikiBlock,
   WikiPage,
+  WikiPageColorScheme,
   WikiPageType,
 } from '@/types/wiki';
 import { slugifyTitle } from '@/lib/slug';
@@ -14,7 +18,8 @@ function uid(prefix: string): string {
 
 /**
  * Serializes a WikiPage into the clean, human-readable AAP Source Markup format.
- * Zero HTML noise — built specifically for easy manual editing, summaries, maps, and positioned images.
+ * Zero HTML noise — built specifically for easy manual editing, summaries, maps, color schemes,
+ * positioned images, rotation galleries, stat bars, timelines, and section tabs.
  */
 export function serializePageToAapSource(page: WikiPage): string {
   const lines: string[] = [];
@@ -28,6 +33,11 @@ export function serializePageToAapSource(page: WikiPage): string {
   }
   if (page.summary) lines.push(`@zusammenfassung: ${page.summary}`);
   if (page.featuredImage) lines.push(`@titelbild: ${page.featuredImage}`);
+  if (page.colorScheme?.enabled) {
+    lines.push(
+      `@farbschema: ${page.colorScheme.canvasColor} | ${page.colorScheme.surfaceColor} | ${page.colorScheme.accentPrimary} | ${page.colorScheme.accentSecondary}`
+    );
+  }
   lines.push('');
 
   for (const block of page.blocks) {
@@ -73,6 +83,7 @@ export function serializePageToAapSource(page: WikiPage): string {
       case 'image': {
         const parts = [block.url];
         parts.push(`position: ${block.align}`);
+        if (block.wrapText) parts.push('umfluss: ein');
         if (block.widthPx) parts.push(`breite: ${block.widthPx}`);
         if (block.alt) parts.push(`alt: ${block.alt}`);
         if (block.caption) parts.push(`beschreibung: ${block.caption}`);
@@ -108,13 +119,50 @@ export function serializePageToAapSource(page: WikiPage): string {
         lines.push('');
         break;
 
-      case 'gallery':
+      case 'gallery': {
+        const modeLabel = block.mode === 'ring' ? 'rotation' : block.mode;
         lines.push(
-          `[[galerie: ${block.mode}${block.title ? ` | Titel: ${block.title}` : ''}`
+          `[[galerie: ${modeLabel}${block.title ? ` | Titel: ${block.title}` : ''}`
         );
         for (const item of block.items) {
           lines.push(
             `${item.url} :: ${item.label}${item.linkSlug ? ` :: ${item.linkSlug}` : ''}`
+          );
+        }
+        lines.push(']]');
+        lines.push('');
+        break;
+      }
+
+      case 'stats':
+        lines.push(`[[werte:${block.title ? ` ${block.title}` : ''}`);
+        for (const item of block.items) {
+          lines.push(
+            `${item.label}: ${item.value}/${item.max ?? 100}${item.note ? ` | ${item.note}` : ''}`
+          );
+        }
+        lines.push(']]');
+        lines.push('');
+        break;
+
+      case 'timeline':
+        lines.push(`[[chronik:${block.title ? ` ${block.title}` : ''}`);
+        for (const entry of block.entries) {
+          lines.push(
+            `${entry.era} :: ${entry.title} :: ${entry.detail}${
+              entry.linkSlug ? ` :: ${entry.linkSlug}` : ''
+            }`
+          );
+        }
+        lines.push(']]');
+        lines.push('');
+        break;
+
+      case 'tabs':
+        lines.push(`[[reiter:${block.title ? ` ${block.title}` : ''}`);
+        for (const t of block.tabs) {
+          lines.push(
+            `${t.label} :: ${t.heading || ''} :: ${t.body.replace(/\n+/g, ' ')}`
           );
         }
         lines.push(']]');
@@ -147,6 +195,7 @@ export function parseAapSourceToPage(
     status: 'published' | 'draft';
     categories: string[];
     featuredImage?: string;
+    colorScheme?: WikiPageColorScheme;
   }
 ): {
   title: string;
@@ -156,6 +205,7 @@ export function parseAapSourceToPage(
   status: 'published' | 'draft';
   categories: string[];
   featuredImage?: string;
+  colorScheme?: WikiPageColorScheme;
   blocks: WikiBlock[];
 } {
   let title = fallback.title;
@@ -165,6 +215,7 @@ export function parseAapSourceToPage(
   let status = fallback.status;
   let categories = [...fallback.categories];
   let featuredImage = fallback.featuredImage;
+  let colorScheme = fallback.colorScheme;
 
   const blocks: WikiBlock[] = [];
   const rawLines = source.replace(/\r\n/g, '\n').split('\n');
@@ -207,6 +258,20 @@ export function parseAapSourceToPage(
             .split(',')
             .map((c) => c.trim())
             .filter(Boolean);
+        } else if (key === 'farbschema') {
+          const cols = val.split('|').map((s) => s.trim());
+          if (cols.length >= 4 && cols[0] && cols[1] && cols[2] && cols[3]) {
+            colorScheme = {
+              enabled: true,
+              presetId: 'custom',
+              canvasColor: cols[0],
+              surfaceColor: cols[1],
+              accentPrimary: cols[2],
+              accentSecondary: cols[3],
+            };
+          } else if (val.toLowerCase() === 'aus' || val.toLowerCase() === 'standard') {
+            colorScheme = undefined;
+          }
         }
         i += 1;
         continue;
@@ -294,8 +359,13 @@ export function parseAapSourceToPage(
         .replace(/\]\]$/, '')
         .trim();
       const headerParts = firstLine.split('|').map((s) => s.trim());
-      const mode: 'grid' | 'slideshow' =
-        headerParts[0]?.toLowerCase() === 'slideshow' ? 'slideshow' : 'grid';
+      const rawMode = headerParts[0]?.toLowerCase() || 'grid';
+      const mode: 'grid' | 'slideshow' | 'ring' =
+        rawMode === 'slideshow'
+          ? 'slideshow'
+          : rawMode === 'rotation' || rawMode === 'ring'
+          ? 'ring'
+          : 'grid';
       const titlePart = headerParts.find((p) => /^titel\s*:/i.test(p));
       const galTitle = titlePart
         ? titlePart.replace(/^titel\s*:/i, '').trim()
@@ -343,6 +413,125 @@ export function parseAapSourceToPage(
       continue;
     }
 
+    // Multi-line Stats block: [[werte: Titel \n Label: 85/100 | Notiz \n ]]
+    if (/^\[\[werte:/i.test(trimmed)) {
+      flushParagraph();
+      const statsTitle = trimmed
+        .replace(/^\[\[werte:/i, '')
+        .replace(/\]\]$/, '')
+        .trim();
+      const items: StatBarItem[] = [];
+      if (!trimmed.endsWith(']]')) {
+        i += 1;
+        while (i < rawLines.length) {
+          const inner = rawLines[i].trim();
+          if (inner === ']]' || inner.endsWith(']]')) {
+            break;
+          }
+          const cIdx = inner.indexOf(':');
+          if (cIdx > 0) {
+            const lbl = inner.slice(0, cIdx).trim();
+            const rhs = inner.slice(cIdx + 1).trim();
+            const [scorePart, notePart] = rhs.split('|').map((s) => s.trim());
+            const [valStr, maxStr] = scorePart.split('/').map((s) => s.trim());
+            const valNum = Math.max(0, Number(valStr) || 0);
+            const maxNum = maxStr ? Math.max(1, Number(maxStr) || 100) : 100;
+            items.push({
+              id: uid('st'),
+              label: lbl,
+              value: valNum,
+              max: maxNum,
+              note: notePart || undefined,
+            });
+          }
+          i += 1;
+        }
+      }
+      blocks.push({
+        id: uid('stats'),
+        type: 'stats',
+        title: statsTitle || undefined,
+        items,
+      });
+      i += 1;
+      continue;
+    }
+
+    // Multi-line Timeline block: [[chronik: Titel \n Jahr :: Titel :: Detail :: link \n ]]
+    if (/^\[\[chronik:/i.test(trimmed)) {
+      flushParagraph();
+      const tlTitle = trimmed
+        .replace(/^\[\[chronik:/i, '')
+        .replace(/\]\]$/, '')
+        .trim();
+      const entries: TimelineEntry[] = [];
+      if (!trimmed.endsWith(']]')) {
+        i += 1;
+        while (i < rawLines.length) {
+          const inner = rawLines[i].trim();
+          if (inner === ']]' || inner.endsWith(']]')) {
+            break;
+          }
+          if (inner.includes('::')) {
+            const [era, eTitle, detail, slg] = inner.split('::').map((s) => s.trim());
+            entries.push({
+              id: uid('tl'),
+              era: era || 'Ära',
+              title: eTitle || 'Ereignis',
+              detail: detail || '',
+              linkSlug: slg ? slugifyTitle(slg) : undefined,
+            });
+          }
+          i += 1;
+        }
+      }
+      blocks.push({
+        id: uid('timeline'),
+        type: 'timeline',
+        title: tlTitle || undefined,
+        entries,
+      });
+      i += 1;
+      continue;
+    }
+
+    // Multi-line Section Tabs block: [[reiter: Titel \n Tab :: Überschrift :: Text \n ]]
+    if (/^\[\[reiter:/i.test(trimmed)) {
+      flushParagraph();
+      const tabsTitle = trimmed
+        .replace(/^\[\[reiter:/i, '')
+        .replace(/\]\]$/, '')
+        .trim();
+      const tabsList: SectionTabItem[] = [];
+      if (!trimmed.endsWith(']]')) {
+        i += 1;
+        while (i < rawLines.length) {
+          const inner = rawLines[i].trim();
+          if (inner === ']]' || inner.endsWith(']]')) {
+            break;
+          }
+          if (inner.includes('::')) {
+            const [lbl, hd, ...rest] = inner.split('::').map((s) => s.trim());
+            tabsList.push({
+              id: uid('rt'),
+              label: lbl || 'Reiter',
+              heading: hd || undefined,
+              body: rest.join(' :: ') || '',
+            });
+          }
+          i += 1;
+        }
+      }
+      blocks.push({
+        id: uid('tabs'),
+        type: 'tabs',
+        title: tabsTitle || undefined,
+        tabs: tabsList,
+      });
+      i += 1;
+      continue;
+    }
+
     // Single-line directives [[bild: ...]], [[karte: ...]], [[spoiler: ...]], [[zusammenfassung: ...]]
     const singleDirective = trimmed.match(/^\[\[([a-zäöüß-]+)\s*:\s*(.+)\]\]$/i);
     if (singleDirective) {
@@ -355,6 +544,7 @@ export function parseAapSourceToPage(
         const url = parts[0] || '/temp/temp-aap-hero.svg';
         let align: 'left' | 'right' | 'center' | 'wide' = 'center';
         let widthPx: number | undefined;
+        let wrapText = false;
         let alt = title || 'Abbildung';
         let caption: string | undefined;
 
@@ -368,6 +558,8 @@ export function parseAapSourceToPage(
             if (v === 'left' || v === 'right' || v === 'center' || v === 'wide') {
               align = v;
             }
+          } else if (k === 'umfluss' || k === 'wrap') {
+            wrapText = v === 'ein' || v === 'true' || v === 'ja';
           } else if (k === 'breite' || k === 'width') {
             const num = parseInt(v, 10);
             if (!Number.isNaN(num) && num >= 140 && num <= 900) {
@@ -388,6 +580,7 @@ export function parseAapSourceToPage(
           caption,
           align,
           widthPx,
+          wrapText: wrapText || undefined,
         });
         i += 1;
         continue;
@@ -532,6 +725,7 @@ export function parseAapSourceToPage(
     status,
     categories,
     featuredImage,
+    colorScheme,
     blocks,
   };
 }

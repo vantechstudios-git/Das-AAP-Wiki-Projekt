@@ -55,7 +55,7 @@ export function CategoriesView({
 
     return (
       <div className="space-y-8 pb-16">
-        <div className="border-b border-white/10 pb-6">
+        <div className="border-b border-black/80 pb-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <button
               type="button"
@@ -76,7 +76,7 @@ export function CategoriesView({
                     setDraftDesc(activeCategory.description);
                     setEditingDesc(true);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0A0908] px-3.5 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
+                  className="aap-shadow-control inline-flex items-center gap-1.5 rounded-full bg-[#0A0908] px-3.5 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
                 >
                   <Pencil className="h-3.5 w-3.5" />
                   <span>Beschreibung bearbeiten</span>
@@ -87,7 +87,7 @@ export function CategoriesView({
                 <button
                   type="button"
                   onClick={() => onCreatePageInCategory(activeCategory.name)}
-                  className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                  className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   <span>Artikel in „{activeCategory.name}“</span>
@@ -110,7 +110,7 @@ export function CategoriesView({
                   rows={3}
                   value={draftDesc}
                   onChange={(e) => setDraftDesc(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-[#0A0908] p-3 text-sm text-[#F2EDE8]"
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] p-3 text-sm text-[#F2EDE8]"
                 />
                 <div className="flex gap-2">
                   <button
@@ -123,14 +123,14 @@ export function CategoriesView({
                       });
                       setEditingDesc(false);
                     }}
-                    className="aap-gradient-bg inline-flex items-center gap-1 rounded-full px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                    className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1 rounded-full px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
                   >
                     <Check className="h-3.5 w-3.5" /> Speichern
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditingDesc(false)}
-                    className="rounded-full border border-white/15 px-3 py-1.5 text-xs text-[#F2EDE8]/70 cursor-pointer"
+                    className="aap-shadow-control rounded-full bg-[#0A0908] px-3 py-1.5 text-xs text-[#F2EDE8]/70 cursor-pointer"
                   >
                     Abbrechen
                   </button>
@@ -150,7 +150,7 @@ export function CategoriesView({
               key={p.slug}
               type="button"
               onClick={() => onNavigatePage(p.slug)}
-              className="aap-top-accent group flex flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-[#131110] p-5 text-left transition-all hover:-translate-y-0.5 hover:border-[#C4170A]/45 cursor-pointer"
+              className="aap-top-accent aap-shadow-panel group flex flex-col justify-between overflow-hidden rounded-2xl bg-[#131110] p-5 text-left transition-all hover:-translate-y-0.5 hover:border-[#C4170A]/45 cursor-pointer"
             >
               <div>
                 <p className="text-xs font-medium text-[#F2EDE8]/55">
@@ -175,7 +175,7 @@ export function CategoriesView({
 
   return (
     <div className="space-y-8 pb-16">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-5">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-black/80 pb-5">
         <div>
           <p className="grad-text inline-block text-xs font-semibold tracking-[0.2em] uppercase">
             Archiv-Systematik
@@ -193,7 +193,7 @@ export function CategoriesView({
             <button
               type="button"
               onClick={() => setCreatingCat((v) => !v)}
-              className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
+              className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>Neue Kategorie</span>
@@ -220,7 +220,7 @@ export function CategoriesView({
             setNewCatDesc('');
             setCreatingCat(false);
           }}
-          className="aap-top-accent space-y-4 rounded-2xl border border-white/15 bg-[#0A0908] p-5"
+          className="aap-top-accent aap-shadow-panel space-y-4 rounded-2xl bg-[#0A0908] p-5"
         >
           <div className="flex items-center justify-between">
             <h3 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
@@ -240,20 +240,20 @@ export function CategoriesView({
               value={newCatName}
               onChange={(e) => setNewCatName(e.target.value)}
               placeholder="Name (z. B. Fraktionen)"
-              className="rounded-xl border border-white/15 bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8]"
+              className="aap-shadow-inset rounded-xl bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8]"
             />
             <input
               type="text"
               value={newCatDesc}
               onChange={(e) => setNewCatDesc(e.target.value)}
               placeholder="Kurzbeschreibung…"
-              className="rounded-xl border border-white/15 bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8]"
+              className="aap-shadow-inset rounded-xl bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8]"
             />
           </div>
           <button
             type="submit"
             disabled={!newCatName.trim()}
-            className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
+            className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
           >
             <Check className="h-3.5 w-3.5" /> Speichern
           </button>
@@ -266,7 +266,7 @@ export function CategoriesView({
           return (
             <div
               key={cat.slug}
-              className="aap-top-accent flex flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-[#131110] p-6"
+              className="aap-top-accent aap-shadow-panel flex flex-col justify-between overflow-hidden rounded-2xl bg-[#131110] p-6"
             >
               <div>
                 <div className="flex items-center justify-between text-xs text-[#F2EDE8]/55">
@@ -283,7 +283,7 @@ export function CategoriesView({
                 </p>
               </div>
 
-              <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-3">
+              <div className="mt-5 flex items-center justify-between border-t border-black/80 pt-3">
                 <button
                   type="button"
                   onClick={() => onSelectCategory(cat.name)}

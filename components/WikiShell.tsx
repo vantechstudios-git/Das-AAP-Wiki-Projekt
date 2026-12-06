@@ -14,6 +14,7 @@ import {
   WikiDatabase,
   WikiPage,
   WikiPageBackground,
+  WikiPageColorScheme,
   WikiPageType,
   WikiRevision,
 } from '@/types/wiki';
@@ -166,6 +167,9 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   const [previewBackground, setPreviewBackground] = useState<
     WikiPageBackground | undefined
   >(undefined);
+  const [previewColorScheme, setPreviewColorScheme] = useState<
+    WikiPageColorScheme | undefined
+  >(undefined);
   const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
 
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
@@ -173,7 +177,11 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   const [articleSearch, setArticleSearch] = useState('');
   const [globalQuery, setGlobalQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [openNavPopup, setOpenNavPopup] = useState<{
+    menu: HeaderNavDropdown;
+    top: number;
+    left: number;
+  } | null>(null);
   const [theaterMode, setTheaterMode] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [legalModal, setLegalModal] = useState<'impressum' | 'datenschutz' | null>(
@@ -181,6 +189,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   );
 
   const navRef = useRef<HTMLDivElement>(null);
+  const navPopupRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
 
   const resolvedSiteConfig = useMemo(
@@ -229,15 +238,33 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (navRef.current && !navRef.current.contains(e.target as Node)) {
-        setOpenMenuId(null);
+      const targetNode = e.target as Node;
+      const inNav = navRef.current?.contains(targetNode);
+      const inPopup = navPopupRef.current?.contains(targetNode);
+      if (!inNav && !inPopup) {
+        setOpenNavPopup(null);
       }
-      if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
+      if (searchRef.current && !searchRef.current.contains(targetNode)) {
+        setSearchFocused(false);
+      }
+    };
+    const handleDismissPopup = () => setOpenNavPopup(null);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenNavPopup(null);
         setSearchFocused(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', handleDismissPopup, { passive: true });
+    window.addEventListener('resize', handleDismissPopup);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', handleDismissPopup);
+      window.removeEventListener('resize', handleDismissPopup);
+    };
   }, []);
 
   const persistDb = (nextDb: WikiDatabase) => {
@@ -322,9 +349,10 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       setLoginModalOpen(true);
       return;
     }
-    setOpenMenuId(null);
+    setOpenNavPopup(null);
     setEditingDraft(null);
     setPreviewBackground(undefined);
+    setPreviewColorScheme(undefined);
     setCommandTab(tab);
     setView('command');
     setMobileMenuOpen(false);
@@ -338,7 +366,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     }
     const blankPage = buildBlankWikiPage(presetTitle, presetCategory);
     setEditingDraft({ page: blankPage, isNew: true });
-    setOpenMenuId(null);
+    setOpenNavPopup(null);
     setSearchFocused(false);
     setGlobalQuery('');
     setMobileMenuOpen(false);
@@ -357,13 +385,15 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   };
 
   const navigateToPage = (slug: string, missingTitle?: string) => {
-    setOpenMenuId(null);
+    setOpenNavPopup(null);
     setSearchFocused(false);
     setGlobalQuery('');
     const existing = visiblePages.find((p) => p.slug === slug);
     if (existing) {
       setActiveSlug(existing.slug);
       setEditingDraft(null);
+      setPreviewBackground(undefined);
+      setPreviewColorScheme(undefined);
       setView('article');
       setMobileMenuOpen(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -382,10 +412,11 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   };
 
   const navigateToView = (target: ActiveView) => {
-    setOpenMenuId(null);
+    setOpenNavPopup(null);
     if (target !== 'editor') {
       setEditingDraft(null);
       setPreviewBackground(undefined);
+      setPreviewColorScheme(undefined);
     }
     setView(target);
     setMobileMenuOpen(false);
@@ -397,7 +428,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     targetValue: string,
     fallbackTitle?: string
   ) => {
-    setOpenMenuId(null);
+    setOpenNavPopup(null);
     if (targetType === 'page') {
       navigateToPage(targetValue, fallbackTitle);
     } else if (targetType === 'category') {
@@ -463,6 +494,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     });
     setEditingDraft(null);
     setPreviewBackground(undefined);
+    setPreviewColorScheme(undefined);
     setActiveSlug(finalPage.slug);
     setView('article');
     showToast(`„${finalPage.title}“ gespeichert.`);
@@ -481,6 +513,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     });
     setEditingDraft(null);
     setPreviewBackground(undefined);
+    setPreviewColorScheme(undefined);
     if (view !== 'command') {
       setView('articles');
     }
@@ -536,6 +569,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       summary: rev.summary,
       categories: rev.categories,
       background: rev.background,
+      colorScheme: rev.colorScheme,
       blocks: structuredClone(rev.blocks),
       updatedAt: new Date().toISOString(),
       revisions: [
@@ -550,6 +584,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           summary: activePage.summary,
           categories: activePage.categories,
           background: activePage.background,
+          colorScheme: activePage.colorScheme,
           blocks: structuredClone(activePage.blocks),
         },
         ...activePage.revisions.slice(0, 14),
@@ -619,6 +654,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       persistDb(fresh);
       setEditingDraft(null);
       setPreviewBackground(undefined);
+      setPreviewColorScheme(undefined);
       setView('home');
     });
   };
@@ -645,6 +681,31 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       ? activePage?.background
       : undefined;
 
+  const activeColorScheme =
+    view === 'editor'
+      ? previewColorScheme
+      : view === 'article'
+      ? activePage?.colorScheme
+      : undefined;
+
+  const belowHeadersStyle:
+    | (React.CSSProperties & Record<`--${string}`, string>)
+    | undefined = activeColorScheme?.enabled
+    ? {
+        ...(!pageBg || pageBg.mode === 'default'
+          ? { backgroundColor: activeColorScheme.canvasColor }
+          : {}),
+        '--page-canvas': activeColorScheme.canvasColor,
+        '--page-surface': activeColorScheme.surfaceColor,
+        '--page-accent-1': activeColorScheme.accentPrimary,
+        '--page-accent-2': activeColorScheme.accentSecondary,
+        '--aap-red': activeColorScheme.accentPrimary,
+        '--aap-green': activeColorScheme.accentSecondary,
+        '--aap-green-bright': activeColorScheme.accentSecondary,
+        '--aap-gradient': `linear-gradient(135deg, ${activeColorScheme.accentPrimary} 0%, ${activeColorScheme.accentSecondary} 100%)`,
+      }
+    : undefined;
+
   const renderDropdownContent = (menu: HeaderNavDropdown) => {
     if (menu.source === 'auto-characters') {
       return (
@@ -660,7 +721,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               <ArrowRight className="h-3 w-3 shrink-0 text-[#5CD62E]" />
             </button>
           ))}
-          <div className="mt-1 border-t border-white/10 pt-1">
+          <div className="mt-1 border-t border-black/80 pt-1">
             <button
               type="button"
               onClick={() => {
@@ -690,7 +751,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               <ArrowRight className="h-3 w-3 shrink-0 text-[#5CD62E]" />
             </button>
           ))}
-          <div className="mt-1 border-t border-white/10 pt-1">
+          <div className="mt-1 border-t border-black/80 pt-1">
             <button
               type="button"
               onClick={() => {
@@ -720,7 +781,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               <ArrowRight className="h-3 w-3 shrink-0 text-[#5CD62E]" />
             </button>
           ))}
-          <div className="mt-1 border-t border-white/10 pt-1">
+          <div className="mt-1 border-t border-black/80 pt-1">
             <button
               type="button"
               onClick={() => navigateToView('map')}
@@ -798,7 +859,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       )}
 
       {/* 1. HAUPTHEADERLEISTE (Brand | Search | Quick Icons + Counter + Admin Actions) */}
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0A0908]/95 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-black/90 bg-[#0A0908]/95 shadow-[0_8px_28px_rgba(0,0,0,0.72)] backdrop-blur-md">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           {/* Brand */}
           <button
@@ -806,7 +867,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
             onClick={() => navigateToView('home')}
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span className="aap-gradient-bg flex h-8 w-8 items-center justify-center rounded-lg font-display text-sm font-bold text-white">
+            <span className="aap-gradient-bg flex h-8 w-8 items-center justify-center rounded-lg font-display text-sm font-bold text-white shadow-[0_4px_14px_rgba(0,0,0,0.65)]">
               AAP
             </span>
             <span className="grad-text font-display text-lg font-bold tracking-tight sm:text-xl">
@@ -826,18 +887,18 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 setSearchFocused(true);
               }}
               placeholder="Suche im AAP Wiki…"
-              className="w-full rounded-full border border-white/15 bg-[#131110] py-1.5 pr-4 pl-9 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 focus:border-[#4AB91E] focus:outline-none"
+              className="aap-shadow-inset w-full rounded-full bg-[#131110] py-1.5 pr-4 pl-9 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 focus:border-[#4AB91E] focus:outline-none"
             />
 
             {searchFocused && globalQuery.trim() && (
-              <div className="absolute right-0 left-0 top-full z-50 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-white/15 bg-[#131110] shadow-2xl">
+              <div className="aap-shadow-panel absolute right-0 left-0 top-full z-50 mt-2 max-h-72 overflow-y-auto rounded-2xl bg-[#131110]">
                 {globalSearchResults.length > 0 ? (
                   globalSearchResults.map((res) => (
                     <button
                       key={res.slug}
                       type="button"
                       onClick={() => navigateToPage(res.slug)}
-                      className="flex w-full items-center justify-between border-b border-white/10 px-4 py-2.5 text-left text-xs hover:bg-white/[0.05] cursor-pointer"
+                      className="flex w-full items-center justify-between border-b border-black/80 px-4 py-2.5 text-left text-xs hover:bg-white/[0.05] cursor-pointer"
                     >
                       <div className="min-w-0 pr-3">
                         <p className="truncate font-semibold text-[#F2EDE8]">
@@ -871,7 +932,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           {/* Moved-Up Quick Icons, Counter & Admin/Member Controls */}
           <div className="flex items-center gap-2 shrink-0">
             {/* Quick Icons (Kategorien, Weltkarte, Lore-Graph) */}
-            <div className="hidden lg:flex items-center overflow-hidden rounded-full border border-white/15 bg-[#131110]">
+            <div className="aap-shadow-control hidden lg:flex items-center overflow-hidden rounded-full bg-[#131110]">
               <button
                 type="button"
                 onClick={() => {
@@ -891,7 +952,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 type="button"
                 onClick={() => navigateToView('map')}
                 title="Weltkarte"
-                className={`border-l border-white/15 px-2.5 py-1.5 transition-colors cursor-pointer ${
+                className={`border-l border-black/80 px-2.5 py-1.5 transition-colors cursor-pointer ${
                   view === 'map'
                     ? 'bg-[#4AB91E]/20 text-[#5CD62E]'
                     : 'text-[#F2EDE8]/70 hover:text-[#F2EDE8]'
@@ -903,7 +964,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 type="button"
                 onClick={() => navigateToView('graph')}
                 title="Lore-Graph"
-                className={`border-l border-white/15 px-2.5 py-1.5 transition-colors cursor-pointer ${
+                className={`border-l border-black/80 px-2.5 py-1.5 transition-colors cursor-pointer ${
                   view === 'graph'
                     ? 'bg-[#4AB91E]/20 text-[#5CD62E]'
                     : 'text-[#F2EDE8]/70 hover:text-[#F2EDE8]'
@@ -917,7 +978,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               type="button"
               onClick={openRandomPage}
               title="Zufälligen Artikel öffnen"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#131110] px-3 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E]/60 hover:text-[#F2EDE8] whitespace-nowrap shrink-0 cursor-pointer"
+              className="aap-shadow-control inline-flex items-center gap-1.5 rounded-full bg-[#131110] px-3 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E]/60 hover:text-[#F2EDE8] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Sparkles className="h-3.5 w-3.5 text-[#4AB91E]" />
               <span className="hidden sm:inline">Zufällig</span>
@@ -928,7 +989,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               type="button"
               onClick={() => navigateToView('articles')}
               title="Alle Seiten im Wiki"
-              className="hidden xl:inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-[#131110] px-3 py-1.5 text-xs text-[#F2EDE8]/75 hover:border-[#4AB91E]/50 whitespace-nowrap shrink-0 cursor-pointer"
+              className="aap-shadow-control hidden xl:inline-flex items-center gap-1.5 rounded-full bg-[#131110] px-3 py-1.5 text-xs text-[#F2EDE8]/75 hover:border-[#4AB91E]/50 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span className="font-display italic font-bold text-[#5CD62E] tabular-nums">
                 {visiblePages.length}
@@ -942,7 +1003,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               <button
                 type="button"
                 onClick={() => startNewPage()}
-                className="aap-gradient-bg hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                className="aap-gradient-bg hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white shadow-[0_6px_18px_rgba(0,0,0,0.65)] whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Neue Seite</span>
@@ -953,7 +1014,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               <button
                 type="button"
                 onClick={() => openCommandCenter('storage')}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   view === 'command'
                     ? 'border-[#4AB91E] bg-[#4AB91E]/25 text-[#5CD62E]'
                     : 'border-[#C4170A]/45 bg-[#240908]/60 text-[#F2EDE8] hover:border-[#4AB91E]/60 hover:text-[#5CD62E]'
@@ -973,10 +1034,10 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                   ? `Angemeldet als ${user?.displayName} (${role})`
                   : 'Kollektiv-Mitgliederbereich öffnen'
               }
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isLoggedIn
                   ? 'border-[#4AB91E]/60 bg-[#4AB91E]/20 text-[#5CD62E] hover:bg-[#4AB91E]/30'
-                  : 'border-white/15 bg-[#131110] text-[#F2EDE8]/80 hover:border-[#4AB91E]/60 hover:text-[#5CD62E]'
+                  : 'bg-[#131110] text-[#F2EDE8]/80 hover:border-[#4AB91E]/60 hover:text-[#5CD62E]'
               }`}
             >
               {isLoggedIn ? (
@@ -994,7 +1055,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               target="_blank"
               rel="noopener noreferrer"
               title="Offizielle Live-Version auf GitHub Pages öffnen"
-              className="hidden 2xl:inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E]/60 hover:text-[#5CD62E] transition-colors whitespace-nowrap shrink-0"
+              className="aap-shadow-control hidden 2xl:inline-flex items-center gap-1.5 rounded-full bg-[#131110] px-3 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E]/60 hover:text-[#5CD62E] transition-colors whitespace-nowrap shrink-0"
             >
               <ExternalLink className="h-3 w-3 text-[#4AB91E]" />
               <span>GitHub Pages</span>
@@ -1004,7 +1065,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Menü"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 text-[#F2EDE8] md:hidden cursor-pointer"
+              className="aap-shadow-control inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#131110] text-[#F2EDE8] md:hidden cursor-pointer"
             >
               {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
@@ -1013,7 +1074,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="border-t border-white/10 bg-[#0A0908] px-4 py-3 md:hidden space-y-3">
+          <div className="border-t border-black/85 bg-[#0A0908] px-4 py-3 md:hidden space-y-3">
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#F2EDE8]/45" />
               <input
@@ -1021,7 +1082,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 value={globalQuery}
                 onChange={(e) => setGlobalQuery(e.target.value)}
                 placeholder="Wiki durchsuchen…"
-                className="w-full rounded-full border border-white/15 bg-[#131110] py-1.5 pr-4 pl-9 text-xs text-[#F2EDE8]"
+                className="aap-shadow-inset w-full rounded-full bg-[#131110] py-1.5 pr-4 pl-9 text-xs text-[#F2EDE8] focus:outline-none"
               />
             </div>
             <nav className="flex flex-wrap gap-4 text-xs font-medium">
@@ -1077,44 +1138,52 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         )}
       </header>
 
-      {/* 2. DÜNNE EDITIERBARE NAVIGATIONSLEISTE (Ohne statischen "Austrian Anime Productions" Text) */}
+      {/* 2. DÜNNE EDITIERBARE NAVIGATIONSLEISTE (Detached Popup verhindert vertikales Ausdehnen) */}
       <div
         ref={navRef}
-        className="relative z-30 border-b border-white/10 bg-[#131110]/88 backdrop-blur-md"
+        className="relative z-30 border-b border-black/90 bg-[#131110]/88 shadow-[0_6px_22px_rgba(0,0,0,0.65)] backdrop-blur-md"
         style={{
           backgroundImage:
             'linear-gradient(90deg, rgba(196,23,10,0.16) 0%, rgba(16,14,13,0.4) 50%, rgba(74,139,58,0.16) 100%)',
         }}
       >
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-1.5 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-1.5 sm:px-6">
           <nav
             aria-label="Editierbare Wiki-Navigation"
-            className="flex flex-wrap items-center gap-1 sm:gap-1.5 text-[11px] font-semibold tracking-wider uppercase"
+            className="no-scrollbar flex items-center gap-1 overflow-x-auto sm:gap-1.5 text-[11px] font-semibold tracking-wider uppercase"
           >
             {resolvedSiteConfig.headerNav.map((menu) => {
-              const isOpen = openMenuId === menu.id;
+              const isOpen = openNavPopup?.menu.id === menu.id;
               return (
-                <div key={menu.id} className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setOpenMenuId((cur) => (cur === menu.id ? null : menu.id))}
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      isOpen
-                        ? 'bg-white/10 text-[#5CD62E]'
-                        : 'text-[#F2EDE8]/85 hover:bg-white/[0.06] hover:text-[#F2EDE8]'
+                <button
+                  key={menu.id}
+                  type="button"
+                  onClick={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const clampedLeft = Math.max(
+                      12,
+                      Math.min(window.innerWidth - 280, rect.left)
+                    );
+                    setOpenNavPopup((cur) =>
+                      cur?.menu.id === menu.id
+                        ? null
+                        : { menu, top: rect.bottom + 8, left: clampedLeft }
+                    );
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    isOpen
+                      ? 'bg-[#0A0908]/90 text-[#5CD62E] aap-shadow-control'
+                      : 'text-[#F2EDE8]/85 hover:bg-black/35 hover:text-[#F2EDE8]'
+                  }`}
+                >
+                  <NavMenuIcon icon={menu.icon} className="h-3.5 w-3.5 text-[#5CD62E]" />
+                  <span>{menu.label}</span>
+                  <ChevronDown
+                    className={`h-3 w-3 opacity-65 transition-transform ${
+                      isOpen ? 'rotate-180' : ''
                     }`}
-                  >
-                    <NavMenuIcon icon={menu.icon} className="h-3.5 w-3.5 text-[#5CD62E]" />
-                    <span>{menu.label}</span>
-                    <ChevronDown className="h-3 w-3 opacity-65" />
-                  </button>
-
-                  {isOpen && (
-                    <div className="aap-top-accent absolute top-full left-0 z-50 mt-1.5 w-60 overflow-hidden rounded-xl border border-white/15 bg-[#131110] py-1.5 normal-case shadow-2xl">
-                      {renderDropdownContent(menu)}
-                    </div>
-                  )}
-                </div>
+                  />
+                </button>
               );
             })}
           </nav>
@@ -1123,7 +1192,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
             <button
               type="button"
               onClick={() => openCommandCenter('header')}
-              className="hidden sm:inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold tracking-wide uppercase text-[#5CD62E]/85 hover:bg-white/[0.06] hover:text-[#5CD62E] whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold tracking-wide uppercase text-[#5CD62E]/85 hover:bg-black/35 hover:text-[#5CD62E] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Pencil className="h-3 w-3" />
               <span>Header anpassen</span>
@@ -1132,22 +1201,29 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         </div>
       </div>
 
-      {/* Main Content Container */}
-      <main
-        className={`relative z-10 mx-auto w-full flex-1 px-4 sm:px-6 ${
-          view === 'home'
-            ? 'max-w-[1280px] pt-0'
-            : theaterMode || view === 'editor' || view === 'command'
-            ? 'max-w-[1440px] pt-8 pb-16'
-            : 'max-w-[1240px] pt-8 pb-16'
+      {/* ALLES UNTER DEN ZWEI HEADERN (individuelles Seiten-Farbschema greift genau hier) */}
+      <div
+        style={belowHeadersStyle}
+        className={`relative z-10 flex flex-1 flex-col transition-colors duration-300 ${
+          activeColorScheme?.enabled ? 'aap-page-themed' : ''
         }`}
       >
-        <motion.div
-          key={`${view}-${activeSlug}`}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+        {/* Main Content Container */}
+        <main
+          className={`relative z-10 mx-auto w-full flex-1 px-4 sm:px-6 ${
+            view === 'home'
+              ? 'max-w-[1280px] pt-0'
+              : theaterMode || view === 'editor' || view === 'command'
+              ? 'max-w-[1440px] pt-8 pb-16'
+              : 'max-w-[1240px] pt-8 pb-16'
+          }`}
         >
+          <motion.div
+            key={`${view}-${activeSlug}`}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          >
           {view === 'home' && (
             <FrontPageView
               pages={visiblePages}
@@ -1188,8 +1264,8 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           )}
 
           {view === 'articles' && (
-            <div className="space-y-8 rounded-2xl border border-white/12 bg-[#131110]/94 p-6 backdrop-blur-md shadow-[0_24px_80px_rgba(0,0,0,0.65)] sm:p-9">
-              <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/10 pb-5">
+            <div className="aap-shadow-panel aap-themed-sheet space-y-8 rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
+              <div className="flex flex-wrap items-end justify-between gap-4 border-b border-black/80 pb-5">
                 <div>
                   <p className="grad-text inline-block text-xs font-semibold tracking-[0.2em] uppercase">
                     Vollständiges Verzeichnis ·{' '}
@@ -1205,7 +1281,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                     <button
                       type="button"
                       onClick={() => startNewPage()}
-                      className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                      className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-[0_6px_18px_rgba(0,0,0,0.65)] whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       <span>Neue Seite</span>
@@ -1219,11 +1295,11 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                       value={articleSearch}
                       onChange={(e) => setArticleSearch(e.target.value)}
                       placeholder="Liste filtern…"
-                      className="rounded-full border border-white/15 bg-[#0A0908] py-1.5 pr-4 pl-8 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 focus:border-[#C4170A] focus:outline-none"
+                      className="aap-shadow-inset rounded-full bg-[#0A0908] py-1.5 pr-4 pl-8 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 focus:border-[#C4170A] focus:outline-none"
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1 rounded-xl border border-white/10 bg-[#0A0908] p-1">
+                  <div className="aap-shadow-inset flex flex-wrap items-center gap-1 rounded-xl bg-[#0A0908] p-1">
                     {(
                       [
                         ['all', 'Alle'],
@@ -1256,7 +1332,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                     key={page.slug}
                     type="button"
                     onClick={() => navigateToPage(page.slug)}
-                    className="aap-top-accent group flex flex-col justify-between overflow-hidden rounded-2xl border border-white/10 bg-[#0A0908] p-5 text-left transition-all hover:-translate-y-0.5 hover:border-[#C4170A]/45 cursor-pointer"
+                    className="aap-top-accent aap-shadow-control aap-themed-card group flex flex-col justify-between overflow-hidden rounded-2xl bg-[#0A0908] p-5 text-left transition-all hover:-translate-y-0.5 hover:border-[#C4170A]/65 cursor-pointer"
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2 text-xs text-[#F2EDE8]/55">
@@ -1275,7 +1351,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                         {page.summary || page.subtitle}
                       </p>
                     </div>
-                    <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-xs">
+                    <div className="mt-4 flex items-center justify-between border-t border-black/80 pt-3 text-xs">
                       <span className="text-[#F2EDE8]/45 tabular-nums">
                         {new Date(page.updatedAt).toLocaleDateString('de-AT')}
                       </span>
@@ -1321,14 +1397,16 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               onCancel={() => {
                 setEditingDraft(null);
                 setPreviewBackground(undefined);
+                setPreviewColorScheme(undefined);
                 setView(editingDraft.isNew ? 'articles' : 'article');
               }}
               onPreviewBackground={setPreviewBackground}
+              onPreviewColorScheme={setPreviewColorScheme}
             />
           )}
 
           {view === 'categories' && (
-            <div className="rounded-2xl border border-white/12 bg-[#131110]/94 p-6 backdrop-blur-md shadow-[0_24px_80px_rgba(0,0,0,0.65)] sm:p-9">
+            <div className="aap-shadow-panel aap-themed-sheet rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
               <CategoriesView
                 categories={db.categories}
                 pages={visiblePages}
@@ -1342,8 +1420,8 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           )}
 
           {view === 'map' && db.hotspotMaps[0] && (
-            <div className="space-y-6 rounded-2xl border border-white/12 bg-[#131110]/94 p-6 backdrop-blur-md shadow-[0_24px_80px_rgba(0,0,0,0.65)] sm:p-9">
-              <div className="border-b border-white/10 pb-4">
+            <div className="aap-shadow-panel aap-themed-sheet space-y-6 rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
+              <div className="border-b border-black/80 pb-4">
                 <p className="grad-text inline-block text-xs font-semibold tracking-[0.2em] uppercase">
                   Interaktive Umgebungskarte
                 </p>
@@ -1361,7 +1439,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           )}
 
           {view === 'graph' && (
-            <div className="rounded-2xl border border-white/12 bg-[#131110]/94 p-6 backdrop-blur-md shadow-[0_24px_80px_rgba(0,0,0,0.65)] sm:p-9">
+            <div className="aap-shadow-panel aap-themed-sheet rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
               <LoreGraphView
                 pages={visiblePages}
                 relations={db.relations}
@@ -1372,68 +1450,90 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
             </div>
           )}
         </motion.div>
-      </main>
+        </main>
 
-      {/* AAP Footer */}
-      <footer className="relative z-10 border-t border-white/10 bg-[#0A0908]/95">
-        <div className="mx-auto max-w-[1280px] space-y-8 px-4 py-12 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-6">
-            <span className="grad-text font-display text-3xl font-bold tracking-tight">
-              AAP
-            </span>
-            <span className="grad-text font-display italic text-xl font-medium">
-              Eine Welt. Viele Geschichten. Ein Universum.
-            </span>
-          </div>
+        {/* AAP Footer */}
+        <footer
+          style={
+            activeColorScheme?.enabled
+              ? {
+                  backgroundColor:
+                    'color-mix(in srgb, var(--page-canvas) 92%, black)',
+                }
+              : undefined
+          }
+          className="relative z-10 border-t border-black/90 bg-[#0A0908]/95"
+        >
+          <div className="mx-auto max-w-[1280px] space-y-8 px-4 py-12 sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-6">
+              <span className="grad-text font-display text-3xl font-bold tracking-tight">
+                AAP
+              </span>
+              <span className="grad-text font-display italic text-xl font-medium">
+                Eine Welt. Viele Geschichten. Ein Universum.
+              </span>
+            </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-8 text-xs text-[#F2EDE8]/45">
-            <span>
-              © {currentYear} Austrian Anime Productions · In Zusammenarbeit mit Vantech Studios
-            </span>
-            <div className="flex flex-wrap gap-6 text-[#F2EDE8]/70">
-              <button
-                type="button"
-                onClick={() => navigateToView('articles')}
-                className="hover:text-[#E62310] cursor-pointer"
-              >
-                Wiki-Archiv
-              </button>
-              <a
-                href="https://vantechstudios-git.github.io/Das-AAP-Wiki-Projekt/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-[#5CD62E] inline-flex items-center gap-1 transition-colors"
-              >
-                <span>GitHub Pages</span>
-                <ExternalLink className="h-3 w-3 text-[#4AB91E]" />
-              </a>
-              <a
-                href="https://github.com/vantechstudios-git/Das-AAP-Wiki-Projekt"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-[#5CD62E] inline-flex items-center gap-1 transition-colors"
-              >
-                <span>GitHub Repo</span>
-                <ExternalLink className="h-3 w-3 text-[#4AB91E]" />
-              </a>
-              <button
-                type="button"
-                onClick={() => setLegalModal('impressum')}
-                className="hover:text-[#E62310] cursor-pointer"
-              >
-                Impressum
-              </button>
-              <button
-                type="button"
-                onClick={() => setLegalModal('datenschutz')}
-                className="hover:text-[#E62310] cursor-pointer"
-              >
-                Datenschutz
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-black/80 pt-8 text-xs text-[#F2EDE8]/45">
+              <span>
+                © {currentYear} Austrian Anime Productions · In Zusammenarbeit mit Vantech Studios
+              </span>
+              <div className="flex flex-wrap gap-6 text-[#F2EDE8]/70">
+                <button
+                  type="button"
+                  onClick={() => navigateToView('articles')}
+                  className="hover:text-[#E62310] cursor-pointer"
+                >
+                  Wiki-Archiv
+                </button>
+                <a
+                  href="https://vantechstudios-git.github.io/Das-AAP-Wiki-Projekt/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#5CD62E] inline-flex items-center gap-1 transition-colors"
+                >
+                  <span>GitHub Pages</span>
+                  <ExternalLink className="h-3 w-3 text-[#4AB91E]" />
+                </a>
+                <a
+                  href="https://github.com/vantechstudios-git/Das-AAP-Wiki-Projekt"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#5CD62E] inline-flex items-center gap-1 transition-colors"
+                >
+                  <span>GitHub Repo</span>
+                  <ExternalLink className="h-3 w-3 text-[#4AB91E]" />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setLegalModal('impressum')}
+                  className="hover:text-[#E62310] cursor-pointer"
+                >
+                  Impressum
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLegalModal('datenschutz')}
+                  className="hover:text-[#E62310] cursor-pointer"
+                >
+                  Datenschutz
+                </button>
+              </div>
             </div>
           </div>
+        </footer>
+      </div>
+
+      {/* Detached Header Navigation Popup (verhindert Ausdehnen der Nav-Leiste) */}
+      {openNavPopup && (
+        <div
+          ref={navPopupRef}
+          style={{ top: openNavPopup.top, left: openNavPopup.left }}
+          className="aap-top-accent aap-shadow-panel fixed z-50 max-h-[70vh] min-w-[235px] max-w-[300px] overflow-y-auto rounded-xl bg-[#131110]/98 py-1.5 backdrop-blur-md"
+        >
+          {renderDropdownContent(openNavPopup.menu)}
         </div>
-      </footer>
+      )}
 
       {/* Legal Modals */}
       {legalModal && (
@@ -1445,9 +1545,9 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="aap-top-accent flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-gradient-to-b from-[#17140F] to-[#0F0C0A] shadow-2xl"
+            className="aap-top-accent aap-shadow-panel flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-gradient-to-b from-[#17140F] to-[#0F0C0A]"
           >
-            <div className="flex items-start justify-between gap-4 border-b border-white/10 px-6 py-5">
+            <div className="flex items-start justify-between gap-4 border-b border-black/80 px-6 py-5">
               <div>
                 <span className="block text-[11px] font-semibold tracking-[0.26em] uppercase text-[#4AB91E]">
                   {legalModal === 'impressum'
@@ -1462,7 +1562,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 type="button"
                 onClick={() => setLegalModal(null)}
                 aria-label="Schließen"
-                className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.03] text-[#F2EDE8] transition-colors hover:bg-[#C4170A] cursor-pointer"
+                className="aap-shadow-control flex h-10 w-10 items-center justify-center rounded-full bg-[#0A0908] text-[#F2EDE8] transition-colors hover:bg-[#C4170A] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>

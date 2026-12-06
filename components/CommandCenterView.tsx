@@ -408,7 +408,7 @@ export function CommandCenterView({
   return (
     <div className="space-y-6 pb-16">
       {/* Top Bar */}
-      <div className="aap-top-accent flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/15 bg-[#131110]/95 p-6 shadow-2xl">
+      <div className="aap-top-accent aap-shadow-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#131110]/95 p-6">
         <div>
           <span className="block text-[11px] font-semibold tracking-[0.24em] uppercase text-[#5CD62E]">
             Admin-Kommandozentrale · {user?.username}
@@ -422,7 +422,7 @@ export function CommandCenterView({
           <button
             type="button"
             onClick={onOpenLoginModal}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#0A0908] px-4 py-2 text-xs font-medium text-[#F2EDE8]/85 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
+            className="aap-shadow-control inline-flex items-center gap-1.5 rounded-full bg-[#0A0908] px-4 py-2 text-xs font-medium text-[#F2EDE8]/85 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
           >
             <span>Accounts &amp; Passwörter</span>
           </button>
@@ -430,7 +430,7 @@ export function CommandCenterView({
           <button
             type="button"
             onClick={() => onCreatePage()}
-            className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+            className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Neue Seite</span>
@@ -453,7 +453,7 @@ export function CommandCenterView({
       )}
 
       {/* Workspace Tabs */}
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-[#131110]/90 p-2">
+      <div className="aap-shadow-inset flex flex-wrap items-center gap-2 rounded-2xl bg-[#131110]/90 p-2">
         <button
           type="button"
           onClick={() => setActiveTab('storage')}
@@ -512,7 +512,7 @@ export function CommandCenterView({
         <div className="space-y-6">
           {/* Physical Storage Telemetry Cards */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-2xl border border-white/10 bg-[#131110]/95 p-5">
+            <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-5">
               <div className="flex items-center justify-between text-xs text-[#F2EDE8]/55">
                 <span>Speichermodus</span>
                 <Database className="h-4 w-4 text-[#4AB91E]" />
@@ -525,7 +525,7 @@ export function CommandCenterView({
               </p>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#131110]/95 p-5">
+            <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-5">
               <div className="flex items-center justify-between text-xs text-[#F2EDE8]/55">
                 <span>Seiten-Datenbank</span>
                 <FileText className="h-4 w-4 text-[#F0715E]" />
@@ -538,7 +538,7 @@ export function CommandCenterView({
               </p>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#131110]/95 p-5">
+            <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-5">
               <div className="flex items-center justify-between text-xs text-[#F2EDE8]/55">
                 <span>Eigene Bild-Dateien</span>
                 <FolderOpen className="h-4 w-4 text-[#4AB91E]" />
@@ -552,7 +552,7 @@ export function CommandCenterView({
               </p>
             </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#131110]/95 p-5">
+            <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-5">
               <div className="flex items-center justify-between text-xs text-[#F2EDE8]/55">
                 <span>Backup &amp; Archiv</span>
                 <Download className="h-4 w-4 text-[#F2EDE8]/65" />
@@ -561,7 +561,7 @@ export function CommandCenterView({
                 <button
                   type="button"
                   onClick={onExportArchive}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0A0908] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+                  className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#0A0908] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
                 >
                   <Download className="h-3 w-3" /> Export
                 </button>
@@ -591,7 +591,7 @@ export function CommandCenterView({
                 <button
                   type="button"
                   onClick={() => jsonImportRef.current?.click()}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0A0908] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+                  className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#0A0908] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
                 >
                   <Upload className="h-3 w-3" /> Import
                 </button>
@@ -611,7 +611,7 @@ export function CommandCenterView({
                   <button
                     type="button"
                     onClick={() => setConfirmResetDb(true)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0A0908] px-2.5 py-1.5 text-[11px] text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
+                    className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#0A0908] px-2.5 py-1.5 text-[11px] text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
                   >
                     <RotateCcw className="h-3 w-3" /> Reset
                   </button>
@@ -623,7 +623,7 @@ export function CommandCenterView({
           {/* Direct Physical Image Upload Form */}
           <form
             onSubmit={handlePhysicalUploadSubmit}
-            className="rounded-2xl border border-white/10 bg-[#131110]/95 p-6 space-y-4"
+            className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -638,7 +638,7 @@ export function CommandCenterView({
               <button
                 type="button"
                 onClick={refreshMedia}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-[#0A0908] px-3 py-1.5 text-xs text-[#F2EDE8]/75 hover:text-white cursor-pointer"
+                className="aap-shadow-control inline-flex items-center gap-1.5 rounded-lg bg-[#0A0908] px-3 py-1.5 text-xs text-[#F2EDE8]/75 hover:text-white cursor-pointer"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 <span>Aktualisieren</span>
@@ -655,7 +655,7 @@ export function CommandCenterView({
                   value={uploadTitle}
                   onChange={(e) => setUploadTitle(e.target.value)}
                   placeholder="z. B. Dimitri Portrait"
-                  className="w-full rounded-xl border border-white/15 bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
                 />
               </div>
 
@@ -666,7 +666,7 @@ export function CommandCenterView({
                 <select
                   value={uploadCategory}
                   onChange={(e) => setUploadCategory(e.target.value as MediaAssetCategory)}
-                  className="w-full rounded-xl border border-white/15 bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
                 >
                   <option value="character">Charaktere</option>
                   <option value="work">Werke</option>
@@ -684,7 +684,7 @@ export function CommandCenterView({
                   value={uploadCaption}
                   onChange={(e) => setUploadCaption(e.target.value)}
                   placeholder="Kurze Notiz…"
-                  className="w-full rounded-xl border border-white/15 bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
                 />
               </div>
 
@@ -706,7 +706,7 @@ export function CommandCenterView({
                 <button
                   type="submit"
                   disabled={isUploading || !pendingDataUrl}
-                  className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
+                  className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
                 >
                   <Upload className="h-3.5 w-3.5" />
                   <span>{isUploading ? 'Speichert…' : 'Ablage'}</span>
@@ -716,9 +716,9 @@ export function CommandCenterView({
           </form>
 
           {/* Asset Inventory Grid */}
-          <div className="rounded-2xl border border-white/10 bg-[#131110]/95 p-6 space-y-4">
+          <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#0A0908] p-1">
+              <div className="aap-shadow-inset flex items-center gap-1 rounded-xl bg-[#0A0908] p-1">
                 {(
                   [
                     ['all', 'Alle'],
@@ -748,7 +748,7 @@ export function CommandCenterView({
                   value={mediaSearch}
                   onChange={(e) => setMediaSearch(e.target.value)}
                   placeholder="Dateiname oder Titel suchen…"
-                  className="w-full rounded-full border border-white/15 bg-[#0A0908] py-1.5 pr-4 pl-8 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
+                  className="aap-shadow-inset w-full rounded-full bg-[#0A0908] py-1.5 pr-4 pl-8 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
                 />
               </div>
             </div>
@@ -759,9 +759,9 @@ export function CommandCenterView({
                 return (
                   <div
                     key={asset.id}
-                    className="flex gap-3.5 rounded-xl border border-white/10 bg-[#0A0908]/90 p-3"
+                    className="aap-shadow-panel flex gap-3.5 rounded-xl bg-[#0A0908]/90 p-3"
                   >
-                    <div className="h-24 w-20 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-[#131110]">
+                    <div className="aap-shadow-inset h-24 w-20 shrink-0 overflow-hidden rounded-lg bg-[#131110]">
                       <img
                         src={withBasePath(asset.url)}
                         alt={asset.title}
@@ -801,7 +801,7 @@ export function CommandCenterView({
                         <button
                           type="button"
                           onClick={() => handleCopyUrl(asset.url)}
-                          className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-[#131110] px-2 py-1 text-[10px] text-[#F2EDE8]/80 hover:border-[#4AB91E] cursor-pointer"
+                          className="aap-shadow-control inline-flex items-center gap-1 rounded-md bg-[#131110] px-2 py-1 text-[10px] text-[#F2EDE8]/80 hover:border-[#4AB91E] cursor-pointer"
                         >
                           {copiedUrl === asset.url ? (
                             <Check className="h-3 w-3 text-[#5CD62E]" />
@@ -830,7 +830,7 @@ export function CommandCenterView({
                               type="button"
                               onClick={() => setConfirmDeleteAsset(asset.id)}
                               aria-label="Löschen"
-                              className="rounded-md border border-white/15 bg-[#131110] p-1 text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
+                              className="aap-shadow-control rounded-md bg-[#131110] p-1 text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
                             >
                               <Trash2 className="h-3 w-3" />
                             </button>
@@ -848,9 +848,9 @@ export function CommandCenterView({
 
       {/* TAB 2: PAGES MANAGER */}
       {activeTab === 'pages' && (
-        <div className="rounded-2xl border border-white/10 bg-[#131110]/95 p-6 space-y-5">
+        <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#0A0908] p-1">
+            <div className="aap-shadow-inset flex items-center gap-1 rounded-xl bg-[#0A0908] p-1">
               {(
                 [
                   ['all', 'Alle'],
@@ -881,14 +881,14 @@ export function CommandCenterView({
                   value={pageSearch}
                   onChange={(e) => setPageSearch(e.target.value)}
                   placeholder="Seite oder Slug suchen…"
-                  className="w-full rounded-full border border-white/15 bg-[#0A0908] py-1.5 pr-4 pl-8 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
+                  className="aap-shadow-inset w-full rounded-full bg-[#0A0908] py-1.5 pr-4 pl-8 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
                 />
               </div>
 
               <button
                 type="button"
                 onClick={() => onCreatePage()}
-                className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Neue Seite</span>
@@ -896,7 +896,7 @@ export function CommandCenterView({
             </div>
           </div>
 
-          <div className="divide-y divide-white/10 rounded-xl border border-white/10 bg-[#0A0908]">
+          <div className="aap-shadow-inset divide-y divide-black/80 rounded-xl bg-[#0A0908]">
             {filteredPages.map((p) => (
               <div
                 key={p.slug}
@@ -929,7 +929,7 @@ export function CommandCenterView({
                   <button
                     type="button"
                     onClick={() => onOpenPage(p.slug)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#131110] px-2.5 py-1.5 text-[11px] text-[#F2EDE8]/85 hover:border-[#4AB91E] cursor-pointer"
+                    className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] text-[#F2EDE8]/85 hover:border-[#4AB91E] cursor-pointer"
                   >
                     <Eye className="h-3 w-3" /> Ansehen
                   </button>
@@ -945,7 +945,7 @@ export function CommandCenterView({
                   <button
                     type="button"
                     onClick={() => onTogglePageStatus(p.slug)}
-                    className="rounded-lg border border-white/15 bg-[#131110] px-2.5 py-1.5 text-[11px] text-[#F2EDE8]/80 hover:border-white/30 cursor-pointer"
+                    className="aap-shadow-control rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] text-[#F2EDE8]/80 hover:border-[#4AB91E] cursor-pointer"
                   >
                     {p.status === 'published' ? 'Auf Entwurf' : 'Veröffentlichen'}
                   </button>
@@ -953,7 +953,7 @@ export function CommandCenterView({
                   <button
                     type="button"
                     onClick={() => onDuplicatePage(p)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#131110] px-2.5 py-1.5 text-[11px] text-[#F2EDE8]/80 hover:border-white/30 cursor-pointer"
+                    className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] text-[#F2EDE8]/80 hover:border-[#4AB91E] cursor-pointer"
                   >
                     <Copy className="h-3 w-3" /> Duplizieren
                   </button>
@@ -975,7 +975,7 @@ export function CommandCenterView({
                       type="button"
                       onClick={() => setConfirmDeleteSlug(p.slug)}
                       aria-label="Seite löschen"
-                      className="rounded-lg border border-white/15 bg-[#131110] p-1.5 text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
+                      className="aap-shadow-control rounded-lg bg-[#131110] p-1.5 text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -989,8 +989,8 @@ export function CommandCenterView({
 
       {/* TAB 3: HEADER NAVIGATION MANAGEMENT */}
       {activeTab === 'header' && (
-        <div className="rounded-2xl border border-white/10 bg-[#131110]/95 p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+        <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 pb-4">
             <div>
               <h2 className="font-display italic text-2xl font-semibold text-[#F2EDE8]">
                 Header-Navigationsleiste bearbeiten
@@ -1008,7 +1008,7 @@ export function CommandCenterView({
                     headerNav: structuredClone(DEFAULT_SITE_CONFIG.headerNav),
                   }));
                 }}
-                className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#0A0908] px-3.5 py-1.5 text-xs text-[#F2EDE8]/80 hover:border-white/30 cursor-pointer"
+                className="aap-shadow-control inline-flex items-center gap-1 rounded-full bg-[#0A0908] px-3.5 py-1.5 text-xs text-[#F2EDE8]/80 hover:border-[#4AB91E] cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" /> Standard
               </button>
@@ -1022,7 +1022,7 @@ export function CommandCenterView({
               <button
                 type="button"
                 onClick={handleSaveSiteConfig}
-                className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-5 py-1.5 text-xs font-semibold text-white cursor-pointer"
               >
                 <Save className="h-3.5 w-3.5" /> Speichern
               </button>
@@ -1033,7 +1033,7 @@ export function CommandCenterView({
             {siteDraft.headerNav.map((menu, idx) => (
               <div
                 key={menu.id}
-                className="rounded-xl border border-white/10 bg-[#0A0908]/90 p-4 space-y-3"
+                className="aap-shadow-panel rounded-xl bg-[#0A0908]/90 p-4 space-y-3"
               >
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center gap-1">
@@ -1041,7 +1041,7 @@ export function CommandCenterView({
                       type="button"
                       disabled={idx === 0}
                       onClick={() => moveHeaderItem(idx, -1)}
-                      className="rounded border border-white/10 p-1 text-[#F2EDE8]/70 disabled:opacity-30 cursor-pointer"
+                      className="aap-shadow-control rounded bg-[#131110] p-1 text-[#F2EDE8]/70 disabled:opacity-30 cursor-pointer"
                     >
                       <ArrowUp className="h-3 w-3" />
                     </button>
@@ -1049,7 +1049,7 @@ export function CommandCenterView({
                       type="button"
                       disabled={idx === siteDraft.headerNav.length - 1}
                       onClick={() => moveHeaderItem(idx, 1)}
-                      className="rounded border border-white/10 p-1 text-[#F2EDE8]/70 disabled:opacity-30 cursor-pointer"
+                      className="aap-shadow-control rounded bg-[#131110] p-1 text-[#F2EDE8]/70 disabled:opacity-30 cursor-pointer"
                     >
                       <ArrowDown className="h-3 w-3" />
                     </button>
@@ -1062,7 +1062,7 @@ export function CommandCenterView({
                       updateHeaderMenu(menu.id, (m) => ({ ...m, label: e.target.value }))
                     }
                     placeholder="Menüname…"
-                    className="min-w-[180px] flex-1 rounded-lg border border-white/15 bg-[#131110] px-3 py-1.5 text-xs font-semibold text-[#F2EDE8]"
+                    className="aap-shadow-inset min-w-[180px] flex-1 rounded-lg bg-[#131110] px-3 py-1.5 text-xs font-semibold text-[#F2EDE8]"
                   />
 
                   <select
@@ -1073,7 +1073,7 @@ export function CommandCenterView({
                         icon: e.target.value as HeaderNavIcon,
                       }))
                     }
-                    className="rounded-lg border border-white/15 bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
+                    className="aap-shadow-inset rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
                   >
                     {ICON_OPTIONS.filter((o) => o.value !== 'clock').map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -1101,7 +1101,7 @@ export function CommandCenterView({
                             : m.customItems,
                       }))
                     }
-                    className="rounded-lg border border-white/15 bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
+                    className="aap-shadow-inset rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
                   >
                     <option value="auto-characters">Auto: Alle Charaktere</option>
                     <option value="auto-works">Auto: Alle Werke</option>
@@ -1117,14 +1117,14 @@ export function CommandCenterView({
                         headerNav: prev.headerNav.filter((m) => m.id !== menu.id),
                       }))
                     }
-                    className="rounded-lg border border-white/15 bg-[#131110] p-1.5 text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
+                    className="aap-shadow-control rounded-lg bg-[#131110] p-1.5 text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
 
                 {menu.source === 'custom' && (
-                  <div className="space-y-2 border-t border-white/10 pt-3 pl-4">
+                  <div className="space-y-2 border-t border-black/80 pt-3 pl-4">
                     {(menu.customItems || []).map((item) => (
                       <div key={item.id} className="flex flex-wrap items-center gap-2">
                         <input
@@ -1139,7 +1139,7 @@ export function CommandCenterView({
                             }))
                           }
                           placeholder="Link-Text…"
-                          className="min-w-[160px] flex-1 rounded-lg border border-white/15 bg-[#131110] px-2.5 py-1 text-xs text-[#F2EDE8]"
+                          className="aap-shadow-inset min-w-[160px] flex-1 rounded-lg bg-[#131110] px-2.5 py-1 text-xs text-[#F2EDE8]"
                         />
 
                         <select
@@ -1161,7 +1161,7 @@ export function CommandCenterView({
                               ),
                             }));
                           }}
-                          className="rounded-lg border border-white/15 bg-[#131110] px-2 py-1 text-xs text-[#F2EDE8]"
+                          className="aap-shadow-inset rounded-lg bg-[#131110] px-2 py-1 text-xs text-[#F2EDE8]"
                         >
                           <option value="view">Bereich / Ansicht</option>
                           <option value="page">Wiki-Seite</option>
@@ -1181,7 +1181,7 @@ export function CommandCenterView({
                                 ),
                               }))
                             }
-                            className="rounded-lg border border-white/15 bg-[#131110] px-2 py-1 text-xs text-[#F2EDE8]"
+                            className="aap-shadow-inset rounded-lg bg-[#131110] px-2 py-1 text-xs text-[#F2EDE8]"
                           >
                             <option value="home">Startseite</option>
                             <option value="articles">Alle Artikel</option>
@@ -1202,7 +1202,7 @@ export function CommandCenterView({
                                 ),
                               }))
                             }
-                            className="rounded-lg border border-white/15 bg-[#131110] px-2 py-1 text-xs text-[#F2EDE8]"
+                            className="aap-shadow-inset rounded-lg bg-[#131110] px-2 py-1 text-xs text-[#F2EDE8]"
                           >
                             {db.categories.map((c) => (
                               <option key={c.slug} value={c.name}>
@@ -1223,7 +1223,7 @@ export function CommandCenterView({
                                 ),
                               }))
                             }
-                            className="max-w-[200px] rounded-lg border border-white/15 bg-[#131110] px-2 py-1 text-xs text-[#F2EDE8]"
+                            className="aap-shadow-inset max-w-[200px] rounded-lg bg-[#131110] px-2 py-1 text-xs text-[#F2EDE8]"
                           >
                             {db.pages.map((p) => (
                               <option key={p.slug} value={p.slug}>
@@ -1243,7 +1243,7 @@ export function CommandCenterView({
                               ),
                             }))
                           }
-                          className="rounded border border-white/10 p-1 text-[#F0715E] cursor-pointer"
+                          className="aap-shadow-control rounded bg-[#131110] p-1 text-[#F0715E] cursor-pointer"
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>
@@ -1281,8 +1281,8 @@ export function CommandCenterView({
       {/* TAB 4: FRONTPAGE & CRYSTAL NAVIGATION */}
       {activeTab === 'frontpage' && (
         <div className="space-y-6">
-          <div className="rounded-2xl border border-white/10 bg-[#131110]/95 p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+          <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 pb-4">
               <div>
                 <h2 className="font-display italic text-2xl font-semibold text-[#F2EDE8]">
                   Startseite &amp; Theme-Verlauf
@@ -1294,7 +1294,7 @@ export function CommandCenterView({
               <button
                 type="button"
                 onClick={handleSaveSiteConfig}
-                className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white cursor-pointer"
               >
                 <Save className="h-3.5 w-3.5" /> Startseite speichern
               </button>
@@ -1311,7 +1311,7 @@ export function CommandCenterView({
                   onChange={(e) =>
                     setSiteDraft((p) => ({ ...p, heroKicker: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-white/15 bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
                 />
               </div>
 
@@ -1324,7 +1324,7 @@ export function CommandCenterView({
                   onChange={(e) =>
                     setSiteDraft((p) => ({ ...p, spotlightSlug: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-white/15 bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
                 >
                   {db.pages.map((pg) => (
                     <option key={pg.slug} value={pg.slug}>
@@ -1344,7 +1344,7 @@ export function CommandCenterView({
                   onChange={(e) =>
                     setSiteDraft((p) => ({ ...p, heroHeadline: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-white/15 bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
                 />
               </div>
 
@@ -1358,7 +1358,7 @@ export function CommandCenterView({
                   onChange={(e) =>
                     setSiteDraft((p) => ({ ...p, heroSubheadline: e.target.value }))
                   }
-                  className="w-full rounded-xl border border-white/15 bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
                 />
               </div>
 
@@ -1373,7 +1373,7 @@ export function CommandCenterView({
                     onChange={(e) =>
                       setSiteDraft((p) => ({ ...p, gradientPrimary: e.target.value }))
                     }
-                    className="h-9 w-12 rounded border border-white/15 bg-[#0A0908] p-0.5 cursor-pointer"
+                    className="aap-shadow-control h-9 w-12 rounded bg-[#0A0908] p-0.5 cursor-pointer"
                   />
                   <input
                     type="text"
@@ -1381,7 +1381,7 @@ export function CommandCenterView({
                     onChange={(e) =>
                       setSiteDraft((p) => ({ ...p, gradientPrimary: e.target.value }))
                     }
-                    className="flex-1 rounded-xl border border-white/15 bg-[#0A0908] px-3 py-2 font-mono text-xs text-[#F2EDE8]"
+                    className="aap-shadow-inset flex-1 rounded-xl bg-[#0A0908] px-3 py-2 font-mono text-xs text-[#F2EDE8]"
                   />
                 </div>
               </div>
@@ -1400,7 +1400,7 @@ export function CommandCenterView({
                         gradientSecondary: e.target.value,
                       }))
                     }
-                    className="h-9 w-12 rounded border border-white/15 bg-[#0A0908] p-0.5 cursor-pointer"
+                    className="aap-shadow-control h-9 w-12 rounded bg-[#0A0908] p-0.5 cursor-pointer"
                   />
                   <input
                     type="text"
@@ -1411,20 +1411,20 @@ export function CommandCenterView({
                         gradientSecondary: e.target.value,
                       }))
                     }
-                    className="flex-1 rounded-xl border border-white/15 bg-[#0A0908] px-3 py-2 font-mono text-xs text-[#F2EDE8]"
+                    className="aap-shadow-inset flex-1 rounded-xl bg-[#0A0908] px-3 py-2 font-mono text-xs text-[#F2EDE8]"
                   />
                 </div>
               </div>
 
               <div className="md:col-span-2 flex flex-wrap items-center gap-3">
                 <span className="text-xs text-[#F2EDE8]/65">Hero-Hintergrundbild:</span>
-                <code className="rounded bg-[#0A0908] px-2.5 py-1 text-[11px] text-[#5CD62E]">
+                <code className="aap-shadow-inset rounded bg-[#0A0908] px-2.5 py-1 text-[11px] text-[#5CD62E]">
                   {siteDraft.heroBackdropUrl || 'Keines'}
                 </code>
                 <button
                   type="button"
                   onClick={() => setHeroMediaPickerOpen(true)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#0A0908] px-3 py-1.5 text-xs text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+                  className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#0A0908] px-3 py-1.5 text-xs text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
                 >
                   <ImageIcon className="h-3.5 w-3.5" /> Bild wählen
                 </button>
@@ -1433,8 +1433,8 @@ export function CommandCenterView({
           </div>
 
           {/* Crystal Navigation Nodes Editor */}
-          <div className="rounded-2xl border border-white/10 bg-[#131110]/95 p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+          <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 pb-4">
               <div>
                 <h2 className="font-display italic text-2xl font-semibold text-[#F2EDE8]">
                   Universum-Kristalle (Startseiten-Navigation)
@@ -1454,7 +1454,7 @@ export function CommandCenterView({
                 <button
                   type="button"
                   onClick={handleSaveSiteConfig}
-                  className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                  className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-5 py-1.5 text-xs font-semibold text-white cursor-pointer"
                 >
                   <Save className="h-3.5 w-3.5" /> Speichern
                 </button>
@@ -1465,7 +1465,7 @@ export function CommandCenterView({
               {siteDraft.crystals.map((crys, idx) => (
                 <div
                   key={crys.id}
-                  className="rounded-xl border border-white/10 bg-[#0A0908]/90 p-4 space-y-3"
+                  className="aap-shadow-panel rounded-xl bg-[#0A0908]/90 p-4 space-y-3"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
@@ -1473,7 +1473,7 @@ export function CommandCenterView({
                         type="button"
                         disabled={idx === 0}
                         onClick={() => moveCrystal(idx, -1)}
-                        className="rounded border border-white/10 p-1 text-[#F2EDE8]/70 disabled:opacity-30 cursor-pointer"
+                        className="aap-shadow-control rounded bg-[#131110] p-1 text-[#F2EDE8]/70 disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowUp className="h-3 w-3" />
                       </button>
@@ -1481,7 +1481,7 @@ export function CommandCenterView({
                         type="button"
                         disabled={idx === siteDraft.crystals.length - 1}
                         onClick={() => moveCrystal(idx, 1)}
-                        className="rounded border border-white/10 p-1 text-[#F2EDE8]/70 disabled:opacity-30 cursor-pointer"
+                        className="aap-shadow-control rounded bg-[#131110] p-1 text-[#F2EDE8]/70 disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowDown className="h-3 w-3" />
                       </button>
@@ -1497,7 +1497,7 @@ export function CommandCenterView({
                           crystals: prev.crystals.filter((c) => c.id !== crys.id),
                         }))
                       }
-                      className="rounded border border-white/10 p-1 text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
+                      className="aap-shadow-control rounded bg-[#131110] p-1 text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1511,7 +1511,7 @@ export function CommandCenterView({
                         updateCrystal(crys.id, (c) => ({ ...c, title: e.target.value }))
                       }
                       placeholder="Kristall-Titel…"
-                      className="rounded-lg border border-white/15 bg-[#131110] px-2.5 py-1.5 text-xs font-semibold text-[#F2EDE8]"
+                      className="aap-shadow-inset rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs font-semibold text-[#F2EDE8]"
                     />
                     <input
                       type="text"
@@ -1520,7 +1520,7 @@ export function CommandCenterView({
                         updateCrystal(crys.id, (c) => ({ ...c, badge: e.target.value }))
                       }
                       placeholder="Label (z. B. Kanon / Im Aufbau)…"
-                      className="rounded-lg border border-white/15 bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
+                      className="aap-shadow-inset rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
                     />
                   </div>
 
@@ -1531,7 +1531,7 @@ export function CommandCenterView({
                       updateCrystal(crys.id, (c) => ({ ...c, subtitle: e.target.value }))
                     }
                     placeholder="Kurzer Beschreibungstext…"
-                    className="w-full rounded-lg border border-white/15 bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
+                    className="aap-shadow-inset w-full rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
                   />
 
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -1543,7 +1543,7 @@ export function CommandCenterView({
                           tone: e.target.value as CrystalTone,
                         }))
                       }
-                      className="rounded-lg border border-white/15 bg-[#131110] px-2 py-1.5 text-xs text-[#F2EDE8]"
+                      className="aap-shadow-inset rounded-lg bg-[#131110] px-2 py-1.5 text-xs text-[#F2EDE8]"
                     >
                       {CRYSTAL_TONE_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -1560,7 +1560,7 @@ export function CommandCenterView({
                           icon: e.target.value as CrystalPortalNode['icon'],
                         }))
                       }
-                      className="rounded-lg border border-white/15 bg-[#131110] px-2 py-1.5 text-xs text-[#F2EDE8]"
+                      className="aap-shadow-inset rounded-lg bg-[#131110] px-2 py-1.5 text-xs text-[#F2EDE8]"
                     >
                       {ICON_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -1585,7 +1585,7 @@ export function CommandCenterView({
                           targetValue: fallbackVal,
                         }));
                       }}
-                      className="rounded-lg border border-white/15 bg-[#131110] px-2 py-1.5 text-xs text-[#F2EDE8]"
+                      className="aap-shadow-inset rounded-lg bg-[#131110] px-2 py-1.5 text-xs text-[#F2EDE8]"
                     >
                       <option value="page">Ziel: Seite</option>
                       <option value="view">Ziel: Bereich</option>
@@ -1601,7 +1601,7 @@ export function CommandCenterView({
                             targetValue: e.target.value,
                           }))
                         }
-                        className="rounded-lg border border-white/15 bg-[#131110] px-2 py-1.5 text-xs text-[#F2EDE8]"
+                        className="aap-shadow-inset rounded-lg bg-[#131110] px-2 py-1.5 text-xs text-[#F2EDE8]"
                       >
                         <option value="articles">Alle Artikel</option>
                         <option value="categories">Kategorien</option>
@@ -1617,7 +1617,7 @@ export function CommandCenterView({
                             targetValue: e.target.value,
                           }))
                         }
-                        className="rounded-lg border border-white/15 bg-[#131110] px-2 py-1.5 text-xs text-[#F2EDE8]"
+                        className="aap-shadow-inset rounded-lg bg-[#131110] px-2 py-1.5 text-xs text-[#F2EDE8]"
                       >
                         {db.categories.map((cat: WikiCategory) => (
                           <option key={cat.slug} value={cat.name}>
@@ -1634,7 +1634,7 @@ export function CommandCenterView({
                             targetValue: e.target.value,
                           }))
                         }
-                        className="rounded-lg border border-white/15 bg-[#131110] px-2 py-1.5 text-xs text-[#F2EDE8]"
+                        className="aap-shadow-inset rounded-lg bg-[#131110] px-2 py-1.5 text-xs text-[#F2EDE8]"
                       >
                         {db.pages.map((p) => (
                           <option key={p.slug} value={p.slug}>

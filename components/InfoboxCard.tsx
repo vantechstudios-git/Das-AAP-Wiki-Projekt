@@ -23,12 +23,13 @@ export function InfoboxCard({
   onNavigatePage,
 }: InfoboxCardProps) {
   const [activeTabIdx, setActiveTabIdx] = useState(0);
-  const activeTab = tabs[activeTabIdx] || tabs[0];
+  const safeTabIdx = tabs.length > 0 ? Math.min(activeTabIdx, tabs.length - 1) : 0;
+  const activeTab = tabs[safeTabIdx] || tabs[0];
 
   return (
-    <aside className="aap-top-accent overflow-hidden rounded-2xl border border-white/10 bg-[#131110]">
+    <aside className="aap-top-accent aap-themed-sheet aap-shadow-panel overflow-hidden rounded-2xl bg-[#131110]">
       {/* Header */}
-      <div className="border-b border-white/10 bg-white/[0.02] px-5 py-4">
+      <div className="border-b border-black/80 bg-black/25 px-5 py-4">
         <p className="grad-text inline-block text-[11px] font-semibold tracking-[0.18em] uppercase">
           {templateName}
         </p>
@@ -39,15 +40,15 @@ export function InfoboxCard({
 
       {/* Tabber + Portrait */}
       {tabs.length > 0 && (
-        <div className="border-b border-white/10 p-4">
+        <div className="border-b border-black/80 p-4">
           {tabs.length > 1 && (
             <div
               role="tablist"
               aria-label="Infobox Bildvarianten"
-              className="mb-3 flex flex-wrap gap-1 rounded-lg border border-white/10 bg-[#0A0908] p-1"
+              className="aap-shadow-inset mb-3 flex flex-wrap gap-1 rounded-lg bg-[#0A0908] p-1"
             >
               {tabs.map((tab, idx) => {
-                const active = idx === activeTabIdx;
+                const active = idx === safeTabIdx;
                 return (
                   <button
                     key={tab.id}
@@ -57,7 +58,7 @@ export function InfoboxCard({
                     onClick={() => setActiveTabIdx(idx)}
                     className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       active
-                        ? 'aap-gradient-bg text-white'
+                        ? 'aap-gradient-bg text-white shadow'
                         : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
                     }`}
                   >
@@ -81,7 +82,7 @@ export function InfoboxCard({
 
       {/* Definition List Fields */}
       {fields.length > 0 && (
-        <dl className="divide-y divide-white/10 text-sm">
+        <dl className="divide-y divide-black/75 text-sm">
           {fields.map((field) => (
             <div
               key={field.id}
