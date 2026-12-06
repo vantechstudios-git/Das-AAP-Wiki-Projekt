@@ -332,14 +332,19 @@ export function ArticleReader({
         return (
           <div
             key={block.id}
-            className={`my-7 ${
+            style={
+              block.align !== 'wide' && block.widthPx
+                ? { width: `${block.widthPx}px`, maxWidth: '100%' }
+                : undefined
+            }
+            className={`my-5 ${
               block.align === 'wide'
-                ? 'w-full'
+                ? 'w-full clear-both'
                 : block.align === 'left'
-                ? 'max-w-sm sm:float-left sm:mr-6 sm:mb-4'
+                ? `${block.widthPx ? '' : 'max-w-sm'} sm:float-left sm:mr-6 sm:mb-4`
                 : block.align === 'right'
-                ? 'max-w-sm sm:float-right sm:ml-6 sm:mb-4'
-                : 'mx-auto max-w-md'
+                ? `${block.widthPx ? '' : 'max-w-sm'} sm:float-right sm:ml-6 sm:mb-4`
+                : `${block.widthPx ? 'mx-auto' : 'mx-auto max-w-md'} clear-both`
             }`}
           >
             <WikiImage
@@ -350,6 +355,49 @@ export function ArticleReader({
             />
           </div>
         );
+
+      case 'callout': {
+        const toneStyles =
+          block.kind === 'summary'
+            ? 'border-[#4AB91E]/35 bg-[#4AB91E]/[0.07]'
+            : block.kind === 'lore'
+            ? 'border-[#C4170A]/35 bg-[#C4170A]/[0.07]'
+            : 'border-white/15 bg-white/[0.03]';
+        const kickerColor =
+          block.kind === 'summary'
+            ? 'text-[#5CD62E]'
+            : block.kind === 'lore'
+            ? 'text-[#F0715E]'
+            : 'text-[#F2EDE8]/70';
+        const kindLabel =
+          block.kind === 'summary'
+            ? 'Zusammenfassung'
+            : block.kind === 'lore'
+            ? 'Lore-Kontext'
+            : 'Hinweis';
+        return (
+          <div
+            key={block.id}
+            className={`my-6 clear-both rounded-xl border p-5 ${toneStyles}`}
+          >
+            <span className={`block text-[11px] font-semibold uppercase tracking-wider ${kickerColor}`}>
+              {kindLabel}
+            </span>
+            {block.title && (
+              <h4 className="mt-1 font-display italic text-xl font-semibold text-[#F2EDE8]">
+                {block.title}
+              </h4>
+            )}
+            <p className="mt-2 text-sm leading-relaxed text-[#F2EDE8]/80">
+              <InlineWikiText
+                text={block.text}
+                knownSlugs={knownSlugs}
+                onNavigatePage={onNavigatePage}
+              />
+            </p>
+          </div>
+        );
+      }
 
       case 'gallery':
         return (

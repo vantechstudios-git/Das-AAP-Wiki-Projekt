@@ -3,8 +3,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  CrystalPortalNode,
+  HeaderNavDropdown,
+  HeaderNavIcon,
+  HeaderNavLinkItem,
   HotspotMap,
   LoreRelation,
+  SiteConfig,
   WikiCategory,
   WikiDatabase,
   WikiPage,
@@ -15,6 +20,7 @@ import {
 import { withBasePath } from '@/lib/assets';
 import { slugifyTitle } from '@/lib/slug';
 import { LocalStorageAdapter } from '@/lib/storage/adapter';
+import { resolveSiteConfig } from '@/lib/site-config';
 import { FrontPageView } from './FrontPageView';
 import { ArticleReader } from './ArticleReader';
 import { BlockEditor } from './BlockEditor';
@@ -22,21 +28,28 @@ import { CategoriesView } from './CategoriesView';
 import { HotspotMapView } from './HotspotMapView';
 import { LoreGraphView } from './LoreGraphView';
 import { MemberLoginModal } from './MemberLoginModal';
+import { CommandCenterTab, CommandCenterView } from './CommandCenterView';
 import { useWikiAuth, WikiAuthProvider } from '@/lib/auth-context';
 import {
   ArrowRight,
+  BookOpen,
   ChevronDown,
   Compass,
   ExternalLink,
+  Film,
   FolderTree,
+  Globe,
+  HardDrive,
   MapPin,
   Menu,
   Network,
+  Pencil,
   Plus,
   Search,
   Shield,
   Sparkles,
   User,
+  Users,
   X,
 } from 'lucide-react';
 
@@ -51,8 +64,19 @@ type ActiveView =
   | 'editor'
   | 'categories'
   | 'map'
-  | 'graph';
-type HeaderMenu = 'explore' | 'characters' | 'works' | 'world' | null;
+  | 'graph'
+  | 'command';
+
+interface ServerStatsState {
+  dataDirLabel: string;
+  uploadsDirLabel: string;
+  wikiFileExists: boolean;
+  wikiFileBytes: number;
+  physicalMediaCount: number;
+  physicalMediaBytes: number;
+  seedMediaCount: number;
+  pageCount: number;
+}
 
 const storageAdapter = new LocalStorageAdapter();
 
@@ -102,11 +126,36 @@ function buildBlankWikiPage(presetTitle = '', presetCategory?: string): WikiPage
   };
 }
 
+function NavMenuIcon({ icon, className }: { icon: HeaderNavIcon; className?: string }) {
+  switch (icon) {
+    case 'users':
+      return <Users className={className} />;
+    case 'film':
+      return <Film className={className} />;
+    case 'globe':
+      return <Globe className={className} />;
+    case 'map':
+      return <MapPin className={className} />;
+    case 'network':
+      return <Network className={className} />;
+    case 'book':
+      return <BookOpen className={className} />;
+    case 'sparkles':
+      return <Sparkles className={className} />;
+    default:
+      return <Compass className={className} />;
+  }
+}
+
 function WikiShellInner({ initialDb }: WikiShellProps) {
-  const { user, isLoggedIn, role, canEdit, canCreate } = useWikiAuth();
+  const { user, token, isLoggedIn, role, canEdit, canCreate } = useWikiAuth();
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [db, setDb] = useState<WikiDatabase>(initialDb);
   const [view, setView] = useState<ActiveView>('home');
+  const [commandTab, setCommandTab] = useState<CommandCenterTab>('storage');
+  const [serverStorageConnected, setServerStorageConnected] = useState(false);
+  const [serverStats, setServerStats] = useState<ServerStatsState | null>(null);
+
   const [activeSlug, setActiveSlug] = useState<string>(
     initialDb.pages[0]?.slug || 'rodriguez-sanchez'
   );
@@ -124,7 +173,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   const [articleSearch, setArticleSearch] = useState('');
   const [globalQuery, setGlobalQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
-  const [openMenu, setOpenMenu] = useState<HeaderMenu>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [theaterMode, setTheaterMode] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [legalModal, setLegalModal] = useState<'impressum' | 'datenschutz' | null>(
@@ -134,23 +183,54 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   const navRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
 
-  // Hydrate collective edits from browser LocalStorage
+  const resolvedSiteConfig = useMemo(
+    () => resolveSiteConfig(db.siteConfig),
+    [db.siteConfig]
+  );
+
+  // Hydrate from physical server storage (/api/wiki) on Node.js, or fallback to LocalStorage on static export
   useEffect(() => {
     let active = true;
-    storageAdapter.loadDatabase().then((loaded) => {
-      if (active && loaded && Array.isArray(loaded.pages) && loaded.pages.length > 0) {
-        setDb(loaded);
+    const load = async () => {
+      try {
+        const headers: Record<string, string> = {};
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const res = await fetch(withBasePath('/api/wiki'), {
+          headers,
+          cache: 'no-store',
+        });
+        if (res.ok) {
+          const data = (await res.json()) as {
+            serverStorageAvailable?: boolean;
+            db?: WikiDatabase;
+            storageStats?: ServerStatsState;
+          };
+          if (active && data.serverStorageAvailable && data.db && Array.isArray(data.db.pages)) {
+            setDb(data.db);
+            setServerStorageConnected(true);
+            if (data.storageStats) setServerStats(data.storageStats);
+            return;
+          }
+        }
+      } catch {
+        // Static GitHub Pages fallback
       }
-    });
+
+      const localLoaded = await storageAdapter.loadDatabase();
+      if (active && localLoaded && Array.isArray(localLoaded.pages) && localLoaded.pages.length > 0) {
+        setDb(localLoaded);
+      }
+    };
+    load();
     return () => {
       active = false;
     };
-  }, []);
+  }, [token]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (navRef.current && !navRef.current.contains(e.target as Node)) {
-        setOpenMenu(null);
+        setOpenMenuId(null);
       }
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
         setSearchFocused(false);
@@ -163,6 +243,26 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   const persistDb = (nextDb: WikiDatabase) => {
     setDb(nextDb);
     storageAdapter.saveDatabase(nextDb);
+
+    if (token) {
+      fetch(withBasePath('/api/wiki'), {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ db: nextDb }),
+      })
+        .then(async (res) => {
+          if (!res.ok) return;
+          const data = (await res.json()) as { storageStats?: ServerStatsState };
+          setServerStorageConnected(true);
+          if (data.storageStats) setServerStats(data.storageStats);
+        })
+        .catch(() => {
+          // Non-Node environment
+        });
+    }
   };
 
   const showToast = (msg: string) => {
@@ -172,7 +272,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     }, 3500);
   };
 
-  // Guests only see published articles; logged-in members also see drafts
+  // Guests only see published articles; logged-in collective admins see drafts as well
   const visiblePages = useMemo(() => {
     if (isLoggedIn) return db.pages;
     return db.pages.filter((p) => p.status === 'published');
@@ -217,6 +317,20 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     [visiblePages]
   );
 
+  const openCommandCenter = (tab: CommandCenterTab = 'storage') => {
+    if (!isLoggedIn) {
+      setLoginModalOpen(true);
+      return;
+    }
+    setOpenMenuId(null);
+    setEditingDraft(null);
+    setPreviewBackground(undefined);
+    setCommandTab(tab);
+    setView('command');
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const startNewPage = (presetTitle = '', presetCategory?: string) => {
     if (!canCreate) {
       setLoginModalOpen(true);
@@ -224,7 +338,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     }
     const blankPage = buildBlankWikiPage(presetTitle, presetCategory);
     setEditingDraft({ page: blankPage, isNew: true });
-    setOpenMenu(null);
+    setOpenMenuId(null);
     setSearchFocused(false);
     setGlobalQuery('');
     setMobileMenuOpen(false);
@@ -243,7 +357,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   };
 
   const navigateToPage = (slug: string, missingTitle?: string) => {
-    setOpenMenu(null);
+    setOpenMenuId(null);
     setSearchFocused(false);
     setGlobalQuery('');
     const existing = visiblePages.find((p) => p.slug === slug);
@@ -268,7 +382,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   };
 
   const navigateToView = (target: ActiveView) => {
-    setOpenMenu(null);
+    setOpenMenuId(null);
     if (target !== 'editor') {
       setEditingDraft(null);
       setPreviewBackground(undefined);
@@ -276,6 +390,33 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     setView(target);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const executeNavTarget = (
+    targetType: 'view' | 'page' | 'category',
+    targetValue: string,
+    fallbackTitle?: string
+  ) => {
+    setOpenMenuId(null);
+    if (targetType === 'page') {
+      navigateToPage(targetValue, fallbackTitle);
+    } else if (targetType === 'category') {
+      setSelectedCategory(targetValue);
+      navigateToView('categories');
+    } else if (
+      targetValue === 'home' ||
+      targetValue === 'articles' ||
+      targetValue === 'categories' ||
+      targetValue === 'map' ||
+      targetValue === 'graph'
+    ) {
+      if (targetValue === 'categories') setSelectedCategory(undefined);
+      navigateToView(targetValue);
+    }
+  };
+
+  const handleNavigateCrystal = (crystal: CrystalPortalNode) => {
+    executeNavTarget(crystal.targetType, crystal.targetValue, crystal.title);
   };
 
   const openRandomPage = () => {
@@ -297,7 +438,6 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       ? db.pages.map((p) => (p.id === finalPage.id ? finalPage : p))
       : [finalPage, ...db.pages];
 
-    // Ensure any newly entered categories are tracked in db.categories
     const nextCategories = [...db.categories];
     for (const catName of finalPage.categories) {
       const catSlug = slugifyTitle(catName);
@@ -341,8 +481,50 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     });
     setEditingDraft(null);
     setPreviewBackground(undefined);
-    setView('articles');
+    if (view !== 'command') {
+      setView('articles');
+    }
     showToast('Artikel entfernt.');
+  };
+
+  const handleDuplicatePage = (page: WikiPage) => {
+    const stamp = Date.now().toString(36).slice(-4);
+    const copyTitle = `${page.title} (Kopie)`;
+    const copyPage: WikiPage = {
+      ...structuredClone(page),
+      id: `page-${Date.now().toString(36)}`,
+      slug: `${page.slug}-kopie-${stamp}`,
+      title: copyTitle,
+      status: 'draft',
+      updatedAt: new Date().toISOString(),
+    };
+    persistDb({
+      ...db,
+      pages: [copyPage, ...db.pages],
+    });
+    showToast(`„${copyTitle}“ als Entwurf dupliziert.`);
+  };
+
+  const handleTogglePageStatus = (slug: string) => {
+    const nextPages = db.pages.map((p) =>
+      p.slug === slug
+        ? {
+            ...p,
+            status: (p.status === 'published' ? 'draft' : 'published') as 'published' | 'draft',
+            updatedAt: new Date().toISOString(),
+          }
+        : p
+    );
+    persistDb({ ...db, pages: nextPages });
+    showToast('Seitenstatus aktualisiert.');
+  };
+
+  const handleUpdateSiteConfig = (nextConfig: SiteConfig) => {
+    persistDb({
+      ...db,
+      siteConfig: nextConfig,
+    });
+    showToast('Startseite, Kristalle & Header gespeichert.');
   };
 
   const handleRestoreRevision = (rev: WikiRevision) => {
@@ -434,7 +616,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
   const handleResetArchive = () => {
     storageAdapter.resetToDefaults().then((fresh) => {
-      setDb(fresh);
+      persistDb(fresh);
       setEditingDraft(null);
       setPreviewBackground(undefined);
       setView('home');
@@ -456,13 +638,118 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
   const currentYear = new Date().getFullYear();
 
-  // Active custom background when viewing or editing an article
   const pageBg =
     view === 'editor'
       ? previewBackground
       : view === 'article'
       ? activePage?.background
       : undefined;
+
+  const renderDropdownContent = (menu: HeaderNavDropdown) => {
+    if (menu.source === 'auto-characters') {
+      return (
+        <>
+          {characterPages.map((p) => (
+            <button
+              key={p.slug}
+              type="button"
+              onClick={() => navigateToPage(p.slug)}
+              className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
+            >
+              <span className="truncate">{p.title}</span>
+              <ArrowRight className="h-3 w-3 shrink-0 text-[#5CD62E]" />
+            </button>
+          ))}
+          <div className="mt-1 border-t border-white/10 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setArticleFilter('character');
+                navigateToView('articles');
+              }}
+              className="w-full px-4 py-2 text-left text-[11px] font-semibold text-[#F0715E] hover:bg-white/[0.05] cursor-pointer"
+            >
+              Alle Charaktere anzeigen →
+            </button>
+          </div>
+        </>
+      );
+    }
+
+    if (menu.source === 'auto-works') {
+      return (
+        <>
+          {workPages.map((p) => (
+            <button
+              key={p.slug}
+              type="button"
+              onClick={() => navigateToPage(p.slug)}
+              className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
+            >
+              <span className="truncate">{p.title}</span>
+              <ArrowRight className="h-3 w-3 shrink-0 text-[#5CD62E]" />
+            </button>
+          ))}
+          <div className="mt-1 border-t border-white/10 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setArticleFilter('work');
+                navigateToView('articles');
+              }}
+              className="w-full px-4 py-2 text-left text-[11px] font-semibold text-[#F0715E] hover:bg-white/[0.05] cursor-pointer"
+            >
+              Alle Werke anzeigen →
+            </button>
+          </div>
+        </>
+      );
+    }
+
+    if (menu.source === 'auto-world') {
+      return (
+        <>
+          {worldPages.map((p) => (
+            <button
+              key={p.slug}
+              type="button"
+              onClick={() => navigateToPage(p.slug)}
+              className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
+            >
+              <span className="truncate">{p.title}</span>
+              <ArrowRight className="h-3 w-3 shrink-0 text-[#5CD62E]" />
+            </button>
+          ))}
+          <div className="mt-1 border-t border-white/10 pt-1">
+            <button
+              type="button"
+              onClick={() => navigateToView('map')}
+              className="w-full px-4 py-2 text-left text-[11px] font-semibold text-[#5CD62E] hover:bg-white/[0.05] cursor-pointer"
+            >
+              Interaktive Weltkarte öffnen →
+            </button>
+          </div>
+        </>
+      );
+    }
+
+    const customList: HeaderNavLinkItem[] = menu.customItems || [];
+    return (
+      <>
+        {customList.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => executeNavTarget(item.targetType, item.targetValue, item.label)}
+            className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
+          >
+            <span className="truncate">{item.label}</span>
+            <ArrowRight className="h-3 w-3 shrink-0 text-[#5CD62E]" />
+          </button>
+        ))}
+      </>
+    );
+  };
 
   return (
     <div className="relative min-h-screen flex flex-col bg-[#0A0908] text-[#F2EDE8]">
@@ -510,27 +797,25 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         </div>
       )}
 
-      {/* 1. TOP BAR (Brand | Search | Quick Actions) */}
+      {/* 1. HAUPTHEADERLEISTE (Brand | Search | Quick Icons + Counter + Admin Actions) */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0A0908]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1380px] items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           {/* Brand */}
-          <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => navigateToView('home')}
-              className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <span className="aap-gradient-bg flex h-8 w-8 items-center justify-center rounded-lg font-display text-sm font-bold text-white">
-                AAP
-              </span>
-              <span className="grad-text font-display text-xl font-bold tracking-tight">
-                Das AAP Wiki
-              </span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => navigateToView('home')}
+            className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <span className="aap-gradient-bg flex h-8 w-8 items-center justify-center rounded-lg font-display text-sm font-bold text-white">
+              AAP
+            </span>
+            <span className="grad-text font-display text-lg font-bold tracking-tight sm:text-xl">
+              Das AAP Wiki
+            </span>
+          </button>
 
           {/* Global Search Bar */}
-          <div ref={searchRef} className="relative hidden max-w-md flex-1 md:block">
+          <div ref={searchRef} className="relative hidden max-w-sm flex-1 md:block">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#F2EDE8]/45" />
             <input
               type="search"
@@ -540,8 +825,8 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 setGlobalQuery(e.target.value);
                 setSearchFocused(true);
               }}
-              placeholder="Suche im AAP Wiki (z. B. Rodriguez, Bad Vöslau)…"
-              className="w-full rounded-full border border-white/15 bg-[#131110] py-1.5 pr-4 pl-9 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 focus:border-[#C4170A] focus:outline-none"
+              placeholder="Suche im AAP Wiki…"
+              className="w-full rounded-full border border-white/15 bg-[#131110] py-1.5 pr-4 pl-9 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 focus:border-[#4AB91E] focus:outline-none"
             />
 
             {searchFocused && globalQuery.trim() && (
@@ -583,26 +868,99 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
             )}
           </div>
 
-          {/* Quick Nav & Member Actions */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          {/* Moved-Up Quick Icons, Counter & Admin/Member Controls */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Quick Icons (Kategorien, Weltkarte, Lore-Graph) */}
+            <div className="hidden lg:flex items-center overflow-hidden rounded-full border border-white/15 bg-[#131110]">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory(undefined);
+                  navigateToView('categories');
+                }}
+                title="Kategorien"
+                className={`px-2.5 py-1.5 transition-colors cursor-pointer ${
+                  view === 'categories'
+                    ? 'bg-[#4AB91E]/20 text-[#5CD62E]'
+                    : 'text-[#F2EDE8]/70 hover:text-[#F2EDE8]'
+                }`}
+              >
+                <FolderTree className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToView('map')}
+                title="Weltkarte"
+                className={`border-l border-white/15 px-2.5 py-1.5 transition-colors cursor-pointer ${
+                  view === 'map'
+                    ? 'bg-[#4AB91E]/20 text-[#5CD62E]'
+                    : 'text-[#F2EDE8]/70 hover:text-[#F2EDE8]'
+                }`}
+              >
+                <MapPin className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToView('graph')}
+                title="Lore-Graph"
+                className={`border-l border-white/15 px-2.5 py-1.5 transition-colors cursor-pointer ${
+                  view === 'graph'
+                    ? 'bg-[#4AB91E]/20 text-[#5CD62E]'
+                    : 'text-[#F2EDE8]/70 hover:text-[#F2EDE8]'
+                }`}
+              >
+                <Network className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={openRandomPage}
               title="Zufälligen Artikel öffnen"
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#131110] px-3.5 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E]/60 hover:text-[#F2EDE8] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#131110] px-3 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E]/60 hover:text-[#F2EDE8] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Sparkles className="h-3.5 w-3.5 text-[#4AB91E]" />
-              <span>Zufällig</span>
+              <span className="hidden sm:inline">Zufällig</span>
+            </button>
+
+            {/* Compact Page Counter */}
+            <button
+              type="button"
+              onClick={() => navigateToView('articles')}
+              title="Alle Seiten im Wiki"
+              className="hidden xl:inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-[#131110] px-3 py-1.5 text-xs text-[#F2EDE8]/75 hover:border-[#4AB91E]/50 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span className="font-display italic font-bold text-[#5CD62E] tabular-nums">
+                {visiblePages.length}
+              </span>
+              <span className="text-[10px] uppercase tracking-wider text-[#F2EDE8]/55">
+                Seiten
+              </span>
             </button>
 
             {canCreate && (
               <button
                 type="button"
                 onClick={() => startNewPage()}
-                className="aap-gradient-bg hidden sm:inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                className="aap-gradient-bg hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
                 <span>Neue Seite</span>
+              </button>
+            )}
+
+            {isLoggedIn && (
+              <button
+                type="button"
+                onClick={() => openCommandCenter('storage')}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  view === 'command'
+                    ? 'border-[#4AB91E] bg-[#4AB91E]/25 text-[#5CD62E]'
+                    : 'border-[#C4170A]/45 bg-[#240908]/60 text-[#F2EDE8] hover:border-[#4AB91E]/60 hover:text-[#5CD62E]'
+                }`}
+              >
+                <HardDrive className="h-3.5 w-3.5 text-[#5CD62E]" />
+                <span className="hidden sm:inline">Kommandozentrale</span>
               </button>
             )}
 
@@ -610,7 +968,11 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
             <button
               type="button"
               onClick={() => setLoginModalOpen(true)}
-              title={isLoggedIn ? `Angemeldet als ${user?.displayName} (${role})` : 'Kollektiv-Mitgliederbereich öffnen'}
+              title={
+                isLoggedIn
+                  ? `Angemeldet als ${user?.displayName} (${role})`
+                  : 'Kollektiv-Mitgliederbereich öffnen'
+              }
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isLoggedIn
                   ? 'border-[#4AB91E]/60 bg-[#4AB91E]/20 text-[#5CD62E] hover:bg-[#4AB91E]/30'
@@ -632,7 +994,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               target="_blank"
               rel="noopener noreferrer"
               title="Offizielle Live-Version auf GitHub Pages öffnen"
-              className="hidden lg:inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E]/60 hover:text-[#5CD62E] transition-colors whitespace-nowrap shrink-0"
+              className="hidden 2xl:inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E]/60 hover:text-[#5CD62E] transition-colors whitespace-nowrap shrink-0"
             >
               <ExternalLink className="h-3 w-3 text-[#4AB91E]" />
               <span>GitHub Pages</span>
@@ -663,11 +1025,19 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               />
             </div>
             <nav className="flex flex-wrap gap-4 text-xs font-medium">
-              <button type="button" onClick={() => navigateToView('home')} className="text-[#F2EDE8] cursor-pointer">
+              <button
+                type="button"
+                onClick={() => navigateToView('home')}
+                className="text-[#F2EDE8] cursor-pointer"
+              >
                 Startseite
               </button>
-              <button type="button" onClick={() => navigateToView('articles')} className="text-[#F2EDE8] cursor-pointer">
-                Artikel
+              <button
+                type="button"
+                onClick={() => navigateToView('articles')}
+                className="text-[#F2EDE8] cursor-pointer"
+              >
+                Artikel ({visiblePages.length})
               </button>
               <button
                 type="button"
@@ -679,286 +1049,86 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               >
                 Kategorien
               </button>
-              <button type="button" onClick={() => navigateToView('map')} className="text-[#F2EDE8] cursor-pointer">
+              <button
+                type="button"
+                onClick={() => navigateToView('map')}
+                className="text-[#F2EDE8] cursor-pointer"
+              >
                 Weltkarte
               </button>
-              <button type="button" onClick={() => navigateToView('graph')} className="text-[#F2EDE8] cursor-pointer">
+              <button
+                type="button"
+                onClick={() => navigateToView('graph')}
+                className="text-[#F2EDE8] cursor-pointer"
+              >
                 Lore-Graph
               </button>
+              {isLoggedIn && (
+                <button
+                  type="button"
+                  onClick={() => openCommandCenter('storage')}
+                  className="font-semibold text-[#5CD62E] cursor-pointer"
+                >
+                  Kommandozentrale
+                </button>
+              )}
             </nav>
           </div>
         )}
       </header>
 
-      {/* 2. FANDOM COMMUNITY BANNER (Dropdown Tabs + Counter + Quick Icons) */}
+      {/* 2. DÜNNE EDITIERBARE NAVIGATIONSLEISTE (Ohne statischen "Austrian Anime Productions" Text) */}
       <div
         ref={navRef}
-        className="relative z-30 border-b border-white/10 bg-[#131110]/90 backdrop-blur-md"
+        className="relative z-30 border-b border-white/10 bg-[#131110]/88 backdrop-blur-md"
         style={{
           backgroundImage:
-            'linear-gradient(90deg, rgba(196,23,10,0.22) 0%, rgba(122,74,30,0.14) 50%, rgba(74,139,58,0.22) 100%)',
+            'linear-gradient(90deg, rgba(196,23,10,0.16) 0%, rgba(16,14,13,0.4) 50%, rgba(74,139,58,0.16) 100%)',
         }}
       >
-        <div className="mx-auto flex max-w-[1380px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex flex-wrap items-center gap-6">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-1.5 sm:px-6">
+          <nav
+            aria-label="Editierbare Wiki-Navigation"
+            className="flex flex-wrap items-center gap-1 sm:gap-1.5 text-[11px] font-semibold tracking-wider uppercase"
+          >
+            {resolvedSiteConfig.headerNav.map((menu) => {
+              const isOpen = openMenuId === menu.id;
+              return (
+                <div key={menu.id} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setOpenMenuId((cur) => (cur === menu.id ? null : menu.id))}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      isOpen
+                        ? 'bg-white/10 text-[#5CD62E]'
+                        : 'text-[#F2EDE8]/85 hover:bg-white/[0.06] hover:text-[#F2EDE8]'
+                    }`}
+                  >
+                    <NavMenuIcon icon={menu.icon} className="h-3.5 w-3.5 text-[#5CD62E]" />
+                    <span>{menu.label}</span>
+                    <ChevronDown className="h-3 w-3 opacity-65" />
+                  </button>
+
+                  {isOpen && (
+                    <div className="aap-top-accent absolute top-full left-0 z-50 mt-1.5 w-60 overflow-hidden rounded-xl border border-white/15 bg-[#131110] py-1.5 normal-case shadow-2xl">
+                      {renderDropdownContent(menu)}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
+
+          {isLoggedIn && (
             <button
               type="button"
-              onClick={() => navigateToView('home')}
-              className="hidden sm:inline-flex items-baseline gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              onClick={() => openCommandCenter('header')}
+              className="hidden sm:inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-semibold tracking-wide uppercase text-[#5CD62E]/85 hover:bg-white/[0.06] hover:text-[#5CD62E] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span className="font-display italic text-lg font-semibold text-[#F2EDE8]">
-                Austrian Anime Productions
-              </span>
+              <Pencil className="h-3 w-3" />
+              <span>Header anpassen</span>
             </button>
-
-            {/* Dropdown Wiki Navigation Tabs */}
-            <nav aria-label="Wiki-Bereiche" className="flex flex-wrap items-center gap-1 sm:gap-2 text-xs font-semibold tracking-wide uppercase">
-              {/* Erkunden */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setOpenMenu((m) => (m === 'explore' ? null : 'explore'))}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    openMenu === 'explore'
-                      ? 'bg-white/10 text-[#5CD62E]'
-                      : 'text-[#F2EDE8]/85 hover:bg-white/[0.06] hover:text-[#F2EDE8]'
-                  }`}
-                >
-                  <Compass className="h-3.5 w-3.5 text-[#5CD62E]" />
-                  <span>Erkunden</span>
-                  <ChevronDown className="h-3 w-3 opacity-70" />
-                </button>
-
-                {openMenu === 'explore' && (
-                  <div className="aap-top-accent absolute top-full left-0 z-50 mt-2 w-56 overflow-hidden rounded-xl border border-white/15 bg-[#131110] py-1.5 normal-case shadow-2xl">
-                    <button
-                      type="button"
-                      onClick={() => navigateToView('home')}
-                      className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
-                    >
-                      <span>Startseite &amp; Portal</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigateToView('articles')}
-                      className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
-                    >
-                      <span>Alle Wiki-Artikel</span>
-                      <span className="font-mono text-[10px] text-[#5CD62E]">{visiblePages.length}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedCategory(undefined);
-                        navigateToView('categories');
-                      }}
-                      className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
-                    >
-                      <span>Kategorien-Verzeichnis</span>
-                      <span className="font-mono text-[10px] text-[#F2EDE8]/50">{db.categories.length}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigateToView('map')}
-                      className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
-                    >
-                      <span>Interaktive Weltkarte</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigateToView('graph')}
-                      className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
-                    >
-                      <span>Lore-Graph</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Charaktere */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setOpenMenu((m) => (m === 'characters' ? null : 'characters'))}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    openMenu === 'characters'
-                      ? 'bg-white/10 text-[#5CD62E]'
-                      : 'text-[#F2EDE8]/85 hover:bg-white/[0.06] hover:text-[#F2EDE8]'
-                  }`}
-                >
-                  <span>Charaktere</span>
-                  <ChevronDown className="h-3 w-3 opacity-70" />
-                </button>
-
-                {openMenu === 'characters' && (
-                  <div className="aap-top-accent absolute top-full left-0 z-50 mt-2 w-60 overflow-hidden rounded-xl border border-white/15 bg-[#131110] py-1.5 normal-case shadow-2xl">
-                    {characterPages.map((p) => (
-                      <button
-                        key={p.slug}
-                        type="button"
-                        onClick={() => navigateToPage(p.slug)}
-                        className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
-                      >
-                        <span className="truncate">{p.title}</span>
-                        <ArrowRight className="h-3 w-3 shrink-0 text-[#5CD62E]" />
-                      </button>
-                    ))}
-                    <div className="mt-1 border-t border-white/10 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setArticleFilter('character');
-                          navigateToView('articles');
-                        }}
-                        className="w-full px-4 py-2 text-left text-[11px] font-semibold text-[#F0715E] hover:bg-white/[0.05] cursor-pointer"
-                      >
-                        Alle Charaktere anzeigen →
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Werke */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setOpenMenu((m) => (m === 'works' ? null : 'works'))}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    openMenu === 'works'
-                      ? 'bg-white/10 text-[#5CD62E]'
-                      : 'text-[#F2EDE8]/85 hover:bg-white/[0.06] hover:text-[#F2EDE8]'
-                  }`}
-                >
-                  <span>Filme / Bücher / Games</span>
-                  <ChevronDown className="h-3 w-3 opacity-70" />
-                </button>
-
-                {openMenu === 'works' && (
-                  <div className="aap-top-accent absolute top-full left-0 z-50 mt-2 w-64 overflow-hidden rounded-xl border border-white/15 bg-[#131110] py-1.5 normal-case shadow-2xl">
-                    {workPages.map((p) => (
-                      <button
-                        key={p.slug}
-                        type="button"
-                        onClick={() => navigateToPage(p.slug)}
-                        className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
-                      >
-                        <span className="truncate">{p.title}</span>
-                        <ArrowRight className="h-3 w-3 shrink-0 text-[#5CD62E]" />
-                      </button>
-                    ))}
-                    <div className="mt-1 border-t border-white/10 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setArticleFilter('work');
-                          navigateToView('articles');
-                        }}
-                        className="w-full px-4 py-2 text-left text-[11px] font-semibold text-[#F0715E] hover:bg-white/[0.05] cursor-pointer"
-                      >
-                        Alle Werke anzeigen →
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Welt */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setOpenMenu((m) => (m === 'world' ? null : 'world'))}
-                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    openMenu === 'world'
-                      ? 'bg-white/10 text-[#5CD62E]'
-                      : 'text-[#F2EDE8]/85 hover:bg-white/[0.06] hover:text-[#F2EDE8]'
-                  }`}
-                >
-                  <span>Welt &amp; Systeme</span>
-                  <ChevronDown className="h-3 w-3 opacity-70" />
-                </button>
-
-                {openMenu === 'world' && (
-                  <div className="aap-top-accent absolute top-full left-0 z-50 mt-2 w-64 overflow-hidden rounded-xl border border-white/15 bg-[#131110] py-1.5 normal-case shadow-2xl">
-                    {worldPages.map((p) => (
-                      <button
-                        key={p.slug}
-                        type="button"
-                        onClick={() => navigateToPage(p.slug)}
-                        className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
-                      >
-                        <span className="truncate">{p.title}</span>
-                        <ArrowRight className="h-3 w-3 shrink-0 text-[#5CD62E]" />
-                      </button>
-                    ))}
-                    <div className="mt-1 border-t border-white/10 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => navigateToView('map')}
-                        className="w-full px-4 py-2 text-left text-[11px] font-semibold text-[#5CD62E] hover:bg-white/[0.05] cursor-pointer"
-                      >
-                        Interaktive Weltkarte öffnen →
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </nav>
-          </div>
-
-          {/* Right Counter + Quick Icons */}
-          <div className="hidden lg:flex items-center gap-4 shrink-0">
-            <div className="text-right leading-none">
-              <span className="block font-display italic text-lg font-bold text-[#5CD62E] tabular-nums">
-                {visiblePages.length}
-              </span>
-              <span className="text-[9px] font-semibold tracking-[0.18em] uppercase text-[#F2EDE8]/65">
-                Seiten
-              </span>
-            </div>
-
-            <div className="flex items-center overflow-hidden rounded-lg border border-white/15 bg-[#0A0908]/60">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedCategory(undefined);
-                  navigateToView('categories');
-                }}
-                title="Kategorien"
-                className={`p-2 transition-colors cursor-pointer ${
-                  view === 'categories'
-                    ? 'bg-[#4AB91E]/20 text-[#5CD62E]'
-                    : 'text-[#F2EDE8]/70 hover:text-[#F2EDE8]'
-                }`}
-              >
-                <FolderTree className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateToView('map')}
-                title="Weltkarte"
-                className={`border-l border-white/15 p-2 transition-colors cursor-pointer ${
-                  view === 'map'
-                    ? 'bg-[#4AB91E]/20 text-[#5CD62E]'
-                    : 'text-[#F2EDE8]/70 hover:text-[#F2EDE8]'
-                }`}
-              >
-                <MapPin className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => navigateToView('graph')}
-                title="Lore-Graph"
-                className={`border-l border-white/15 p-2 transition-colors cursor-pointer ${
-                  view === 'graph'
-                    ? 'bg-[#4AB91E]/20 text-[#5CD62E]'
-                    : 'text-[#F2EDE8]/70 hover:text-[#F2EDE8]'
-                }`}
-              >
-                <Network className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -967,7 +1137,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         className={`relative z-10 mx-auto w-full flex-1 px-4 sm:px-6 ${
           view === 'home'
             ? 'max-w-[1280px] pt-0'
-            : theaterMode
+            : theaterMode || view === 'editor' || view === 'command'
             ? 'max-w-[1440px] pt-8 pb-16'
             : 'max-w-[1240px] pt-8 pb-16'
         }`}
@@ -983,12 +1153,37 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               pages={visiblePages}
               categories={db.categories}
               hotspotMap={db.hotspotMaps[0]}
+              siteConfig={resolvedSiteConfig}
+              isAdmin={isLoggedIn}
+              onEditFrontPage={() => openCommandCenter('frontpage')}
+              onNavigateCrystal={handleNavigateCrystal}
               onNavigatePage={navigateToPage}
               onNavigateView={(v) => navigateToView(v)}
               onSelectCategory={(catName) => {
                 setSelectedCategory(catName);
                 navigateToView('categories');
               }}
+            />
+          )}
+
+          {view === 'command' && isLoggedIn && (
+            <CommandCenterView
+              db={db}
+              activeTab={commandTab}
+              onTabChange={setCommandTab}
+              serverStorageConnected={serverStorageConnected}
+              serverStats={serverStats}
+              onUpdateSiteConfig={handleUpdateSiteConfig}
+              onOpenEditor={(p) => startEditPage(p)}
+              onCreatePage={(preset) => startNewPage(preset)}
+              onDuplicatePage={handleDuplicatePage}
+              onTogglePageStatus={handleTogglePageStatus}
+              onDeletePage={handleDeletePage}
+              onOpenPage={(slug) => navigateToPage(slug)}
+              onExportArchive={handleExportArchive}
+              onImportArchive={handleImportArchive}
+              onResetArchive={handleResetArchive}
+              onOpenLoginModal={() => setLoginModalOpen(true)}
             />
           )}
 
@@ -1318,7 +1513,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                     (Vantech Studios), Wiener Neustädter Straße 24, Tür 2, 2823 Pitten, Österreich.
                   </p>
                   <p>
-                    Diese interaktive Vorschau speichert keine personenbezogenen Daten. Es werden keine Tracking-Cookies, Werbenetzwerke oder Analyse-Dienste eingesetzt.
+                    Diese Anwendung speichert keine Tracking-Cookies, Werbenetzwerke oder Drittanbieter-Analyse-Dienste. Kollektiv-Inhalte werden physisch auf dem jeweiligen Host-System verwaltet.
                   </p>
                 </>
               )}
@@ -1326,6 +1521,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           </div>
         </div>
       )}
+
       {/* Subtle Action Toast Banner */}
       {noticeBanner && (
         <div className="fixed right-4 bottom-4 z-50 flex items-center gap-3 rounded-xl border border-[#4AB91E]/40 bg-[#131110]/95 px-4 py-3 text-xs font-medium text-[#F2EDE8] shadow-2xl backdrop-blur-md">

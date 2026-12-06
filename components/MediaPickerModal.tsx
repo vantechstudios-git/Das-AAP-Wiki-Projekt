@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MediaAsset, MediaAssetCategory } from '@/types/media';
 import { withBasePath } from '@/lib/assets';
 import {
-  deleteCustomMediaAsset,
+  fetchMediaAssetsFromServer,
   loadMediaAssets,
-  saveCustomMediaAsset,
+  removeMediaAsset,
+  uploadMediaAsset,
 } from '@/lib/storage/media-store';
 import { useWikiAuth } from '@/lib/auth-context';
 import {
@@ -42,7 +43,7 @@ export function MediaPickerModal({
   onSelect,
   onClose,
 }: MediaPickerModalProps) {
-  const { user } = useWikiAuth();
+  const { user, token } = useWikiAuth();
   const [assets, setAssets] = useState<MediaAsset[]>(() => loadMediaAssets());
   const [filter, setFilter] = useState<MediaAssetCategory | 'all'>(initialCategory);
   const [search, setSearch] = useState('');
@@ -54,8 +55,25 @@ export function MediaPickerModal({
   const [uploadCategory, setUploadCategory] = useState<MediaAssetCategory>('character');
   const [externalUrl, setExternalUrl] = useState('');
   const [previewDataUrl, setPreviewDataUrl] = useState<string>('');
+  const [selectedFilename, setSelectedFilename] = useState('');
+  const [selectedMimeType, setSelectedMimeType] = useState('');
+  const [selectedFileSize, setSelectedFileSize] = useState<number | undefined>(undefined);
+  const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    fetchMediaAssetsFromServer().then((res) => {
+      if (active) {
+        setAssets(res.assets);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   const filteredAssets = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -78,13 +96,16 @@ export function MediaPickerModal({
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setUploadError('Bitte wähle eine gültige Bilddatei (PNG, JPG, WebP oder SVG).');
+      setUploadError('Bitte wähle eine gültige Bilddatei (PNG, JPG, WebP, GIF oder SVG).');
       return;
     }
-    if (file.size > 1_800_000) {
-      setUploadError('Bilddatei ist größer als 1,8 MB (Browser-Speicherlimit). Bitte komprimieren.');
+    if (file.size > 4_000_000) {
+      setUploadError('Bilddatei ist größer als 4 MB. Bitte etwas kleiner exportieren.');
       return;
     }
+    setSelectedFilename(file.name);
+    setSelectedMimeType(file.type);
+    setSelectedFileSize(file.size);
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -97,7 +118,7 @@ export function MediaPickerModal({
     reader.readAsDataURL(file);
   };
 
-  const handleSaveCustomMedia = (e: React.FormEvent) => {
+  const handleSaveCustomMedia = async (e: React.FormEvent) => {
     e.preventDefault();
     setUploadError(null);
     const finalUrl = previewDataUrl || externalUrl.trim();
@@ -105,26 +126,35 @@ export function MediaPickerModal({
       setUploadError('Bitte wähle eine Bilddatei aus oder gib eine Bild-URL an.');
       return;
     }
-    const created = saveCustomMediaAsset({
+    setIsUploading(true);
+    const uploaded = await uploadMediaAsset({
       title: uploadTitle.trim() || 'Eigenes Archiv-Medium',
       caption: uploadCaption.trim() || undefined,
-      url: finalUrl,
+      urlOrDataUrl: finalUrl,
+      filename: selectedFilename || undefined,
+      mimeType: selectedMimeType || undefined,
+      fileSizeBytes: selectedFileSize,
       category: uploadCategory,
       uploadedBy: user?.displayName || 'Kollektiv',
+      token,
     });
-    setAssets(loadMediaAssets());
+    const refreshed = await fetchMediaAssetsFromServer();
+    setAssets(refreshed.assets);
+    setIsUploading(false);
+
     onSelect({
-      url: created.url,
-      title: created.title,
-      caption: created.caption,
+      url: uploaded.asset.url,
+      title: uploaded.asset.title,
+      caption: uploaded.asset.caption,
     });
     onClose();
   };
 
-  const handleDeleteCustom = (id: string, e: React.MouseEvent) => {
+  const handleDeleteCustom = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    deleteCustomMediaAsset(id);
-    setAssets(loadMediaAssets());
+    await removeMediaAsset(id, token);
+    const refreshed = await fetchMediaAssetsFromServer();
+    setAssets(refreshed.assets);
   };
 
   return (
@@ -419,10 +449,11 @@ export function MediaPickerModal({
 
                 <button
                   type="submit"
-                  className="aap-gradient-bg mt-4 flex w-full items-center justify-center gap-2 rounded-full py-2.5 text-xs font-semibold text-white cursor-pointer"
+                  disabled={isUploading}
+                  className="aap-gradient-bg mt-4 flex w-full items-center justify-center gap-2 rounded-full py-2.5 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
                 >
                   <Check className="h-3.5 w-3.5" />
-                  <span>Speichern &amp; übernehmen</span>
+                  <span>{isUploading ? 'Speichere Datei…' : 'Speichern & übernehmen'}</span>
                 </button>
               </div>
             </div>

@@ -1,14 +1,39 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { HotspotMap, WikiCategory, WikiPage } from '@/types/wiki';
+import {
+  CrystalPortalNode,
+  CrystalTone,
+  HotspotMap,
+  SiteConfig,
+  WikiCategory,
+  WikiPage,
+} from '@/types/wiki';
 import { withBasePath } from '@/lib/assets';
-import { ArrowRight, ExternalLink, MapPin, Network, Search } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  Clock,
+  Compass,
+  ExternalLink,
+  Film,
+  Globe,
+  MapPin,
+  Network,
+  Pencil,
+  Search,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 
 interface FrontPageViewProps {
   pages: WikiPage[];
   categories: WikiCategory[];
   hotspotMap?: HotspotMap;
+  siteConfig: SiteConfig;
+  isAdmin?: boolean;
+  onEditFrontPage?: () => void;
+  onNavigateCrystal?: (crystal: CrystalPortalNode) => void;
   onNavigatePage: (slug: string, missingTitle?: string) => void;
   onNavigateView: (view: 'articles' | 'categories' | 'map' | 'graph') => void;
   onSelectCategory: (catName: string) => void;
@@ -42,7 +67,7 @@ const RING_WORKS = [
   {
     title: "G'schichten ausm Weltreich",
     meta: 'Itch.io Game · 2024–2026',
-    slug: 'gschichten-aus-dem-weltreich',
+    slug: 'gschichten-ausm-weltreich',
     image: '/temp/temp-rodriguez-haupt.svg',
   },
   {
@@ -87,10 +112,141 @@ const OFFICIAL_CHANNELS = [
   },
 ];
 
+const TONE_PALETTE: Record<
+  CrystalTone,
+  {
+    core: string;
+    facetLight: string;
+    facetMid: string;
+    facetDark: string;
+    borderHover: string;
+    glow: string;
+    badgeText: string;
+  }
+> = {
+  emerald: {
+    core: '#4AB91E',
+    facetLight: '#8CF464',
+    facetMid: '#2D8A1A',
+    facetDark: '#123A12',
+    borderHover: 'hover:border-[#4AB91E]/65',
+    glow: 'group-hover:shadow-[0_18px_48px_rgba(74,185,30,0.22)]',
+    badgeText: 'text-[#5CD62E]',
+  },
+  crimson: {
+    core: '#C4170A',
+    facetLight: '#FF6B5B',
+    facetMid: '#8F130B',
+    facetDark: '#3A0908',
+    borderHover: 'hover:border-[#C4170A]/70',
+    glow: 'group-hover:shadow-[0_18px_48px_rgba(196,23,10,0.24)]',
+    badgeText: 'text-[#F0715E]',
+  },
+  amber: {
+    core: '#D97706',
+    facetLight: '#FCD34D',
+    facetMid: '#B45309',
+    facetDark: '#451A03',
+    borderHover: 'hover:border-amber-500/65',
+    glow: 'group-hover:shadow-[0_18px_48px_rgba(217,119,6,0.22)]',
+    badgeText: 'text-amber-400',
+  },
+  jade: {
+    core: '#10B981',
+    facetLight: '#6EE7B7',
+    facetMid: '#047857',
+    facetDark: '#064E3B',
+    borderHover: 'hover:border-emerald-400/65',
+    glow: 'group-hover:shadow-[0_18px_48px_rgba(16,185,129,0.22)]',
+    badgeText: 'text-emerald-300',
+  },
+};
+
+function CrystalIconGlyph({ icon, className }: { icon: CrystalPortalNode['icon']; className?: string }) {
+  switch (icon) {
+    case 'book':
+      return <BookOpen className={className} />;
+    case 'film':
+      return <Film className={className} />;
+    case 'clock':
+      return <Clock className={className} />;
+    case 'users':
+      return <Users className={className} />;
+    case 'map':
+      return <MapPin className={className} />;
+    case 'network':
+      return <Network className={className} />;
+    case 'globe':
+      return <Globe className={className} />;
+    case 'compass':
+      return <Compass className={className} />;
+    default:
+      return <Sparkles className={className} />;
+  }
+}
+
+function CrystalPrismShard({ tone, variantIndex }: { tone: CrystalTone; variantIndex: number }) {
+  const palette = TONE_PALETTE[tone] || TONE_PALETTE.emerald;
+  // Subtle geometric variation across crystal cards so each shard feels like a distinct relic
+  const rotated = variantIndex % 2 === 1;
+
+  return (
+    <svg
+      viewBox="0 0 80 96"
+      aria-hidden="true"
+      className={`h-16 w-14 shrink-0 drop-shadow-[0_6px_18px_rgba(0,0,0,0.65)] transition-transform duration-300 group-hover:scale-105 ${
+        rotated ? 'rotate-[4deg]' : '-rotate-[3deg]'
+      }`}
+    >
+      {/* Outer Shadow / Aura */}
+      <polygon
+        points="40,4 68,26 62,74 40,92 18,74 12,26"
+        fill={palette.facetDark}
+        stroke={palette.facetLight}
+        strokeOpacity="0.45"
+        strokeWidth="1.2"
+      />
+      {/* Top-Left Highlight Facet */}
+      <polygon points="40,4 12,26 40,44" fill={palette.facetLight} fillOpacity="0.82" />
+      {/* Top-Right Mid Facet */}
+      <polygon points="40,4 68,26 40,44" fill={palette.core} fillOpacity="0.92" />
+      {/* Center Core Shard */}
+      <polygon points="40,44 68,26 62,74 40,62" fill={palette.facetMid} fillOpacity="0.95" />
+      <polygon points="40,44 12,26 18,74 40,62" fill={palette.core} fillOpacity="0.72" />
+      {/* Bottom Apex Facets */}
+      <polygon points="40,62 62,74 40,92" fill={palette.facetDark} fillOpacity="0.96" />
+      <polygon points="40,62 18,74 40,92" fill={palette.facetMid} fillOpacity="0.85" />
+      {/* Specular Ridge Lines */}
+      <line
+        x1="40"
+        y1="4"
+        x2="40"
+        y2="92"
+        stroke="#FFFFFF"
+        strokeOpacity="0.35"
+        strokeWidth="0.9"
+      />
+      <line
+        x1="12"
+        y1="26"
+        x2="68"
+        y2="26"
+        stroke="#FFFFFF"
+        strokeOpacity="0.22"
+        strokeWidth="0.75"
+      />
+    </svg>
+  );
+}
+
 export function FrontPageView({
   pages,
   categories,
   hotspotMap,
+  siteConfig,
+  isAdmin = false,
+  onEditFrontPage,
+  onNavigateCrystal,
   onNavigatePage,
   onNavigateView,
   onSelectCategory,
@@ -113,7 +269,29 @@ export function FrontPageView({
     );
   }, [pages, query]);
 
-  const rodriguezPage = pages.find((p) => p.slug === 'rodriguez-sanchez') || pages[0];
+  const spotlightPage =
+    pages.find((p) => p.slug === siteConfig.spotlightSlug) ||
+    pages.find((p) => p.slug === 'rodriguez-sanchez') ||
+    pages[0];
+
+  const handleCrystalClick = (crystal: CrystalPortalNode) => {
+    if (onNavigateCrystal) {
+      onNavigateCrystal(crystal);
+      return;
+    }
+    if (crystal.targetType === 'page') {
+      onNavigatePage(crystal.targetValue, crystal.title);
+    } else if (crystal.targetType === 'category') {
+      onSelectCategory(crystal.targetValue);
+    } else if (
+      crystal.targetValue === 'articles' ||
+      crystal.targetValue === 'categories' ||
+      crystal.targetValue === 'map' ||
+      crystal.targetValue === 'graph'
+    ) {
+      onNavigateView(crystal.targetValue);
+    }
+  };
 
   // Signature AAP 3D Ring Drag-Gallery physics
   useEffect(() => {
@@ -200,7 +378,6 @@ export function FrontPageView({
     stage.addEventListener('mouseup', onMouseUp);
     stage.addEventListener('mousemove', onMouseMove);
 
-    // Center initial card
     const first = items[0];
     if (first) {
       const target = first.offsetLeft - track.clientWidth / 2 + first.offsetWidth / 2;
@@ -218,91 +395,168 @@ export function FrontPageView({
     };
   }, []);
 
+  const primaryTint = siteConfig.gradientPrimary || '#240908';
+  const secondaryTint = siteConfig.gradientSecondary || '#0B1F11';
+
   return (
     <div className="space-y-20 pb-20">
-      {/* 1. AAP HERO (Full-Bleed Cinematic Atmosphere + Ambient Glow + Wiki Search) */}
+      {/* 1. AAP UNIVERSE HERO + INTERACTIVE CRYSTAL PORTALS */}
       <section className="relative -mx-4 sm:-mx-6 overflow-hidden border-b border-white/10">
-        <div className="relative flex min-h-[560px] items-center justify-center px-4 py-20 sm:min-h-[620px] sm:px-8">
-          <img
-            src={withBasePath('/temp/temp-aap-hero.svg')}
-            alt="Untergrundreich Bad Vöslau & Ewige Bibliothek"
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 h-full w-full scale-105 object-cover opacity-55"
-          />
-          {/* AAP Red / Green / Brown Ambient Glow + Vignette */}
+        <div className="relative px-4 pt-12 pb-16 sm:px-8 sm:pt-16 sm:pb-20">
+          {siteConfig.heroBackdropUrl && (
+            <img
+              src={withBasePath(siteConfig.heroBackdropUrl)}
+              alt="AAP Universum Hintergrund"
+              referrerPolicy="no-referrer"
+              className="pointer-events-none absolute inset-0 h-full w-full scale-105 object-cover opacity-25"
+            />
+          )}
+
+          {/* Dark Obsidian with subtle Dark-Green & Dark-Crimson Theme Gradient */}
           <div
+            aria-hidden="true"
             className="pointer-events-none absolute inset-0"
             style={{
-              background:
-                'radial-gradient(ellipse at 25% 35%, rgba(196, 23, 10, 0.24), transparent 55%), radial-gradient(ellipse at 75% 65%, rgba(74, 139, 58, 0.20), transparent 55%), radial-gradient(ellipse at center, rgba(10,9,8,0.38) 0%, rgba(10,9,8,0.88) 100%), linear-gradient(to bottom, rgba(10,9,8,0.35) 0%, rgba(10,9,8,0.2) 55%, #0A0908 100%)',
+              background: `radial-gradient(ellipse at 18% 25%, ${primaryTint}D8 0%, transparent 58%), radial-gradient(ellipse at 82% 28%, ${secondaryTint}E0 0%, transparent 58%), radial-gradient(ellipse at 50% 85%, ${secondaryTint}80 0%, transparent 62%), linear-gradient(180deg, rgba(10,9,8,0.52) 0%, rgba(10,9,8,0.78) 65%, #0A0908 100%)`,
             }}
           />
 
-          <div className="relative z-10 mx-auto max-w-4xl text-center">
-            <p className="grad-text inline-block font-display text-4xl font-bold tracking-tight sm:text-5xl">
-              AAP
-            </p>
-            <h1 className="headline-balance mt-4 font-display italic text-4xl font-semibold leading-[1.08] tracking-tight text-[#F2EDE8] sm:text-6xl lg:text-[66px]">
-              Eine Welt. <span className="grad-text">Viele Geschichten.</span> Ein Universum.
-            </h1>
-            <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-[#F2EDE8]/70 sm:text-base">
-              Offizielles Wiki und Produktionsarchiv der Austrian Anime Productions — vereint mit der Lore aus Filmen, Spielen, Büchern und dem Untergrundreich Bad Vöslau.
-            </p>
-
-            {/* Integrated Wiki Search + Primary CTAs */}
-            <div className="mx-auto mt-8 flex max-w-2xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-center">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-[#F2EDE8]/45" />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Wiki durchsuchen (z. B. Rodriguez, Bad Vöslau)…"
-                  className="w-full rounded-full border border-white/15 bg-[#131110]/90 py-3 pr-4 pl-11 text-sm text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 backdrop-blur-sm focus:border-[#C4170A] focus:outline-none"
-                />
-                {query.trim() && (
-                  <div className="absolute right-0 left-0 top-full z-30 mt-2 max-h-64 overflow-y-auto rounded-2xl border border-white/15 bg-[#131110] text-left shadow-2xl">
-                    {searchResults.length > 0 ? (
-                      searchResults.map((res) => (
-                        <button
-                          key={res.slug}
-                          type="button"
-                          onClick={() => {
-                            onNavigatePage(res.slug);
-                            setQuery('');
-                          }}
-                          className="flex w-full items-center justify-between border-b border-white/10 px-4 py-3 text-xs hover:bg-white/[0.04] cursor-pointer"
-                        >
-                          <div>
-                            <span className="font-semibold text-[#F2EDE8]">
-                              {res.title}
-                            </span>
-                            <p className="text-[11px] text-[#F2EDE8]/55 line-clamp-1">
-                              {res.subtitle}
-                            </p>
-                          </div>
-                          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#4AB91E]" />
-                        </button>
-                      ))
-                    ) : (
-                      <div className="p-4 text-xs text-[#F2EDE8]/65">
-                        <p>Kein Artikel zu „{query}“ im Kanon gefunden.</p>
-                      </div>
-                    )}
-                  </div>
+          <div className="relative z-10 mx-auto max-w-[1160px] space-y-10">
+            {/* Hero Header & Admin Inline Shortcut */}
+            <div className="mx-auto max-w-4xl text-center">
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <span className="grad-text font-display text-sm font-bold tracking-[0.26em] uppercase sm:text-base">
+                  {siteConfig.heroKicker || 'AAP Universum'}
+                </span>
+                {isAdmin && onEditFrontPage && (
+                  <button
+                    type="button"
+                    onClick={onEditFrontPage}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#4AB91E]/45 bg-[#0A0908]/85 px-3 py-1 text-[11px] font-semibold text-[#5CD62E] hover:bg-[#4AB91E]/15 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    <span>Startseite &amp; Kristalle bearbeiten</span>
+                  </button>
                 )}
               </div>
 
-              {rodriguezPage && (
-                <button
-                  type="button"
-                  onClick={() => onNavigatePage(rodriguezPage.slug)}
-                  className="aap-gradient-bg inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-xs font-semibold tracking-wide text-white transition-transform hover:-translate-y-0.5 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <span>Leitartikel: {rodriguezPage.title}</span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              )}
+              <h1 className="headline-balance mt-4 font-display italic text-4xl font-semibold leading-[1.08] tracking-tight text-[#F2EDE8] sm:text-6xl">
+                {siteConfig.heroHeadline}
+              </h1>
+
+              <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-[#F2EDE8]/72 sm:text-base">
+                {siteConfig.heroSubheadline}
+              </p>
+
+              {/* Integrated Wiki Search */}
+              <div className="mx-auto mt-7 max-w-xl">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-[#F2EDE8]/45" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={
+                      siteConfig.searchPlaceholder ||
+                      'Wiki durchsuchen (z. B. Rodriguez, Bad Vöslau)…'
+                    }
+                    className="w-full rounded-full border border-white/15 bg-[#131110]/90 py-3 pr-4 pl-11 text-sm text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 backdrop-blur-sm focus:border-[#4AB91E] focus:outline-none"
+                  />
+                  {query.trim() && (
+                    <div className="absolute right-0 left-0 top-full z-30 mt-2 max-h-64 overflow-y-auto rounded-2xl border border-white/15 bg-[#131110] text-left shadow-2xl">
+                      {searchResults.length > 0 ? (
+                        searchResults.map((res) => (
+                          <button
+                            key={res.slug}
+                            type="button"
+                            onClick={() => {
+                              onNavigatePage(res.slug);
+                              setQuery('');
+                            }}
+                            className="flex w-full items-center justify-between border-b border-white/10 px-4 py-3 text-xs hover:bg-white/[0.04] cursor-pointer"
+                          >
+                            <div>
+                              <span className="font-semibold text-[#F2EDE8]">
+                                {res.title}
+                              </span>
+                              <p className="text-[11px] text-[#F2EDE8]/55 line-clamp-1">
+                                {res.subtitle}
+                              </p>
+                            </div>
+                            <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#4AB91E]" />
+                          </button>
+                        ))
+                      ) : (
+                        <div className="p-4 text-xs text-[#F2EDE8]/65">
+                          <p>Kein Artikel zu „{query}“ im Kanon gefunden.</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* UNIVERSE CRYSTALS NAVIGATION */}
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <p className="text-[11px] font-semibold tracking-[0.24em] uppercase text-[#5CD62E]">
+                  Durch die Kristalle navigieren
+                </p>
+                <span className="text-xs text-[#F2EDE8]/45">
+                  Direkte Portale zu Handlung, Werken, Timeline &amp; Charakteren
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {siteConfig.crystals.map((crystal, idx) => {
+                  const palette = TONE_PALETTE[crystal.tone] || TONE_PALETTE.emerald;
+                  return (
+                    <button
+                      key={crystal.id}
+                      type="button"
+                      onClick={() => handleCrystalClick(crystal)}
+                      className={`group relative flex items-center gap-4 overflow-hidden rounded-2xl border border-white/12 bg-[#131110]/82 p-5 text-left backdrop-blur-md transition-all duration-300 hover:-translate-y-1 hover:bg-[#181412]/95 cursor-pointer ${palette.borderHover} ${palette.glow}`}
+                    >
+                      {/* Subtle Facet Accent Gradient */}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -top-10 -right-10 h-32 w-32 rounded-full opacity-20 blur-2xl transition-opacity group-hover:opacity-45"
+                        style={{ background: palette.core }}
+                      />
+
+                      <CrystalPrismShard tone={crystal.tone} variantIndex={idx} />
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <CrystalIconGlyph
+                            icon={crystal.icon}
+                            className={`h-3.5 w-3.5 shrink-0 ${palette.badgeText}`}
+                          />
+                          {crystal.badge && (
+                            <span
+                              className={`text-[10px] font-semibold tracking-[0.2em] uppercase ${palette.badgeText}`}
+                            >
+                              {crystal.badge}
+                            </span>
+                          )}
+                        </div>
+
+                        <h2 className="mt-1 font-display italic text-xl font-semibold leading-tight text-[#F2EDE8] group-hover:text-white">
+                          {crystal.title}
+                        </h2>
+                        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#F2EDE8]/62">
+                          {crystal.subtitle}
+                        </p>
+                      </div>
+
+                      <ArrowRight
+                        className={`h-4 w-4 shrink-0 opacity-45 transition-all group-hover:translate-x-1 group-hover:opacity-100 ${palette.badgeText}`}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
@@ -310,8 +564,8 @@ export function FrontPageView({
 
       {/* 2. INTRO-LINE */}
       <section className="mx-auto max-w-3xl text-center">
-        <p className="headline-balance font-display italic text-2xl font-medium leading-snug text-[#F2EDE8]/65 sm:text-3xl">
-          Die <strong className="font-semibold text-[#F2EDE8]">AAP</strong> ist ein Kollektiv aus jungen Autoren, Filmemachern, Spieleentwicklern und weiteren Kreativen — vereint durch eine gemeinsame Welt.
+        <p className="headline-balance font-display italic text-2xl font-medium leading-snug text-[#F2EDE8]/70 sm:text-3xl">
+          {siteConfig.introStatement}
         </p>
       </section>
 
@@ -423,10 +677,34 @@ export function FrontPageView({
 
           <div className="mt-8 columns-1 gap-12 text-sm leading-[1.82] text-[#F2EDE8]/68 md:columns-2 md:[column-rule:1px_solid_rgba(255,255,255,0.10)]">
             <p className="mb-5 break-inside-avoid">
-              Kurzgefasst beschreibt der Ausdruck <strong className="font-medium text-[#F2EDE8]">AAP-Universe</strong> eine gemeinsame Welt, in der unterschiedlichste Geschichten — von humorvollen Filmen über Fantasy-Romane bis hin zu Videospielen — nebeneinander existieren. So entstand etwa das <button type="button" onClick={() => onNavigatePage('untergrundreich-bad-voslau')} className="font-medium text-[#5CD62E] underline decoration-[#4AB91E]/40 underline-offset-2 cursor-pointer">Untergrundreich Bad Vöslau</button> praktisch aus dem Nichts vor einem Discord-Gespräch.
+              Kurzgefasst beschreibt der Ausdruck <strong className="font-medium text-[#F2EDE8]">AAP-Universe</strong> eine gemeinsame Welt, in der unterschiedlichste Geschichten — von humorvollen Filmen über Fantasy-Romane bis hin zu Videospielen — nebeneinander existieren. So entstand etwa das{' '}
+              <button
+                type="button"
+                onClick={() => onNavigatePage('untergrundreich-bad-voslau')}
+                className="font-medium text-[#5CD62E] underline decoration-[#4AB91E]/40 underline-offset-2 cursor-pointer"
+              >
+                Untergrundreich Bad Vöslau
+              </button>{' '}
+              praktisch aus dem Nichts vor einem Discord-Gespräch.
             </p>
             <p className="mb-5 break-inside-avoid">
-              Im Verlauf des <button type="button" onClick={() => onNavigatePage('der-flexer')} className="font-medium text-[#5CD62E] underline decoration-[#4AB91E]/40 underline-offset-2 cursor-pointer">Der Flexer</button>-Drehs eskalierte die Größe weit über einen einzelnen Film hinaus. Durch diese offene Struktur entstanden auch die <button type="button" onClick={() => onNavigatePage('jason-black')} className="font-medium text-[#5CD62E] underline decoration-[#4AB91E]/40 underline-offset-2 cursor-pointer">Jason Black Saga</button> und <span className="text-[#4AB91E]">Two Falling Mystical Worlds</span> in derselben Zeitlinie — vom 5. bis über das 21. Jahrhundert hinaus.
+              Im Verlauf des{' '}
+              <button
+                type="button"
+                onClick={() => onNavigatePage('der-flexer')}
+                className="font-medium text-[#5CD62E] underline decoration-[#4AB91E]/40 underline-offset-2 cursor-pointer"
+              >
+                Der Flexer
+              </button>
+              -Drehs eskalierte die Größe weit über einen einzelnen Film hinaus. Durch diese offene Struktur entstanden auch die{' '}
+              <button
+                type="button"
+                onClick={() => onNavigatePage('jason-black')}
+                className="font-medium text-[#5CD62E] underline decoration-[#4AB91E]/40 underline-offset-2 cursor-pointer"
+              >
+                Jason Black Saga
+              </button>{' '}
+              und <span className="text-[#4AB91E]">Two Falling Mystical Worlds</span> in derselben Zeitlinie — vom 5. bis über das 21. Jahrhundert hinaus.
             </p>
           </div>
 
@@ -520,51 +798,66 @@ export function FrontPageView({
         </div>
       </section>
 
-      {/* 6. WIKI QUICK ACCESS: Rodriguez Spotlight + Map + Graph */}
+      {/* 6. WIKI QUICK ACCESS: Configurable Spotlight + Map + Graph */}
       <section className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[1.2fr_1fr]">
-        <div className="aap-top-accent flex flex-col justify-between rounded-2xl border border-white/10 bg-[#131110] p-6 sm:p-8">
-          <div>
-            <p className="text-xs font-semibold tracking-[0.18em] uppercase text-[#4AB91E]">
-              Archiv-Spotlight · Charakter-Dossier
-            </p>
-            <h2 className="mt-2 font-display italic text-3xl font-semibold text-[#F2EDE8]">
-              Rodriguez Sanchez
-            </h2>
-            <p className="mt-2.5 text-sm leading-relaxed text-[#F2EDE8]/68">
-              Linke Hand Andersons und kosmischer Beobachter — strukturiert mit getrennten Infoboxen, umschaltbaren Erscheinungsformen (Haupt / URA) und interaktivem Spoiler-Gate.
-            </p>
-          </div>
-
-          <div className="mt-6 grid grid-cols-2 gap-4">
-            <div className="aspect-[3/4] overflow-hidden rounded-xl border border-white/10 bg-[#0A0908]">
-              <img
-                src={withBasePath('/temp/temp-rodriguez-haupt.svg')}
-                alt="Rodriguez Sanchez — GP Tower (Temp Image)"
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover"
-              />
+        {spotlightPage && (
+          <div className="aap-top-accent flex flex-col justify-between rounded-2xl border border-white/10 bg-[#131110] p-6 sm:p-8">
+            <div>
+              <p className="text-xs font-semibold tracking-[0.18em] uppercase text-[#4AB91E]">
+                Archiv-Spotlight · {spotlightPage.subtitle || 'Empfohlener Artikel'}
+              </p>
+              <h2 className="mt-2 font-display italic text-3xl font-semibold text-[#F2EDE8]">
+                {spotlightPage.title}
+              </h2>
+              <p className="mt-2.5 text-sm leading-relaxed text-[#F2EDE8]/68">
+                {spotlightPage.summary}
+              </p>
             </div>
-            <div className="aspect-[3/4] overflow-hidden rounded-xl border border-white/10 bg-[#0A0908]">
-              <img
-                src={withBasePath('/temp/temp-rodriguez-ura.svg')}
-                alt="Rodriguez Sanchez — URA (Temp Image)"
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover"
-              />
+
+            {spotlightPage.slug === 'rodriguez-sanchez' ? (
+              <div className="mt-6 grid grid-cols-2 gap-4">
+                <div className="aspect-[3/4] overflow-hidden rounded-xl border border-white/10 bg-[#0A0908]">
+                  <img
+                    src={withBasePath('/temp/temp-rodriguez-haupt.svg')}
+                    alt="Rodriguez Sanchez — GP Tower"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="aspect-[3/4] overflow-hidden rounded-xl border border-white/10 bg-[#0A0908]">
+                  <img
+                    src={withBasePath('/temp/temp-rodriguez-ura.svg')}
+                    alt="Rodriguez Sanchez — URA"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="mt-6 aspect-[16/9] overflow-hidden rounded-xl border border-white/10 bg-[#0A0908]">
+                <img
+                  src={withBasePath(spotlightPage.featuredImage || '/temp/temp-aap-hero.svg')}
+                  alt={spotlightPage.title}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            )}
+
+            <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4 text-xs">
+              <span className="text-[#F2EDE8]/50">
+                {spotlightPage.categories.join(' · ') || 'Kanon-Artikel'}
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigatePage(spotlightPage.slug)}
+                className="inline-flex items-center gap-1.5 font-semibold text-[#5CD62E] hover:underline cursor-pointer"
+              >
+                Dossier öffnen <ArrowRight className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
-
-          <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4 text-xs">
-            <span className="text-[#F2EDE8]/50">Hauptcharaktere · Eigen</span>
-            <button
-              type="button"
-              onClick={() => onNavigatePage('rodriguez-sanchez')}
-              className="inline-flex items-center gap-1.5 font-semibold text-[#5CD62E] hover:underline cursor-pointer"
-            >
-              Dossier öffnen <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
+        )}
 
         <div className="flex flex-col justify-between gap-5">
           {hotspotMap && (
@@ -617,10 +910,10 @@ export function FrontPageView({
                 {pages.length}
               </span>
               <h3 className="mt-2 font-display italic text-lg font-semibold text-[#F2EDE8]">
-                Alle Artikel &amp; Editor
+                Alle Artikel &amp; Verzeichnis
               </h3>
               <p className="mt-1 text-xs leading-relaxed text-[#F2EDE8]/60">
-                Komplettes Wiki-Verzeichnis öffnen und direkt bearbeiten.
+                Komplettes Wiki-Verzeichnis nach Typ &amp; Status filtern.
               </p>
             </button>
           </div>

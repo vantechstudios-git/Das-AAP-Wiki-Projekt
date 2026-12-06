@@ -52,6 +52,14 @@ export type WikiBlock =
       alt: string;
       caption?: string;
       align: 'left' | 'right' | 'center' | 'wide';
+      widthPx?: number;
+    }
+  | {
+      id: string;
+      type: 'callout';
+      kind: 'summary' | 'note' | 'lore';
+      title: string;
+      text: string;
     }
   | {
       id: string;
@@ -158,10 +166,63 @@ export interface InfoboxTemplate {
   defaultFields: string[];
 }
 
+export type HeaderNavIcon =
+  | 'compass'
+  | 'users'
+  | 'film'
+  | 'globe'
+  | 'sparkles'
+  | 'map'
+  | 'network'
+  | 'book';
+
+export interface HeaderNavLinkItem {
+  id: string;
+  label: string;
+  targetType: 'view' | 'page' | 'category';
+  targetValue: string;
+}
+
+export interface HeaderNavDropdown {
+  id: string;
+  label: string;
+  icon: HeaderNavIcon;
+  source: 'auto-characters' | 'auto-works' | 'auto-world' | 'custom';
+  customItems?: HeaderNavLinkItem[];
+}
+
+export type CrystalTone = 'emerald' | 'crimson' | 'amber' | 'jade';
+
+export interface CrystalPortalNode {
+  id: string;
+  title: string;
+  subtitle: string;
+  badge?: string;
+  tone: CrystalTone;
+  icon: HeaderNavIcon | 'clock';
+  targetType: 'view' | 'page' | 'category';
+  targetValue: string;
+}
+
+export interface SiteConfig {
+  heroKicker: string;
+  heroHeadline: string;
+  heroSubheadline: string;
+  searchPlaceholder: string;
+  gradientPrimary: string;
+  gradientSecondary: string;
+  heroBackdropUrl?: string;
+  introStatement: string;
+  spotlightSlug: string;
+  crystals: CrystalPortalNode[];
+  headerNav: HeaderNavDropdown[];
+}
+
 export interface WikiDatabase {
   pages: WikiPage[];
   categories: WikiCategory[];
   hotspotMaps: HotspotMap[];
   relations: LoreRelation[];
   templates: InfoboxTemplate[];
+  siteConfig?: SiteConfig;
 }
