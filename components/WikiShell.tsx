@@ -14,6 +14,8 @@ import { ArticleReader } from './ArticleReader';
 import { CategoriesView } from './CategoriesView';
 import { HotspotMapView } from './HotspotMapView';
 import { LoreGraphView } from './LoreGraphView';
+import { MemberLoginModal } from './MemberLoginModal';
+import { useWikiAuth, WikiAuthProvider } from '@/lib/auth-context';
 import {
   ArrowRight,
   ChevronDown,
@@ -24,7 +26,9 @@ import {
   Menu,
   Network,
   Search,
+  Shield,
   Sparkles,
+  User,
   X,
 } from 'lucide-react';
 
@@ -50,7 +54,9 @@ function pickRandomWikiPage(pages: WikiPage[], currentSlug: string): WikiPage | 
   return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
-export function WikiShell({ initialDb }: WikiShellProps) {
+function WikiShellInner({ initialDb }: WikiShellProps) {
+  const { user, isLoggedIn, role, canEdit } = useWikiAuth();
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
   const db = initialDb;
   const [view, setView] = useState<ActiveView>('home');
   const [activeSlug, setActiveSlug] = useState<string>(
@@ -293,6 +299,27 @@ export function WikiShell({ initialDb }: WikiShellProps) {
             <span className="hidden sm:inline-flex items-center rounded-full border border-[#4AB91E]/40 bg-[#4AB91E]/10 px-3 py-1 text-[11px] font-semibold text-[#5CD62E] whitespace-nowrap shrink-0">
               Klickbare Testview
             </span>
+
+            {/* Member Login / Status Button */}
+            <button
+              type="button"
+              onClick={() => setLoginModalOpen(true)}
+              title={isLoggedIn ? `Angemeldet als ${user?.displayName} (${role})` : 'Kollektiv-Mitgliederbereich öffnen'}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                isLoggedIn
+                  ? 'border-[#4AB91E]/60 bg-[#4AB91E]/20 text-[#5CD62E] hover:bg-[#4AB91E]/30'
+                  : 'border-white/15 bg-[#131110] text-[#F2EDE8]/80 hover:border-[#4AB91E]/60 hover:text-[#5CD62E]'
+              }`}
+            >
+              {isLoggedIn ? (
+                <Shield className="h-3.5 w-3.5 text-[#5CD62E]" />
+              ) : (
+                <User className="h-3.5 w-3.5 text-[#F2EDE8]/60" />
+              )}
+              <span className="max-w-[110px] truncate">
+                {isLoggedIn ? user?.displayName : 'Mitglieder'}
+              </span>
+            </button>
 
             <a
               href="https://vantechstudios-git.github.io/Das-AAP-Wiki-Projekt/"
@@ -954,6 +981,19 @@ export function WikiShell({ initialDb }: WikiShellProps) {
           </div>
         </div>
       )}
+      {/* Member Login Modal */}
+      <MemberLoginModal
+        isOpen={loginModalOpen}
+        onClose={() => setLoginModalOpen(false)}
+      />
     </div>
+  );
+}
+
+export function WikiShell(props: WikiShellProps) {
+  return (
+    <WikiAuthProvider>
+      <WikiShellInner {...props} />
+    </WikiAuthProvider>
   );
 }

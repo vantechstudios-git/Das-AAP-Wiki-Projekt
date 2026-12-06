@@ -23,8 +23,10 @@ import {
   ListTree,
   Maximize2,
   Minimize2,
+  Shield,
   ShieldAlert,
 } from 'lucide-react';
+import { useWikiAuth } from '@/lib/auth-context';
 
 interface ArticleReaderProps {
   page: WikiPage;
@@ -171,6 +173,7 @@ export function ArticleReader({
   onNavigatePage,
   onNavigateCategory,
 }: ArticleReaderProps) {
+  const { canEdit, user } = useWikiAuth();
   const [spoilersRevealed, setSpoilersRevealed] = useState(false);
   const [tocExpanded, setTocExpanded] = useState(true);
   const [copiedSlug, setCopiedSlug] = useState(false);
@@ -524,6 +527,16 @@ export function ArticleReader({
 
             {/* Right-aligned Action Cluster */}
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {canEdit && (
+                <span
+                  title={`Angemeldet als ${user?.displayName} – Bearbeitungsrechte bereit`}
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[#4AB91E]/40 bg-[#4AB91E]/15 px-3 py-1.5 text-xs font-medium text-[#5CD62E] whitespace-nowrap"
+                >
+                  <Shield className="h-3.5 w-3.5" />
+                  <span>Kollektiv-Autor</span>
+                </span>
+              )}
+
               {onToggleTheaterMode && (
                 <button
                   type="button"
