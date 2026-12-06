@@ -28,6 +28,9 @@ function migrateLegacyImageUrls(rawJson: string): { text: string; changed: boole
 }
 
 export async function readWikiDatabase(): Promise<WikiDatabase> {
+  if (process.env.STATIC_EXPORT === 'true') {
+    return structuredClone(SEED_WIKI_DATA);
+  }
   try {
     await fs.mkdir(DATA_DIR, { recursive: true });
     const raw = await fs.readFile(DB_PATH, 'utf-8');

@@ -12,6 +12,7 @@ interface CategoriesViewProps {
   onSelectCategory: (name?: string) => void;
   onNavigatePage: (slug: string) => void;
   onSaveCategory: (category: WikiCategory) => Promise<void>;
+  readOnly?: boolean;
 }
 
 export function CategoriesView({
@@ -21,6 +22,7 @@ export function CategoriesView({
   onSelectCategory,
   onNavigatePage,
   onSaveCategory,
+  readOnly = false,
 }: CategoriesViewProps) {
   const [editingSlug, setEditingSlug] = useState<string | null>(null);
   const [editDesc, setEditDesc] = useState('');
@@ -97,7 +99,7 @@ export function CategoriesView({
                 {activeCategory.name}
               </h1>
             </div>
-            {!isEditing && (
+            {!readOnly && !isEditing && (
               <button
                 type="button"
                 onClick={() => handleStartEdit(activeCategory)}
@@ -186,16 +188,18 @@ export function CategoriesView({
             Kategorien
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowNewForm((s) => !s)}
-          className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white cursor-pointer"
-        >
-          <Plus className="h-3.5 w-3.5" /> Neue Kategorie
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={() => setShowNewForm((s) => !s)}
+            className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" /> Neue Kategorie
+          </button>
+        )}
       </div>
 
-      {showNewForm && (
+      {!readOnly && showNewForm && (
         <form
           onSubmit={handleCreateCategory}
           className="rounded-2xl border border-white/10 bg-[#131110] p-5 space-y-3"

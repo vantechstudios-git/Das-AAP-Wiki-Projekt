@@ -8,6 +8,7 @@ import {
   WikiPageType,
 } from '@/types/wiki';
 import { extractWikiLinksFromText, InlineWikiText, slugifyTitle } from '@/lib/inline-markup';
+import { withBasePath } from '@/lib/assets';
 import { InfoboxCard } from './InfoboxCard';
 import { WikiImage } from './WikiImage';
 import { HotspotMapView } from './HotspotMapView';
@@ -39,6 +40,7 @@ interface ArticleReaderProps {
   onStartEdit: () => void;
   onSaveHotspotMap: (updated: HotspotMap) => Promise<void>;
   onRestoreRevision: (revisionId: string) => Promise<void>;
+  readOnly?: boolean;
 }
 
 const PAGE_TYPE_LABEL: Record<WikiPageType, string> = {
@@ -72,7 +74,7 @@ function GalleryRenderer({
         <div className="relative overflow-hidden rounded-xl border border-white/10 bg-[#0A0908]">
           <div className="aspect-[16/9] w-full">
             <img
-              src={active.url}
+              src={withBasePath(active.url)}
               alt={active.label}
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover opacity-90"
@@ -177,6 +179,7 @@ export function ArticleReader({
   onStartEdit,
   onSaveHotspotMap,
   onRestoreRevision,
+  readOnly = false,
 }: ArticleReaderProps) {
   const [spoilersRevealed, setSpoilersRevealed] = useState(false);
   const [showRevisions, setShowRevisions] = useState(false);
@@ -366,6 +369,7 @@ export function ArticleReader({
               pages={allPages}
               onNavigatePage={(slug) => onNavigatePage(slug)}
               onSaveMap={onSaveHotspotMap}
+              allowEdit={!readOnly}
             />
           </div>
         );
@@ -480,14 +484,16 @@ export function ArticleReader({
           <ListTree className="h-4 w-4" />
         </a>
 
-        <button
-          type="button"
-          onClick={onStartEdit}
-          title="Seite bearbeiten"
-          className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-[#131110]/90 text-[#F2EDE8]/80 transition-colors hover:border-[#C4170A] hover:text-[#F0715E] cursor-pointer"
-        >
-          <Pencil className="h-4 w-4" />
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={onStartEdit}
+            title="Seite bearbeiten"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-[#131110]/90 text-[#F2EDE8]/80 transition-colors hover:border-[#C4170A] hover:text-[#F0715E] cursor-pointer"
+          >
+            <Pencil className="h-4 w-4" />
+          </button>
+        )}
 
         <button
           type="button"
@@ -548,14 +554,16 @@ export function ArticleReader({
 
             {/* Right-aligned Fandom Action Cluster */}
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={onStartEdit}
-                className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white transition-transform hover:-translate-y-0.5 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                <span>Bearbeiten</span>
-              </button>
+              {!readOnly && (
+                <button
+                  type="button"
+                  onClick={onStartEdit}
+                  className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white transition-transform hover:-translate-y-0.5 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span>Bearbeiten</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -619,13 +627,15 @@ export function ArticleReader({
                         {new Date(rev.createdAt).toLocaleString('de-AT')}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onRestoreRevision(rev.id)}
-                      className="rounded-full border border-white/15 bg-[#131110] px-3.5 py-1 font-medium text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
-                    >
-                      Wiederherstellen
-                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        onClick={() => onRestoreRevision(rev.id)}
+                        className="rounded-full border border-white/15 bg-[#131110] px-3.5 py-1 font-medium text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
+                      >
+                        Wiederherstellen
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>

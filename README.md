@@ -54,23 +54,27 @@ Die Anwendung läuft anschließend unter `http://localhost:3000`.
 
 ## Live-Testing über GitHub
 
-Da das AAP Wiki über echte Server-API-Routen (`/api/wiki`, `/api/media`) verfügt, unterstützt reines statisches Hosting (wie GitHub Pages) das Bearbeiten und Speichern nicht. Für **Live-Testing direkt über GitHub** sind folgende Optionen eingerichtet:
+### 1. GitHub Pages — Öffentliche Übersicht (Nur-Lese-Vorschau ohne Speichern)
+Im Repository ist unter `.github/workflows/pages.yml` ein fertiges GitHub-Pages-Deployment eingerichtet:
+- Exportiert alle bestehenden Beispiel-Artikel (*Rodriguez Sanchez*, *Untergrundreich Bad Vöslau*, *Anderson*, *Ewige Bibliothek*, *Der Flexer*, *Jason Black*, *G'schichten aus dem Weltreich*, *Magiefarben*), die 3D-Werk-Galerie, Kategorien, interaktive Hotspot-Karte, Lore-Graph, Spoiler-Gate, Tabber und Custom Backgrounds als reine statische Vorschau (`output: 'export'`).
+- Bearbeiten, Erstellen und Speichern sind in diesem Modus deaktiviert (**Nur-Lese-Vorschau**).
+- Aktivierung auf GitHub: **Settings → Pages → Source: GitHub Actions**. Lokal lässt sich der Export mit `npm run build:pages` testen (Ausgabe in `out/`).
 
-### 1. GitHub Codespaces (1-Klick Live-Test mit vollem Speichern & Upload)
+### 2. GitHub Codespaces (1-Klick Live-Test mit vollem Speichern & Upload)
 Im Repository liegt unter `.devcontainer/devcontainer.json` eine fertige Codespaces-Konfiguration:
 1. Auf GitHub im Repository auf **Code → Codespaces → Create codespace on main** klicken.
 2. GitHub installiert automatisch alle Pakete und startet den Server auf **Port 3000**.
-3. Über die Port-Weiterleitung (auf *Public* oder *Private* stellbar) lässt sich die komplette Live-App inkl. Editor, Upload und JSON-Speicherung direkt im Team testen.
+3. Über die Port-Weiterleitung lässt sich die komplette Live-App inkl. Block-Editor, Upload und JSON-Speicherung direkt im Team testen.
 
-### 2. GitHub Actions CI & Server-Smoke-Test
+### 3. GitHub Actions CI & Server-Smoke-Test
 Unter `.github/workflows/ci.yml` läuft bei jedem `push` und `pull_request` automatisch:
 - `npx tsc --noEmit` (TypeScript-Prüfung)
 - `npm run lint` (ESLint-Prüfung)
 - `npm run build` (Production-Build)
 - Live-Server-Start (`standalone`) mit automatischem HTTP-Smoke-Test auf `/` und `/api/wiki`
 
-### 3. Preview-Deployments (Vercel / Railway / Render)
-- **Vercel:** GitHub-Repo mit Vercel verbinden → jeder Push erzeugt sofort eine öffentliche Live-Preview-URL (ideal zum UI-Testen; Schreibzugriffe auf lokale JSON-Dateien sind auf Serverless-Plattformen jedoch flüchtig).
+### 4. Preview-Deployments (Vercel / Railway / Render)
+- **Vercel:** GitHub-Repo mit Vercel verbinden → jeder Push erzeugt sofort eine öffentliche Live-Preview-URL (Schreibzugriffe auf lokale JSON-Dateien sind auf Serverless-Plattformen flüchtig).
 - **Railway / Render (mit Persistent Volume):** Ideal für dauerhaftes Live-Testing inkl. gespeicherter Artikel und Uploads, indem `data/` und `public/uploads/` als Volume gemountet werden.
 
 ---

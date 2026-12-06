@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from 'react';
 import { HotspotMap, HotspotSpot, WikiPage } from '@/types/wiki';
+import { withBasePath } from '@/lib/assets';
 import { ArrowRight, MapPin, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
 
 interface HotspotMapViewProps {
@@ -155,7 +156,7 @@ export function HotspotMapView({
             }`}
           >
             <img
-              src={activeMap.imageUrl}
+              src={withBasePath(activeMap.imageUrl)}
               alt={activeMap.title}
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover select-none"

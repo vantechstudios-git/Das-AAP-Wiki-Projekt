@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { withBasePath } from '@/lib/assets';
 import { ImageOff, Maximize2, X } from 'lucide-react';
 
 interface WikiImageProps {
@@ -32,7 +33,7 @@ export function WikiImage({
           {!failed && src ? (
             <>
               <img
-                src={src}
+                src={withBasePath(src)}
                 alt={alt}
                 referrerPolicy="no-referrer"
                 onError={() => setFailed(true)}
@@ -88,7 +89,7 @@ export function WikiImage({
               <X className="h-5 w-5" />
             </button>
             <img
-              src={src}
+              src={withBasePath(src)}
               alt={alt}
               referrerPolicy="no-referrer"
               className="max-h-[78vh] w-auto max-w-full rounded-lg object-contain"

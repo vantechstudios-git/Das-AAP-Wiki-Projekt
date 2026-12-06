@@ -11,6 +11,7 @@ interface LoreGraphViewProps {
   onNavigatePage: (slug: string) => void;
   onAddRelation: (rel: Omit<LoreRelation, 'id'>) => Promise<void>;
   onDeleteRelation: (id: string) => Promise<void>;
+  readOnly?: boolean;
 }
 
 const TYPE_LABELS: Record<WikiPageType, string> = {
@@ -35,6 +36,7 @@ export function LoreGraphView({
   onNavigatePage,
   onAddRelation,
   onDeleteRelation,
+  readOnly = false,
 }: LoreGraphViewProps) {
   const [filterType, setFilterType] = useState<'all' | WikiPageType>('all');
   const [selectedSlug, setSelectedSlug] = useState<string>(
@@ -386,7 +388,7 @@ export function LoreGraphView({
                             {otherPage.title}
                           </span>
                         </button>
-                        {e.curated && e.id && (
+                        {!readOnly && e.curated && e.id && (
                           <button
                             type="button"
                             onClick={() => onDeleteRelation(e.id!)}
@@ -413,10 +415,11 @@ export function LoreGraphView({
             </div>
           )}
 
-          <form
-            onSubmit={handleCreateRelation}
-            className="rounded-2xl border border-white/10 bg-[#131110] p-5 space-y-3"
-          >
+          {!readOnly && (
+            <form
+              onSubmit={handleCreateRelation}
+              className="rounded-2xl border border-white/10 bg-[#131110] p-5 space-y-3"
+            >
             <h4 className="font-display italic text-lg font-semibold text-[#F2EDE8]">
               Neue Beziehung verknüpfen
             </h4>
@@ -469,6 +472,7 @@ export function LoreGraphView({
               <span>Verbindung hinzufügen</span>
             </button>
           </form>
+          )}
         </div>
       </div>
     </div>

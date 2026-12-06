@@ -11,6 +11,7 @@ import {
   WikiPageType,
 } from '@/types/wiki';
 import { slugifyTitle } from '@/lib/slug';
+import { withBasePath } from '@/lib/assets';
 import { FrontPageView } from './FrontPageView';
 import { ArticleReader } from './ArticleReader';
 import { BlockEditor } from './BlockEditor';
@@ -108,6 +109,7 @@ function pickRandomWikiPage(pages: WikiPage[], currentSlug: string): WikiPage | 
 }
 
 export function WikiShell({ initialDb }: WikiShellProps) {
+  const isStaticPreview = process.env.NEXT_PUBLIC_STATIC_DEMO === 'true';
   const [db, setDb] = useState<WikiDatabase>(initialDb);
   const [view, setView] = useState<ActiveView>('home');
   const [activeSlug, setActiveSlug] = useState<string>(
@@ -115,6 +117,7 @@ export function WikiShell({ initialDb }: WikiShellProps) {
   );
   const [creatingPage, setCreatingPage] = useState<WikiPage | null>(null);
   const [isEditing, setIsEditing] = useState(false);
+  const [previewNotice, setPreviewNotice] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
   const [articleFilter, setArticleFilter] = useState<'all' | WikiPageType>('all');
   const [articleSearch, setArticleSearch] = useState('');
@@ -183,6 +186,14 @@ export function WikiShell({ initialDb }: WikiShellProps) {
   );
 
   const startNewPage = (prefillTitle = '') => {
+    if (isStaticPreview) {
+      setPreviewNotice(
+        prefillTitle.trim()
+          ? `„${prefillTitle.trim()}“ ist in der GitHub-Vorschau noch nicht als Artikel hinterlegt (Nur-Lese-Modus).`
+          : 'Das Erstellen und Bearbeiten ist in der GitHub-Vorschau deaktiviert.'
+      );
+      return;
+    }
     setCreatingPage(createBlankWikiPage(prefillTitle));
     setIsEditing(true);
     setView('article');
@@ -195,6 +206,7 @@ export function WikiShell({ initialDb }: WikiShellProps) {
     setOpenMenu(null);
     setSearchFocused(false);
     setGlobalQuery('');
+    setPreviewNotice(null);
     const existing = db.pages.find((p) => p.slug === slug);
     if (existing) {
       setCreatingPage(null);
@@ -329,7 +341,7 @@ export function WikiShell({ initialDb }: WikiShellProps) {
           className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
         >
           <img
-            src={pageBg.imageUrl}
+            src={withBasePath(pageBg.imageUrl)}
             alt=""
             referrerPolicy="no-referrer"
             className={`h-full w-full object-cover ${
@@ -408,13 +420,15 @@ export function WikiShell({ initialDb }: WikiShellProps) {
                 ) : (
                   <div className="p-4 text-xs text-[#F2EDE8]/65">
                     <p>Kein Artikel zu „{globalQuery}“ gefunden.</p>
-                    <button
-                      type="button"
-                      onClick={() => startNewPage(globalQuery)}
-                      className="mt-2 font-semibold text-[#F0715E] hover:underline cursor-pointer"
-                    >
-                      + Artikel „{globalQuery.trim()}“ direkt anlegen
-                    </button>
+                    {!isStaticPreview && (
+                      <button
+                        type="button"
+                        onClick={() => startNewPage(globalQuery)}
+                        className="mt-2 font-semibold text-[#F0715E] hover:underline cursor-pointer"
+                      >
+                        + Artikel „{globalQuery.trim()}“ direkt anlegen
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -433,14 +447,20 @@ export function WikiShell({ initialDb }: WikiShellProps) {
               <span>Zufällig</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => startNewPage('')}
-              className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-transform hover:-translate-y-0.5 whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Neue Seite</span>
-            </button>
+            {isStaticPreview ? (
+              <span className="hidden sm:inline-flex items-center rounded-full border border-white/15 bg-[#131110] px-3 py-1.5 text-[11px] font-semibold text-[#5CD62E] whitespace-nowrap shrink-0">
+                Vorschau · Nur Lesen
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => startNewPage('')}
+                className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-transform hover:-translate-y-0.5 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Neue Seite</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -776,6 +796,19 @@ export function WikiShell({ initialDb }: WikiShellProps) {
             : 'max-w-[1240px] pt-8 pb-16'
         }`}
       >
+        {previewNotice && (
+          <div className="mb-4 mt-4 flex items-center justify-between gap-3 rounded-xl border border-white/15 bg-[#131110]/95 px-4 py-2.5 text-xs text-[#F2EDE8]">
+            <span>{previewNotice}</span>
+            <button
+              type="button"
+              onClick={() => setPreviewNotice(null)}
+              aria-label="Hinweis schließen"
+              className="text-[#F2EDE8]/60 hover:text-[#F2EDE8] cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        )}
         <motion.div
           key={`${view}-${activeSlug}-${isEditing ? 'edit' : 'read'}`}
           initial={{ opacity: 0, y: 6 }}
@@ -887,7 +920,7 @@ export function WikiShell({ initialDb }: WikiShellProps) {
           )}
 
           {view === 'article' &&
-            (isEditing ? (
+            (isEditing && !isStaticPreview ? (
               <div className="rounded-2xl border border-white/12 bg-[#131110]/94 p-5 backdrop-blur-md shadow-[0_24px_80px_rgba(0,0,0,0.65)] sm:p-8">
                 <BlockEditor
                   initialPage={creatingPage || activePage}
@@ -912,13 +945,16 @@ export function WikiShell({ initialDb }: WikiShellProps) {
                   hotspotMaps={db.hotspotMaps}
                   knownSlugs={knownSlugs}
                   theaterMode={theaterMode}
+                  readOnly={isStaticPreview}
                   onToggleTheaterMode={() => setTheaterMode((v) => !v)}
                   onNavigatePage={navigateToPage}
                   onNavigateCategory={(catName) => {
                     setSelectedCategory(catName);
                     navigateToView('categories');
                   }}
-                  onStartEdit={() => setIsEditing(true)}
+                  onStartEdit={() => {
+                    if (!isStaticPreview) setIsEditing(true);
+                  }}
                   onSaveHotspotMap={handleSaveHotspotMap}
                   onRestoreRevision={handleRestoreRevision}
                 />
@@ -934,6 +970,7 @@ export function WikiShell({ initialDb }: WikiShellProps) {
                 onSelectCategory={setSelectedCategory}
                 onNavigatePage={(slug) => navigateToPage(slug)}
                 onSaveCategory={handleSaveCategory}
+                readOnly={isStaticPreview}
               />
             </div>
           )}
@@ -953,6 +990,7 @@ export function WikiShell({ initialDb }: WikiShellProps) {
                 pages={db.pages}
                 onNavigatePage={(slug) => navigateToPage(slug)}
                 onSaveMap={handleSaveHotspotMap}
+                allowEdit={!isStaticPreview}
               />
             </div>
           )}
@@ -965,6 +1003,7 @@ export function WikiShell({ initialDb }: WikiShellProps) {
                 onNavigatePage={(slug) => navigateToPage(slug)}
                 onAddRelation={handleAddRelation}
                 onDeleteRelation={handleDeleteRelation}
+                readOnly={isStaticPreview}
               />
             </div>
           )}

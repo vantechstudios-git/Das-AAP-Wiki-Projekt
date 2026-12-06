@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { HotspotMap, WikiCategory, WikiPage } from '@/types/wiki';
+import { withBasePath } from '@/lib/assets';
 import { ArrowRight, ExternalLink, MapPin, Network, Search } from 'lucide-react';
 
 interface FrontPageViewProps {
@@ -223,7 +224,7 @@ export function FrontPageView({
       <section className="relative -mx-4 sm:-mx-6 overflow-hidden border-b border-white/10">
         <div className="relative flex min-h-[560px] items-center justify-center px-4 py-20 sm:min-h-[620px] sm:px-8">
           <img
-            src="/temp/temp-aap-hero.svg"
+            src={withBasePath('/temp/temp-aap-hero.svg')}
             alt="Untergrundreich Bad Vöslau & Ewige Bibliothek"
             referrerPolicy="no-referrer"
             className="absolute inset-0 h-full w-full scale-105 object-cover opacity-55"
@@ -359,7 +360,7 @@ export function FrontPageView({
                     }`}
                   >
                     <img
-                      src={cardImage}
+                      src={withBasePath(cardImage)}
                       alt={work.title}
                       referrerPolicy="no-referrer"
                       draggable={false}
@@ -544,7 +545,7 @@ export function FrontPageView({
           <div className="mt-6 grid grid-cols-2 gap-4">
             <div className="aspect-[3/4] overflow-hidden rounded-xl border border-white/10 bg-[#0A0908]">
               <img
-                src="/temp/temp-rodriguez-haupt.svg"
+                src={withBasePath('/temp/temp-rodriguez-haupt.svg')}
                 alt="Rodriguez Sanchez — GP Tower (Temp Image)"
                 referrerPolicy="no-referrer"
                 className="h-full w-full object-cover"
@@ -552,7 +553,7 @@ export function FrontPageView({
             </div>
             <div className="aspect-[3/4] overflow-hidden rounded-xl border border-white/10 bg-[#0A0908]">
               <img
-                src="/temp/temp-rodriguez-ura.svg"
+                src={withBasePath('/temp/temp-rodriguez-ura.svg')}
                 alt="Rodriguez Sanchez — URA (Temp Image)"
                 referrerPolicy="no-referrer"
                 className="h-full w-full object-cover"
@@ -590,7 +591,7 @@ export function FrontPageView({
               </h3>
               <div className="mt-3 aspect-[16/9] overflow-hidden rounded-xl border border-white/10 bg-[#0A0908]">
                 <img
-                  src={hotspotMap.imageUrl}
+                  src={withBasePath(hotspotMap.imageUrl)}
                   alt={hotspotMap.title}
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
@@ -664,7 +665,7 @@ export function FrontPageView({
             >
               <div className="aspect-[3/4] overflow-hidden bg-[#131110]">
                 <img
-                  src={item.featuredImage || '/temp/temp-aap-hero.svg'}
+                  src={withBasePath(item.featuredImage || '/temp/temp-aap-hero.svg')}
                   alt={item.title}
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
