@@ -3,15 +3,12 @@
 import React, { useMemo, useState } from 'react';
 import { LoreRelation, WikiPage, WikiPageType } from '@/types/wiki';
 import { extractWikiLinksFromText } from '@/lib/inline-markup';
-import { ArrowRight, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 
 interface LoreGraphViewProps {
   pages: WikiPage[];
   relations: LoreRelation[];
   onNavigatePage: (slug: string) => void;
-  onAddRelation: (rel: Omit<LoreRelation, 'id'>) => Promise<void>;
-  onDeleteRelation: (id: string) => Promise<void>;
-  readOnly?: boolean;
 }
 
 const TYPE_LABELS: Record<WikiPageType, string> = {
@@ -34,18 +31,11 @@ export function LoreGraphView({
   pages,
   relations,
   onNavigatePage,
-  onAddRelation,
-  onDeleteRelation,
-  readOnly = false,
 }: LoreGraphViewProps) {
   const [filterType, setFilterType] = useState<'all' | WikiPageType>('all');
   const [selectedSlug, setSelectedSlug] = useState<string>(
     pages[0]?.slug || 'rodriguez-sanchez'
   );
-  const [sourceSlug, setSourceSlug] = useState<string>(pages[0]?.slug || '');
-  const [targetSlug, setTargetSlug] = useState<string>(pages[1]?.slug || '');
-  const [relLabel, setRelLabel] = useState<string>('');
-  const [adding, setAdding] = useState(false);
 
   const visiblePages = useMemo(() => {
     if (filterType === 'all') return pages;
@@ -150,24 +140,6 @@ export function LoreGraphView({
   const activeEdges = edges.filter(
     (e) => e.source === activePage?.slug || e.target === activePage?.slug
   );
-
-  const handleCreateRelation = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!sourceSlug || !targetSlug || sourceSlug === targetSlug || !relLabel.trim()) {
-      return;
-    }
-    setAdding(true);
-    try {
-      await onAddRelation({
-        sourceSlug,
-        targetSlug,
-        label: relLabel.trim(),
-      });
-      setRelLabel('');
-    } finally {
-      setAdding(false);
-    }
-  };
 
   return (
     <div className="space-y-8">
@@ -388,16 +360,6 @@ export function LoreGraphView({
                             {otherPage.title}
                           </span>
                         </button>
-                        {!readOnly && e.curated && e.id && (
-                          <button
-                            type="button"
-                            onClick={() => onDeleteRelation(e.id!)}
-                            aria-label="Beziehung entfernen"
-                            className="text-[#F2EDE8]/45 hover:text-[#E62310] cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
                       </li>
                     );
                   })}
@@ -409,69 +371,10 @@ export function LoreGraphView({
                 onClick={() => onNavigatePage(activePage.slug)}
                 className="aap-gradient-bg mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold text-white cursor-pointer"
               >
-                <span>Artikel öffnen</span>
+                <span>Artikel im Wiki öffnen</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
-          )}
-
-          {!readOnly && (
-            <form
-              onSubmit={handleCreateRelation}
-              className="rounded-2xl border border-white/10 bg-[#131110] p-5 space-y-3"
-            >
-            <h4 className="font-display italic text-lg font-semibold text-[#F2EDE8]">
-              Neue Beziehung verknüpfen
-            </h4>
-            <div>
-              <label className="block text-xs font-medium text-[#F2EDE8]/65">Von</label>
-              <select
-                value={sourceSlug}
-                onChange={(e) => setSourceSlug(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-white/15 bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
-              >
-                {pages.map((p) => (
-                  <option key={p.slug} value={p.slug}>
-                    {p.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#F2EDE8]/65">
-                Beziehungslabel
-              </label>
-              <input
-                type="text"
-                placeholder="z. B. Rivale von, erschaffen durch"
-                value={relLabel}
-                onChange={(e) => setRelLabel(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-white/15 bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#F2EDE8]/65">Zu</label>
-              <select
-                value={targetSlug}
-                onChange={(e) => setTargetSlug(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-white/15 bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
-              >
-                {pages.map((p) => (
-                  <option key={p.slug} value={p.slug}>
-                    {p.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <button
-              type="submit"
-              disabled={adding || !relLabel.trim() || sourceSlug === targetSlug}
-              className="aap-gradient-bg inline-flex w-full items-center justify-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Verbindung hinzufügen</span>
-            </button>
-          </form>
           )}
         </div>
       </div>

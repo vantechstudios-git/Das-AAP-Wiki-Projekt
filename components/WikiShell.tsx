@@ -3,18 +3,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  HotspotMap,
-  LoreRelation,
   WikiCategory,
   WikiDatabase,
   WikiPage,
   WikiPageType,
 } from '@/types/wiki';
-import { slugifyTitle } from '@/lib/slug';
 import { withBasePath } from '@/lib/assets';
 import { FrontPageView } from './FrontPageView';
 import { ArticleReader } from './ArticleReader';
-import { BlockEditor } from './BlockEditor';
 import { CategoriesView } from './CategoriesView';
 import { HotspotMapView } from './HotspotMapView';
 import { LoreGraphView } from './LoreGraphView';
@@ -26,7 +22,6 @@ import {
   MapPin,
   Menu,
   Network,
-  Plus,
   Search,
   Sparkles,
   X,
@@ -47,60 +42,6 @@ const PAGE_TYPE_LABEL: Record<WikiPageType, string> = {
   hub: 'Portal',
 };
 
-function createBlankWikiPage(prefillTitle: string): WikiPage {
-  const cleanTitle = prefillTitle.trim();
-  const stamp = Date.now();
-  return {
-    id: `page-${stamp}`,
-    slug: cleanTitle ? slugifyTitle(cleanTitle) : '',
-    title: cleanTitle,
-    subtitle: '',
-    summary: '',
-    pageType: 'character',
-    categories: [],
-    featuredImage: '/temp/temp-rodriguez-haupt.svg',
-    background: {
-      mode: 'gradient',
-      color: '#240B0A',
-      secondaryColor: '#0E1A0D',
-    },
-    status: 'published',
-    updatedAt: new Date(stamp).toISOString(),
-    revisions: [],
-    blocks: [
-      {
-        id: `box-${stamp}`,
-        type: 'infobox',
-        templateName: 'Infobox Charakter',
-        title: cleanTitle || 'Neuer Eintrag',
-        tabs: [
-          {
-            id: `tab-${stamp}`,
-            label: 'Standard',
-            imageUrl: '/temp/temp-rodriguez-haupt.svg',
-            caption: 'Temp-Platzhalter — eigenes Bild über Mediathek setzen',
-          },
-        ],
-        fields: [
-          { id: `f1-${stamp}`, key: 'Alias', value: '' },
-          { id: `f2-${stamp}`, key: 'Zugehörigkeit', value: '' },
-        ],
-      },
-      {
-        id: `h2-${stamp}`,
-        type: 'heading',
-        level: 2,
-        text: 'Überblick',
-      },
-      {
-        id: `p-${stamp}`,
-        type: 'paragraph',
-        text: '',
-      },
-    ],
-  };
-}
-
 function pickRandomWikiPage(pages: WikiPage[], currentSlug: string): WikiPage | undefined {
   if (pages.length === 0) return undefined;
   const pool = pages.filter((p) => p.slug !== currentSlug);
@@ -109,15 +50,11 @@ function pickRandomWikiPage(pages: WikiPage[], currentSlug: string): WikiPage | 
 }
 
 export function WikiShell({ initialDb }: WikiShellProps) {
-  const isStaticPreview = process.env.NEXT_PUBLIC_STATIC_DEMO === 'true';
-  const [db, setDb] = useState<WikiDatabase>(initialDb);
+  const db = initialDb;
   const [view, setView] = useState<ActiveView>('home');
   const [activeSlug, setActiveSlug] = useState<string>(
     initialDb.pages[0]?.slug || 'rodriguez-sanchez'
   );
-  const [creatingPage, setCreatingPage] = useState<WikiPage | null>(null);
-  const [isEditing, setIsEditing] = useState(false);
-  const [previewNotice, setPreviewNotice] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
   const [articleFilter, setArticleFilter] = useState<'all' | WikiPageType>('all');
   const [articleSearch, setArticleSearch] = useState('');
@@ -185,45 +122,21 @@ export function WikiShell({ initialDb }: WikiShellProps) {
     [db.pages]
   );
 
-  const startNewPage = (prefillTitle = '') => {
-    if (isStaticPreview) {
-      setPreviewNotice(
-        prefillTitle.trim()
-          ? `„${prefillTitle.trim()}“ ist in der GitHub-Vorschau noch nicht als Artikel hinterlegt (Nur-Lese-Modus).`
-          : 'Das Erstellen und Bearbeiten ist in der GitHub-Vorschau deaktiviert.'
-      );
-      return;
-    }
-    setCreatingPage(createBlankWikiPage(prefillTitle));
-    setIsEditing(true);
-    setView('article');
-    setOpenMenu(null);
-    setMobileMenuOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const navigateToPage = (slug: string, missingTitle?: string) => {
+  const navigateToPage = (slug: string) => {
     setOpenMenu(null);
     setSearchFocused(false);
     setGlobalQuery('');
-    setPreviewNotice(null);
     const existing = db.pages.find((p) => p.slug === slug);
     if (existing) {
-      setCreatingPage(null);
-      setIsEditing(false);
       setActiveSlug(existing.slug);
       setView('article');
       setMobileMenuOpen(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
     }
-    startNewPage(missingTitle || slug);
   };
 
   const navigateToView = (target: ActiveView) => {
     setOpenMenu(null);
-    setCreatingPage(null);
-    setIsEditing(false);
     setView(target);
     setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -234,67 +147,6 @@ export function WikiShell({ initialDb }: WikiShellProps) {
     if (chosen) {
       navigateToPage(chosen.slug);
     }
-  };
-
-  const mutateApi = async (payload: Record<string, unknown>) => {
-    const res = await fetch('/api/wiki', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Anfrage fehlgeschlagen.');
-    }
-    if (data.db) {
-      setDb(data.db);
-    }
-    return data;
-  };
-
-  const handleSavePage = async (page: WikiPage, revisionNote: string) => {
-    const data = await mutateApi({
-      action: 'savePage',
-      page,
-      revisionNote,
-    });
-    setCreatingPage(null);
-    setIsEditing(false);
-    setActiveSlug(data.savedSlug || page.slug);
-    setView('article');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleDeletePage = async (slug: string) => {
-    await mutateApi({ action: 'deletePage', slug });
-    setCreatingPage(null);
-    setIsEditing(false);
-    setView('articles');
-  };
-
-  const handleRestoreRevision = async (revisionId: string) => {
-    if (!activePage) return;
-    await mutateApi({
-      action: 'restoreRevision',
-      slug: activePage.slug,
-      revisionId,
-    });
-  };
-
-  const handleSaveCategory = async (category: WikiCategory) => {
-    await mutateApi({ action: 'saveCategory', category });
-  };
-
-  const handleSaveHotspotMap = async (hotspotMap: HotspotMap) => {
-    await mutateApi({ action: 'saveHotspotMap', hotspotMap });
-  };
-
-  const handleAddRelation = async (rel: Omit<LoreRelation, 'id'>) => {
-    await mutateApi({ action: 'saveRelation', relation: rel });
-  };
-
-  const handleDeleteRelation = async (id: string) => {
-    await mutateApi({ action: 'deleteRelation', id });
   };
 
   const filteredArticles = useMemo(() => {
@@ -312,13 +164,12 @@ export function WikiShell({ initialDb }: WikiShellProps) {
 
   const currentYear = new Date().getFullYear();
 
-  // Compute active custom background when viewing an article
-  const pageBg =
-    view === 'article' ? (creatingPage || activePage)?.background : undefined;
+  // Active custom background when viewing an article
+  const pageBg = view === 'article' ? activePage?.background : undefined;
 
   return (
     <div className="relative min-h-screen flex flex-col bg-[#0A0908] text-[#F2EDE8]">
-      {/* Custom Page Background Layer (behind central Fandom sheet) */}
+      {/* Custom Page Background Layer */}
       {pageBg && pageBg.mode === 'gradient' && (
         <div
           aria-hidden="true"
@@ -362,10 +213,10 @@ export function WikiShell({ initialDb }: WikiShellProps) {
         </div>
       )}
 
-      {/* 1. GLOBAL FANDOM-INSPIRED TOP BAR (Sticky 3-Zone: Brand | Center Search | Actions) */}
+      {/* 1. TOP BAR (Brand | Search | Quick Actions) */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0A0908]/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-[1380px] items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
-          {/* Left: Brand */}
+          {/* Brand */}
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
@@ -381,7 +232,7 @@ export function WikiShell({ initialDb }: WikiShellProps) {
             </button>
           </div>
 
-          {/* Center: Global Wiki Search Bar */}
+          {/* Global Search Bar */}
           <div ref={searchRef} className="relative hidden max-w-md flex-1 md:block">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[#F2EDE8]/45" />
             <input
@@ -419,48 +270,28 @@ export function WikiShell({ initialDb }: WikiShellProps) {
                   ))
                 ) : (
                   <div className="p-4 text-xs text-[#F2EDE8]/65">
-                    <p>Kein Artikel zu „{globalQuery}“ gefunden.</p>
-                    {!isStaticPreview && (
-                      <button
-                        type="button"
-                        onClick={() => startNewPage(globalQuery)}
-                        className="mt-2 font-semibold text-[#F0715E] hover:underline cursor-pointer"
-                      >
-                        + Artikel „{globalQuery.trim()}“ direkt anlegen
-                      </button>
-                    )}
+                    <p>Kein Artikel zu „{globalQuery}“ im Kanon gefunden.</p>
                   </div>
                 )}
               </div>
             )}
           </div>
 
-          {/* Right: Quick Nav + Create CTA */}
+          {/* Quick Nav & Mode Badge */}
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={openRandomPage}
               title="Zufälligen Artikel öffnen"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#131110] px-3 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E]/60 hover:text-[#F2EDE8] whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#131110] px-3.5 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E]/60 hover:text-[#F2EDE8] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Sparkles className="h-3.5 w-3.5 text-[#4AB91E]" />
               <span>Zufällig</span>
             </button>
 
-            {isStaticPreview ? (
-              <span className="hidden sm:inline-flex items-center rounded-full border border-white/15 bg-[#131110] px-3 py-1.5 text-[11px] font-semibold text-[#5CD62E] whitespace-nowrap shrink-0">
-                Vorschau · Nur Lesen
-              </span>
-            ) : (
-              <button
-                type="button"
-                onClick={() => startNewPage('')}
-                className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white transition-transform hover:-translate-y-0.5 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Neue Seite</span>
-              </button>
-            )}
+            <span className="hidden sm:inline-flex items-center rounded-full border border-[#4AB91E]/40 bg-[#4AB91E]/10 px-3 py-1 text-[11px] font-semibold text-[#5CD62E] whitespace-nowrap shrink-0">
+              Klickbare Testview
+            </span>
 
             <button
               type="button"
@@ -514,7 +345,7 @@ export function WikiShell({ initialDb }: WikiShellProps) {
         )}
       </header>
 
-      {/* 2. FANDOM COMMUNITY HEADER BANNER (Dropdown Tabs + Page Counter + Quick Icons) */}
+      {/* 2. FANDOM COMMUNITY BANNER (Dropdown Tabs + Counter + Quick Icons) */}
       <div
         ref={navRef}
         className="relative z-30 border-b border-white/10 bg-[#131110]/90 backdrop-blur-md"
@@ -730,7 +561,7 @@ export function WikiShell({ initialDb }: WikiShellProps) {
             </nav>
           </div>
 
-          {/* Right Fandom Counter + Quick Utility Icons */}
+          {/* Right Counter + Quick Icons */}
           <div className="hidden lg:flex items-center gap-4 shrink-0">
             <div className="text-right leading-none">
               <span className="block font-display italic text-lg font-bold text-[#5CD62E] tabular-nums">
@@ -796,21 +627,8 @@ export function WikiShell({ initialDb }: WikiShellProps) {
             : 'max-w-[1240px] pt-8 pb-16'
         }`}
       >
-        {previewNotice && (
-          <div className="mb-4 mt-4 flex items-center justify-between gap-3 rounded-xl border border-white/15 bg-[#131110]/95 px-4 py-2.5 text-xs text-[#F2EDE8]">
-            <span>{previewNotice}</span>
-            <button
-              type="button"
-              onClick={() => setPreviewNotice(null)}
-              aria-label="Hinweis schließen"
-              className="text-[#F2EDE8]/60 hover:text-[#F2EDE8] cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
         <motion.div
-          key={`${view}-${activeSlug}-${isEditing ? 'edit' : 'read'}`}
+          key={`${view}-${activeSlug}`}
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
@@ -919,47 +737,21 @@ export function WikiShell({ initialDb }: WikiShellProps) {
             </div>
           )}
 
-          {view === 'article' &&
-            (isEditing && !isStaticPreview ? (
-              <div className="rounded-2xl border border-white/12 bg-[#131110]/94 p-5 backdrop-blur-md shadow-[0_24px_80px_rgba(0,0,0,0.65)] sm:p-8">
-                <BlockEditor
-                  initialPage={creatingPage || activePage}
-                  isNew={Boolean(creatingPage)}
-                  allPages={db.pages}
-                  categories={db.categories}
-                  templates={db.templates}
-                  hotspotMaps={db.hotspotMaps}
-                  onSave={handleSavePage}
-                  onCancel={() => {
-                    setCreatingPage(null);
-                    setIsEditing(false);
-                  }}
-                  onDelete={creatingPage ? undefined : handleDeletePage}
-                />
-              </div>
-            ) : (
-              activePage && (
-                <ArticleReader
-                  page={activePage}
-                  allPages={db.pages}
-                  hotspotMaps={db.hotspotMaps}
-                  knownSlugs={knownSlugs}
-                  theaterMode={theaterMode}
-                  readOnly={isStaticPreview}
-                  onToggleTheaterMode={() => setTheaterMode((v) => !v)}
-                  onNavigatePage={navigateToPage}
-                  onNavigateCategory={(catName) => {
-                    setSelectedCategory(catName);
-                    navigateToView('categories');
-                  }}
-                  onStartEdit={() => {
-                    if (!isStaticPreview) setIsEditing(true);
-                  }}
-                  onSaveHotspotMap={handleSaveHotspotMap}
-                  onRestoreRevision={handleRestoreRevision}
-                />
-              )
-            ))}
+          {view === 'article' && activePage && (
+            <ArticleReader
+              page={activePage}
+              allPages={db.pages}
+              hotspotMaps={db.hotspotMaps}
+              knownSlugs={knownSlugs}
+              theaterMode={theaterMode}
+              onToggleTheaterMode={() => setTheaterMode((v) => !v)}
+              onNavigatePage={navigateToPage}
+              onNavigateCategory={(catName) => {
+                setSelectedCategory(catName);
+                navigateToView('categories');
+              }}
+            />
+          )}
 
           {view === 'categories' && (
             <div className="rounded-2xl border border-white/12 bg-[#131110]/94 p-6 backdrop-blur-md shadow-[0_24px_80px_rgba(0,0,0,0.65)] sm:p-9">
@@ -969,8 +761,6 @@ export function WikiShell({ initialDb }: WikiShellProps) {
                 selectedCategoryName={selectedCategory}
                 onSelectCategory={setSelectedCategory}
                 onNavigatePage={(slug) => navigateToPage(slug)}
-                onSaveCategory={handleSaveCategory}
-                readOnly={isStaticPreview}
               />
             </div>
           )}
@@ -989,8 +779,6 @@ export function WikiShell({ initialDb }: WikiShellProps) {
                 hotspotMap={db.hotspotMaps[0]}
                 pages={db.pages}
                 onNavigatePage={(slug) => navigateToPage(slug)}
-                onSaveMap={handleSaveHotspotMap}
-                allowEdit={!isStaticPreview}
               />
             </div>
           )}
@@ -1001,16 +789,13 @@ export function WikiShell({ initialDb }: WikiShellProps) {
                 pages={db.pages}
                 relations={db.relations}
                 onNavigatePage={(slug) => navigateToPage(slug)}
-                onAddRelation={handleAddRelation}
-                onDeleteRelation={handleDeleteRelation}
-                readOnly={isStaticPreview}
               />
             </div>
           )}
         </motion.div>
       </main>
 
-      {/* Authentic AAP Footer */}
+      {/* AAP Footer */}
       <footer className="relative z-10 border-t border-white/10 bg-[#0A0908]/95">
         <div className="mx-auto max-w-[1280px] space-y-8 px-4 py-12 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-6">
@@ -1053,7 +838,7 @@ export function WikiShell({ initialDb }: WikiShellProps) {
         </div>
       </footer>
 
-      {/* Legal Modals (Impressum & Datenschutz) */}
+      {/* Legal Modals */}
       {legalModal && (
         <div
           role="dialog"
@@ -1131,7 +916,7 @@ export function WikiShell({ initialDb }: WikiShellProps) {
                     (Vantech Studios), Wiener Neustädter Straße 24, Tür 2, 2823 Pitten, Österreich.
                   </p>
                   <p>
-                    Diese Anwendung speichert Wiki-Inhalte und hochgeladene Mediendateien ausschließlich für den redaktionellen Betrieb des AAP-Archivs. Es werden keine Tracking-Cookies, Analyse-Dienste oder Werbenetzwerke eingesetzt.
+                    Diese interaktive Vorschau speichert keine personenbezogenen Daten. Es werden keine Tracking-Cookies, Werbenetzwerke oder Analyse-Dienste eingesetzt.
                   </p>
                 </>
               )}

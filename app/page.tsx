@@ -1,9 +1,6 @@
-import { readWikiDatabase } from '@/lib/wiki-store';
+import { SEED_WIKI_DATA } from '@/lib/seed-data';
 import { WikiShell } from '@/components/WikiShell';
 
-export const dynamic = 'force-dynamic';
-
-export default async function HomePage() {
-  const initialDb = await readWikiDatabase();
-  return <WikiShell initialDb={initialDb} />;
+export default function HomePage() {
+  return <WikiShell initialDb={SEED_WIKI_DATA} />;
 }
