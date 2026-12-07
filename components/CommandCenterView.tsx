@@ -320,12 +320,13 @@ export function CommandCenterView({
     const valid: File[] = [];
     for (let i = 0; i < fileList.length; i += 1) {
       const f = fileList[i];
-      if (f.type.startsWith('image/') && f.size <= 10_000_000) {
+      const type = detectMediaType(f.type || f.name);
+      if ((type === 'image' || type === 'video' || type === 'audio') && f.size <= 48 * 1024 * 1024) {
         valid.push(f);
       }
     }
     if (valid.length === 0) {
-      flashStatus('Keine gültigen Bilddateien ausgewählt.');
+      flashStatus('Keine gültigen Medien-Dateien (Bild, Video, Audio bis 48 MB) ausgewählt.');
       return;
     }
     setPendingFiles(valid);
@@ -347,14 +348,33 @@ export function CommandCenterView({
 
     for (let i = 0; i < pendingFiles.length; i += 1) {
       const file = pendingFiles[i];
+      const mType = detectMediaType(file.type || file.name);
       setUploadProgressText(
-        `Konvertiere & speichere (${i + 1}/${pendingFiles.length}): ${file.name}`
+        `Lade & speichere (${i + 1}/${pendingFiles.length}): ${file.name}`
       );
       try {
-        const converted = await convertImageFileOrUrlToWebp(
-          file,
-          file.name.replace(/\.[^.]+$/, '')
-        );
+        let dataUrl = '';
+        let finalFilename = file.name;
+        let finalMime = file.type;
+
+        if (mType === 'image' && file.type !== 'image/svg+xml' && file.type !== 'image/gif') {
+          const converted = await convertImageFileOrUrlToWebp(
+            file,
+            file.name.replace(/\.[^.]+$/, '')
+          );
+          dataUrl = converted.dataUrl;
+          finalFilename = converted.filename;
+          finalMime = converted.mimeType;
+        } else {
+          dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result as string);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          finalMime = file.type || (mType === 'video' ? 'video/mp4' : 'audio/mpeg');
+        }
+
         const titleForFile =
           pendingFiles.length === 1 && uploadTitle.trim()
             ? uploadTitle.trim()
@@ -362,10 +382,10 @@ export function CommandCenterView({
         const res = await uploadMediaAsset({
           title: titleForFile,
           caption: uploadCaption.trim() || undefined,
-          urlOrDataUrl: converted.dataUrl,
-          filename: converted.filename,
-          mimeType: converted.mimeType,
-          fileSizeBytes: converted.fileSizeBytes,
+          urlOrDataUrl: dataUrl,
+          filename: finalFilename,
+          mimeType: finalMime,
+          fileSizeBytes: file.size,
           category: uploadCategory,
           uploadedBy: user?.username || 'Admin',
           token,
@@ -378,7 +398,7 @@ export function CommandCenterView({
           firstServerError = res.error;
         }
       } catch {
-        // Continue batch cleanly even if one image fails
+        // Continue batch cleanly
       }
     }
 
@@ -1104,7 +1124,7 @@ export function CommandCenterView({
                 <input
                   ref={imageFileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/*,video/*,audio/*"
                   multiple
                   onChange={handleSelectBatchFiles}
                   className="hidden"
@@ -1116,7 +1136,7 @@ export function CommandCenterView({
                 >
                   {pendingFiles.length > 0
                     ? `${pendingFiles.length} Datei(en) ausgewählt`
-                    : 'Dateien wählen (Batch möglich)...'}
+                    : 'Dateien wählen (Bilder, Videos, Audio)...'}
                 </button>
                 <button
                   type="submit"
@@ -1124,7 +1144,7 @@ export function CommandCenterView({
                   className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  <span>{isUploading ? 'Lädt hoch...' : 'Als WebP ablegen'}</span>
+                  <span>{isUploading ? 'Lädt hoch...' : 'Medien hochladen'}</span>
                 </button>
               </div>
             </form>
