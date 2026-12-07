@@ -45,6 +45,7 @@ interface ArticleReaderProps {
   onEditPage?: () => void;
   onRestoreRevision?: (revision: WikiRevision) => void;
   onNavigatePage: (slug: string, missingTitle?: string) => void;
+  onFlamePage?: (slug: string) => number | Promise<number>;
   onNavigateCategory: (categoryName: string) => void;
 }
 
@@ -405,13 +406,52 @@ export function ArticleReader({
   onEditPage,
   onRestoreRevision,
   onNavigatePage,
+  onFlamePage,
   onNavigateCategory,
 }: ArticleReaderProps) {
   const { canEdit } = useWikiAuth();
   const [spoilersRevealed, setSpoilersRevealed] = useState(false);
   const [tocExpanded, setTocExpanded] = useState(true);
+  const [tocPosition, setTocPosition] = useState<'inline' | 'top'>('inline');
   const [copiedSlug, setCopiedSlug] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+
+  // Flame emoji tribute counter
+  const [flameDelta, setFlameDelta] = useState(0);
+  const [hasFlamed, setHasFlamed] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return Boolean(localStorage.getItem(`aap_flamed_${page.slug}`));
+    }
+    return false;
+  });
+  const [flameAnimating, setFlameAnimating] = useState(false);
+  const [flameToast, setFlameToast] = useState<string | null>(null);
+
+  const localFlames = (page.flames || 0) + flameDelta;
+
+  const handleGiveFlame = async () => {
+    setFlameAnimating(true);
+    setTimeout(() => setFlameAnimating(false), 850);
+
+    setFlameDelta((d) => d + 1);
+    setHasFlamed(true);
+
+    if (typeof window !== 'undefined') {
+      const currentStored = parseInt(localStorage.getItem(`aap_flamed_${page.slug}`) || '0', 10);
+      localStorage.setItem(`aap_flamed_${page.slug}`, String(currentStored + 1));
+    }
+
+    setFlameToast('🔥 Flamme entzündet! Dem Charakter Tribut gezollt.');
+    setTimeout(() => setFlameToast(null), 3000);
+
+    if (onFlamePage) {
+      try {
+        await onFlamePage(page.slug);
+      } catch {
+        // Handled gracefully
+      }
+    }
+  };
 
   const spoilerIdx = page.blocks.findIndex((b) => b.type === 'spoiler');
   const publicSection =
@@ -773,6 +813,62 @@ export function ArticleReader({
     }
   };
 
+  const renderToc = () => {
+    if (headings.length <= 1) return null;
+    return (
+      <nav
+        id="article-toc"
+        aria-label="Inhaltsverzeichnis"
+        className="aap-themed-card aap-shadow-panel my-5 max-w-md rounded-xl bg-[#0A0908]/92 px-4 py-3 scroll-mt-32 border border-black/80"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <ListTree className="h-3.5 w-3.5 text-[#5CD62E]" />
+            <span className="text-xs font-semibold text-[#F2EDE8]">Inhaltsverzeichnis</span>
+          </div>
+          <div className="flex items-center gap-2 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setTocPosition((p) => (p === 'inline' ? 'top' : 'inline'))}
+              title="Position wechseln: Im Text auf Infobox-Höhe oder oben als Leiste"
+              className="text-[#F2EDE8]/60 hover:text-[#5CD62E] cursor-pointer"
+            >
+              [{tocPosition === 'inline' ? 'Position: Im Text' : 'Position: Oben'}]
+            </button>
+            <button
+              type="button"
+              onClick={() => setTocExpanded((v) => !v)}
+              className="font-medium text-[#5CD62E] hover:underline cursor-pointer"
+            >
+              [{tocExpanded ? 'Ausblenden' : 'Anzeigen'}]
+            </button>
+          </div>
+        </div>
+        {tocExpanded && (
+          <ol className="mt-3 space-y-1.5 border-t border-black/80 pt-2.5 text-xs">
+            {headings.map((h, i) => (
+              <li
+                key={h.id}
+                className={
+                  h.level === 3
+                    ? 'pl-4 text-[#F2EDE8]/65'
+                    : 'font-semibold text-[#F2EDE8]'
+                }
+              >
+                <a
+                  href={`#${h.id}`}
+                  className="hover:text-[#5CD62E] hover:underline tabular-nums"
+                >
+                  {i + 1}. {h.text}
+                </a>
+              </li>
+            ))}
+          </ol>
+        )}
+      </nav>
+    );
+  };
+
   const renderSectionWithInfoboxes = (
     blocks: WikiBlock[],
     includeRelatedRail = false
@@ -786,12 +882,49 @@ export function ArticleReader({
       return <div className="flow-root">{bodyBlocks.map(renderBlock)}</div>;
     }
 
+    const maxInfoboxWidth = infoboxes.reduce(
+      (max, b) => Math.max(max, b.widthPx || 320),
+      320
+    );
+
+    const shouldEmbedToc = includeRelatedRail && headings.length > 1 && tocPosition === 'inline';
+
+    let leftColumnContent: React.ReactNode;
+    if (shouldEmbedToc) {
+      if (bodyBlocks.length > 0) {
+        const first = bodyBlocks[0];
+        const rest = bodyBlocks.slice(1);
+        leftColumnContent = (
+          <>
+            {renderBlock(first)}
+            {renderToc()}
+            {rest.map(renderBlock)}
+          </>
+        );
+      } else {
+        leftColumnContent = (
+          <>
+            {renderToc()}
+            {bodyBlocks.map(renderBlock)}
+          </>
+        );
+      }
+    } else {
+      leftColumnContent = bodyBlocks.map(renderBlock);
+    }
+
     return (
-      <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[1fr_320px]">
+      <div
+        style={{ '--infobox-col-width': `${maxInfoboxWidth}px` } as React.CSSProperties}
+        className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[1fr_var(--infobox-col-width,320px)]"
+      >
         <div className="order-2 flow-root min-w-0 lg:order-1">
-          {bodyBlocks.map(renderBlock)}
+          {leftColumnContent}
         </div>
-        <aside className="order-1 space-y-6 lg:order-2 lg:sticky lg:top-28">
+        <aside
+          style={{ width: `${maxInfoboxWidth}px`, maxWidth: '100%' }}
+          className="order-1 space-y-6 lg:order-2 lg:sticky lg:top-28"
+        >
           {infoboxes.map((box) => (
             <InfoboxCard
               key={box.id}
@@ -1054,48 +1187,9 @@ export function ArticleReader({
           )}
         </header>
 
-        {/* Collapsible Fandom-Style Inhaltsverzeichnis (TOC) */}
-        {headings.length > 1 && (
-          <nav
-            id="article-toc"
-            aria-label="Inhaltsverzeichnis"
-            className="aap-themed-card aap-shadow-panel my-6 max-w-md rounded-xl bg-[#0A0908]/90 px-4 py-3 scroll-mt-32"
-          >
-            <div className="flex items-center justify-between gap-4">
-              <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#F2EDE8]">
-                <ListTree className="h-3.5 w-3.5 text-[#5CD62E]" />
-                <span>Inhaltsverzeichnis</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setTocExpanded((v) => !v)}
-                className="text-xs font-medium text-[#5CD62E] hover:underline cursor-pointer"
-              >
-                [{tocExpanded ? 'Ausblenden' : 'Anzeigen'}]
-              </button>
-            </div>
-            {tocExpanded && (
-              <ol className="mt-3 space-y-1.5 border-t border-black/80 pt-2.5 text-xs">
-                {headings.map((h, i) => (
-                  <li
-                    key={h.id}
-                    className={
-                      h.level === 3
-                        ? 'pl-4 text-[#F2EDE8]/65'
-                        : 'font-semibold text-[#F2EDE8]'
-                    }
-                  >
-                    <a
-                      href={`#${h.id}`}
-                      className="hover:text-[#5CD62E] hover:underline tabular-nums"
-                    >
-                      {i + 1}. {h.text}
-                    </a>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </nav>
+        {/* Top-aligned Inhaltsverzeichnis (TOC) if chosen over inline */}
+        {headings.length > 1 && tocPosition === 'top' && (
+          <div className="my-6">{renderToc()}</div>
         )}
 
         {/* Pre-Spoiler Content */}
@@ -1142,6 +1236,57 @@ export function ArticleReader({
             )}
           </section>
         )}
+
+        {/* AAP Kanon-Flamme 🔥 Widget */}
+        <section className="aap-top-accent aap-themed-card aap-shadow-panel my-10 overflow-hidden rounded-2xl border border-[#C4170A]/35 bg-gradient-to-r from-[#170E0A]/95 via-[#0D0B0A]/95 to-[#15110B]/95 p-6 backdrop-blur-md">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-5">
+            <div className="flex items-center gap-4 text-center sm:text-left">
+              <div
+                className={`relative flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#0A0908] text-3xl transition-transform ${
+                  flameAnimating ? 'scale-125 rotate-6' : 'hover:scale-105'
+                }`}
+              >
+                <span className="select-none filter drop-shadow-[0_0_12px_rgba(240,113,94,0.6)]">
+                  🔥
+                </span>
+                {flameAnimating && (
+                  <span className="absolute inset-0 animate-ping rounded-2xl bg-[#C4170A]/30 pointer-events-none" />
+                )}
+              </div>
+              <div>
+                <div className="flex items-center justify-center sm:justify-start gap-2">
+                  <span className="font-display italic text-2xl font-bold text-[#F2EDE8] tabular-nums">
+                    {localFlames}
+                  </span>
+                  <span className="font-display italic text-lg font-semibold text-[#F0715E]">
+                    {localFlames === 1 ? 'Kanon-Flamme' : 'Kanon-Flammen'}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-[#F2EDE8]/68">
+                  {hasFlamed
+                    ? 'Du hast dieser Seite eine Flamme gewidmet! Klicke erneut, um mehr Energie hinzuzufügen.'
+                    : 'Zolle diesem Eintrag Respekt und entzünde eine Flamme für die Community.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-center sm:items-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleGiveFlame}
+                className="aap-shadow-control inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#C4170A] to-[#D97706] px-5 py-2.5 text-xs font-bold text-white transition-all hover:scale-105 hover:shadow-[0_0_24px_rgba(196,23,10,0.4)] active:scale-95 cursor-pointer"
+              >
+                <span className="text-base select-none">🔥</span>
+                <span>{hasFlamed ? 'Flamme weiter anfachen (+1)' : 'Flamme entzünden (+1)'}</span>
+              </button>
+              {flameToast && (
+                <span className="text-[11px] font-semibold text-[#5CD62E] animate-fade-in">
+                  {flameToast}
+                </span>
+              )}
+            </div>
+          </div>
+        </section>
 
         {/* Backlinks */}
         {backlinks.length > 0 && (

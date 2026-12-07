@@ -617,6 +617,10 @@ export function BlockEditor({
   ) => {
     const nextTitle =
       result.title && (!title.trim() || isNewPage) ? result.title : title;
+    const nextSubtitle =
+      result.subtitle && (!subtitle.trim() || isNewPage) ? result.subtitle : subtitle;
+    const nextSummary =
+      result.summary && (!summary.trim() || isNewPage) ? result.summary : summary;
     const nextType = result.pageType && isNewPage ? result.pageType : pageType;
     const nextCats =
       result.categories.length > 0
@@ -626,6 +630,8 @@ export function BlockEditor({
       importMode === 'replace' ? result.blocks : [...blocks, ...result.blocks];
 
     setTitle(nextTitle);
+    setSubtitle(nextSubtitle);
+    setSummary(nextSummary);
     setPageType(nextType);
     setSelectedCategories(nextCats);
     setBlocks(nextBlocks);
@@ -824,6 +830,23 @@ export function BlockEditor({
           className="aap-shadow-inset w-full rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]/80"
         />
       </div>
+
+      <label className="block text-[#F2EDE8]/70">
+        Infobox-Breite: <span className="font-mono text-[#5CD62E]">{box.widthPx || 320}px</span>
+        <input
+          type="range"
+          min={260}
+          max={480}
+          step={20}
+          value={box.widthPx || 320}
+          onChange={(e) =>
+            updateBlock(box.id, (b) =>
+              b.type === 'infobox' ? { ...b, widthPx: Number(e.target.value) } : b
+            )
+          }
+          className="mt-1 w-full accent-[#4AB91E]"
+        />
+      </label>
 
       {/* Infobox Image Tabs */}
       <div className="border-t border-black/80 pt-2.5 space-y-2">

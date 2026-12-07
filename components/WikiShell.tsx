@@ -152,14 +152,40 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   const { user, token, isLoggedIn, role, canEdit, canCreate } = useWikiAuth();
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [db, setDb] = useState<WikiDatabase>(initialDb);
-  const [view, setView] = useState<ActiveView>('home');
+  const [activeSlug, setActiveSlug] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const p = params.get('page');
+      if (p) return p;
+    }
+    return initialDb.pages[0]?.slug || 'rodriguez-sanchez';
+  });
+
+  const [view, setView] = useState<ActiveView>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('page')) return 'article';
+      const v = params.get('view') as ActiveView | null;
+      if (v) return v;
+    }
+    return 'home';
+  });
+
+  // Guests only see published articles; logged-in collective admins see drafts as well
+  const visiblePages = useMemo(() => {
+    if (isLoggedIn) return db.pages;
+    return db.pages.filter((p) => p.status === 'published');
+  }, [db.pages, isLoggedIn]);
+
+  const activePage = useMemo(
+    () => visiblePages.find((p) => p.slug === activeSlug) || visiblePages[0],
+    [visiblePages, activeSlug]
+  );
+
   const [commandTab, setCommandTab] = useState<CommandCenterTab>('storage');
   const [serverStorageConnected, setServerStorageConnected] = useState(false);
   const [serverStats, setServerStats] = useState<ServerStatsState | null>(null);
 
-  const [activeSlug, setActiveSlug] = useState<string>(
-    initialDb.pages[0]?.slug || 'rodriguez-sanchez'
-  );
   const [editingDraft, setEditingDraft] = useState<{
     page: WikiPage;
     isNew: boolean;
@@ -273,6 +299,65 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     };
   }, []);
 
+  // Address Bar popstate listener for back/forward browser navigation
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const urlPage = params.get('page');
+      const urlView = params.get('view') as ActiveView | null;
+      if (urlPage) {
+        const found = db.pages.find((p) => p.slug === urlPage);
+        if (found) {
+          setActiveSlug(found.slug);
+          setView('article');
+        }
+      } else if (urlView) {
+        setView(urlView);
+      } else {
+        setView('home');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [db.pages]);
+
+  // Sync address bar URL and title when view or activePage changes
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const baseTitle = 'AAP Kanon Wiki';
+
+    if (view === 'article' && activePage) {
+      const pageUrl = `?page=${encodeURIComponent(activePage.slug)}`;
+      if (window.location.search !== pageUrl) {
+        window.history.pushState({ view: 'article', slug: activePage.slug }, '', pageUrl);
+      }
+      document.title = `${activePage.title} | ${baseTitle}`;
+    } else if (view === 'home') {
+      if (window.location.search) {
+        window.history.pushState({ view: 'home' }, '', window.location.pathname);
+      }
+      document.title = `${baseTitle} - ${resolvedSiteConfig.heroSubheadline || 'Austrian Anime Productions Kanon Wiki'}`;
+    } else {
+      const viewUrl = `?view=${view}`;
+      if (window.location.search !== viewUrl) {
+        window.history.pushState({ view }, '', viewUrl);
+      }
+      const viewTitleMap: Record<string, string> = {
+        articles: 'Alle Artikel',
+        categories: 'Kategorien & Portale',
+        map: 'Interaktive Karte',
+        graph: 'Lore-Netzwerk',
+        command: 'Kollektiv-Kommandozentrale',
+        editor: 'Artikel-Editor',
+      };
+      document.title = `${viewTitleMap[view] || view} | ${baseTitle}`;
+    }
+  }, [view, activePage, resolvedSiteConfig]);
+
   const persistDb = (nextDb: WikiDatabase) => {
     setDb(nextDb);
     storageAdapter.saveDatabase(nextDb);
@@ -298,18 +383,29 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     }
   };
 
+  const handleFlamePage = (slug: string): number => {
+    let nextCount = 1;
+    setDb((prevDb) => {
+      const nextPages = prevDb.pages.map((p) => {
+        if (p.slug === slug) {
+          nextCount = (p.flames || 0) + 1;
+          return { ...p, flames: nextCount };
+        }
+        return p;
+      });
+      const updated = { ...prevDb, pages: nextPages };
+      persistDb(updated);
+      return updated;
+    });
+    return nextCount;
+  };
+
   const showToast = (msg: string) => {
     setNoticeBanner(msg);
     setTimeout(() => {
       setNoticeBanner((cur) => (cur === msg ? null : cur));
     }, 3500);
   };
-
-  // Guests only see published articles; logged-in collective admins see drafts as well
-  const visiblePages = useMemo(() => {
-    if (isLoggedIn) return db.pages;
-    return db.pages.filter((p) => p.status === 'published');
-  }, [db.pages, isLoggedIn]);
 
   const knownSlugs = useMemo(() => {
     const map = new Map<string, string>();
@@ -318,11 +414,6 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     }
     return map;
   }, [visiblePages]);
-
-  const activePage = useMemo(
-    () => visiblePages.find((p) => p.slug === activeSlug) || visiblePages[0],
-    [visiblePages, activeSlug]
-  );
 
   const globalSearchResults = useMemo(() => {
     const q = globalQuery.trim().toLowerCase();
@@ -1383,6 +1474,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
           {view === 'article' && activePage && (
             <ArticleReader
+              key={activePage.slug}
               page={activePage}
               allPages={visiblePages}
               hotspotMaps={db.hotspotMaps}
@@ -1392,6 +1484,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               onEditPage={canEdit ? () => startEditPage(activePage) : undefined}
               onRestoreRevision={canEdit ? handleRestoreRevision : undefined}
               onNavigatePage={navigateToPage}
+              onFlamePage={handleFlamePage}
               onNavigateCategory={(catName) => {
                 setSelectedCategory(catName);
                 navigateToView('categories');

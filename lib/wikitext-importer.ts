@@ -156,6 +156,8 @@ function parseInfobox(rawTemplate: string): WikiBlock {
 
 export interface ImportedWikitextResult {
   title?: string;
+  subtitle?: string;
+  summary?: string;
   pageType: WikiPageType;
   categories: string[];
   blocks: WikiBlock[];
@@ -165,6 +167,8 @@ export function importFandomWikitext(raw: string): ImportedWikitextResult {
   const blocks: WikiBlock[] = [];
   const categories: string[] = [];
   let inferredTitle: string | undefined;
+  let inferredSubtitle: string | undefined;
+  let inferredSummary: string | undefined;
 
   // Normalize line endings and extract categories first
   let cleaned = raw.replace(/\r\n/g, '\n');
@@ -176,8 +180,24 @@ export function importFandomWikitext(raw: string): ImportedWikitextResult {
     return '';
   });
 
-  // Extract multiline {{Infobox...}} blocks via balanced brace scan
-  const tokens: { type: 'infobox' | 'gallery' | 'text'; content: string }[] = [];
+  // Extract explicit {{Zusammenfassung|...}} or {{Summary|...}}
+  cleaned = cleaned.replace(/\{\{(?:Zusammenfassung|Summary)\s*\|\s*([^}]+)\}\}/gi, (_, sum: string) => {
+    if (!inferredSummary) {
+      inferredSummary = normalizeInlineSyntax(sum);
+    }
+    return '';
+  });
+
+  // Extract explicit {{Untertitel|...}} or {{Subtitle|...}}
+  cleaned = cleaned.replace(/\{\{(?:Untertitel|Subtitle)\s*\|\s*([^}]+)\}\}/gi, (_, sub: string) => {
+    if (!inferredSubtitle) {
+      inferredSubtitle = normalizeInlineSyntax(sub);
+    }
+    return '';
+  });
+
+  // Extract multiline {{Infobox...}}, {{Zitat...}}, {{Notiz...}}, and <gallery> blocks
+  const tokens: { type: 'infobox' | 'gallery' | 'quote' | 'callout' | 'text'; content: string }[] = [];
   let cursor = 0;
 
   while (cursor < cleaned.length) {
@@ -192,8 +212,7 @@ export function importFandomWikitext(raw: string): ImportedWikitextResult {
       break;
     }
 
-    const useInfobox =
-      hasInfobox && (!hasGallery || nextInfobox < nextGallery);
+    const useInfobox = hasInfobox && (!hasGallery || nextInfobox < nextGallery);
 
     if (useInfobox) {
       if (nextInfobox > cursor) {
@@ -214,10 +233,15 @@ export function importFandomWikitext(raw: string): ImportedWikitextResult {
         }
       }
       const tpl = cleaned.slice(nextInfobox, end);
-      if (tpl.toLowerCase().includes('infobox')) {
+      const lower = tpl.toLowerCase();
+      if (lower.includes('infobox')) {
         tokens.push({ type: 'infobox', content: tpl });
-      } else if (tpl.toLowerCase().includes('einführung')) {
-        // Skip template tag marker, keep following text
+      } else if (lower.startsWith('{{zitat') || lower.startsWith('{{quote')) {
+        tokens.push({ type: 'quote', content: tpl });
+      } else if (lower.startsWith('{{hinweis') || lower.startsWith('{{notiz') || lower.startsWith('{{callout')) {
+        tokens.push({ type: 'callout', content: tpl });
+      } else if (lower.includes('einführung')) {
+        // Skip template marker tag
       } else {
         tokens.push({ type: 'text', content: tpl });
       }
@@ -245,12 +269,58 @@ export function importFandomWikitext(raw: string): ImportedWikitextResult {
       if (!inferredTitle && box.type === 'infobox' && box.title !== 'Infobox') {
         inferredTitle = box.title;
       }
+      if (box.type === 'infobox') {
+        // Infer subtitle from alias/known as field if not already set
+        if (!inferredSubtitle) {
+          const aliasFld = box.fields.find(
+            (f) =>
+              /alias|spitzname|auch\s*bekannt\s*als|bezeichnung|titel/i.test(f.key)
+          );
+          if (aliasFld && aliasFld.value) {
+            inferredSubtitle = aliasFld.value.replace(/\[\[|\]\]/g, '');
+          }
+        }
+      }
       blocks.push(box);
+      continue;
+    }
+
+    if (token.type === 'quote') {
+      const stripped = token.content.slice(2, -2).trim();
+      const parts = stripped.split('|').slice(1).map((s) => s.trim());
+      const quoteText = parts[0] || '';
+      const attribution = parts[1] || undefined;
+      if (quoteText) {
+        blocks.push({
+          id: uid('quote'),
+          type: 'quote',
+          text: normalizeInlineSyntax(quoteText),
+          attribution: attribution ? normalizeInlineSyntax(attribution) : undefined,
+        });
+      }
+      continue;
+    }
+
+    if (token.type === 'callout') {
+      const stripped = token.content.slice(2, -2).trim();
+      const parts = stripped.split('|').slice(1).map((s) => s.trim());
+      const calloutTitle = parts.length > 1 ? parts[0] : 'Kanon-Hinweis';
+      const calloutText = parts.length > 1 ? parts[1] : parts[0] || '';
+      if (calloutText) {
+        blocks.push({
+          id: uid('callout'),
+          type: 'callout',
+          kind: 'note',
+          title: calloutTitle,
+          text: normalizeInlineSyntax(calloutText),
+        });
+      }
       continue;
     }
 
     if (token.type === 'gallery') {
       const isSlideshow = /type\s*=\s*["']?slideshow/i.test(token.content);
+      const isRing = /type\s*=\s*["']?rotation|type\s*=\s*["']?ring/i.test(token.content);
       const inner = token.content
         .replace(/<gallery[^>]*>/i, '')
         .replace(/<\/gallery>/i, '')
@@ -276,7 +346,7 @@ export function importFandomWikitext(raw: string): ImportedWikitextResult {
         blocks.push({
           id: uid('gallery'),
           type: 'gallery',
-          mode: isSlideshow ? 'slideshow' : 'grid',
+          mode: isRing ? 'ring' : isSlideshow ? 'slideshow' : 'grid',
           items,
         });
       }
@@ -286,6 +356,7 @@ export function importFandomWikitext(raw: string): ImportedWikitextResult {
     // Process plain text lines
     const lines = token.content.split('\n');
     let listBuffer: string[] = [];
+    let seenFirstHeading = false;
 
     const flushList = () => {
       if (listBuffer.length > 0) {
@@ -309,6 +380,7 @@ export function importFandomWikitext(raw: string): ImportedWikitextResult {
       // Spoiler heading detection
       if (/^==\s*Spoilerwarnung\s*==$/i.test(line)) {
         flushList();
+        seenFirstHeading = true;
         blocks.push({
           id: uid('spoiler'),
           type: 'spoiler',
@@ -322,6 +394,7 @@ export function importFandomWikitext(raw: string): ImportedWikitextResult {
       const h3Match = line.match(/^===\s*(.+?)\s*===$/);
       if (h3Match) {
         flushList();
+        seenFirstHeading = true;
         blocks.push({
           id: uid('h3'),
           type: 'heading',
@@ -334,6 +407,7 @@ export function importFandomWikitext(raw: string): ImportedWikitextResult {
       const h2Match = line.match(/^==\s*(.+?)\s*==$/);
       if (h2Match) {
         flushList();
+        seenFirstHeading = true;
         blocks.push({
           id: uid('h2'),
           type: 'heading',
@@ -346,6 +420,7 @@ export function importFandomWikitext(raw: string): ImportedWikitextResult {
       const h1Match = line.match(/^=\s*(.+?)\s*=$/);
       if (h1Match) {
         flushList();
+        seenFirstHeading = true;
         blocks.push({
           id: uid('h1'),
           type: 'heading',
@@ -395,10 +470,17 @@ export function importFandomWikitext(raw: string): ImportedWikitextResult {
         continue;
       }
 
+      const cleanParagraph = normalizeInlineSyntax(line);
+
+      // Extract leading summary if before any heading and not set yet
+      if (!seenFirstHeading && !inferredSummary && cleanParagraph.length > 25) {
+        inferredSummary = cleanParagraph.replace(/\*\*/g, '').slice(0, 280);
+      }
+
       blocks.push({
         id: uid('p'),
         type: 'paragraph',
-        text: normalizeInlineSyntax(line),
+        text: cleanParagraph,
       });
     }
 
@@ -415,6 +497,8 @@ export function importFandomWikitext(raw: string): ImportedWikitextResult {
 
   return {
     title: inferredTitle,
+    subtitle: inferredSubtitle,
+    summary: inferredSummary,
     pageType,
     categories,
     blocks,

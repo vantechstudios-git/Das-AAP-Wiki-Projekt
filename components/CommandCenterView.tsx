@@ -103,9 +103,16 @@ const ICON_OPTIONS: { value: HeaderNavIcon | 'clock'; label: string }[] = [
 
 const CRYSTAL_TONE_OPTIONS: { value: CrystalTone; label: string; swatch: string }[] = [
   { value: 'emerald', label: 'Smaragdgrün', swatch: '#4AB91E' },
-  { value: 'crimson', label: 'Rubinrot', swatch: '#C4170A' },
+  { value: 'crimson', label: 'Karminrot', swatch: '#C4170A' },
   { value: 'amber', label: 'Bernstein', swatch: '#D97706' },
-  { value: 'jade', label: 'Tiefgrün', swatch: '#10B981' },
+  { value: 'jade', label: 'Jadegrün', swatch: '#10B981' },
+  { value: 'sapphire', label: 'Saphirblau', swatch: '#2563EB' },
+  { value: 'amethyst', label: 'Amethystviolett', swatch: '#9333EA' },
+  { value: 'ruby', label: 'Rubinrot', swatch: '#E11D48' },
+  { value: 'cyan', label: 'Kristall-Cyan', swatch: '#06B6D4' },
+  { value: 'plasma', label: 'Plasmaviolett', swatch: '#C026D3' },
+  { value: 'obsidian', label: 'Obsidian', swatch: '#64748B' },
+  { value: 'gold', label: 'Reingold', swatch: '#EAB308' },
 ];
 
 function formatBytes(bytes: number): string {

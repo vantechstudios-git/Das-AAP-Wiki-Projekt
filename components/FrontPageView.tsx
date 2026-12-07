@@ -128,37 +128,100 @@ const TONE_PALETTE: Record<
     core: '#4AB91E',
     facetLight: '#8CF464',
     facetMid: '#2D8A1A',
-    facetDark: '#123A12',
-    borderHover: 'hover:border-[#4AB91E]/65',
-    glow: 'group-hover:shadow-[0_18px_48px_rgba(74,185,30,0.22)]',
+    facetDark: '#0D270A',
+    borderHover: 'hover:border-[#4AB91E]',
+    glow: 'group-hover:shadow-[0_0_40px_rgba(74,185,30,0.55)]',
     badgeText: 'text-[#5CD62E]',
   },
   crimson: {
     core: '#C4170A',
     facetLight: '#FF6B5B',
     facetMid: '#8F130B',
-    facetDark: '#3A0908',
-    borderHover: 'hover:border-[#C4170A]/70',
-    glow: 'group-hover:shadow-[0_18px_48px_rgba(196,23,10,0.24)]',
+    facetDark: '#2B0706',
+    borderHover: 'hover:border-[#C4170A]',
+    glow: 'group-hover:shadow-[0_0_40px_rgba(196,23,10,0.55)]',
     badgeText: 'text-[#F0715E]',
   },
   amber: {
     core: '#D97706',
     facetLight: '#FCD34D',
     facetMid: '#B45309',
-    facetDark: '#451A03',
-    borderHover: 'hover:border-amber-500/65',
-    glow: 'group-hover:shadow-[0_18px_48px_rgba(217,119,6,0.22)]',
-    badgeText: 'text-amber-400',
+    facetDark: '#361502',
+    borderHover: 'hover:border-amber-400',
+    glow: 'group-hover:shadow-[0_0_40px_rgba(217,119,6,0.55)]',
+    badgeText: 'text-amber-300',
   },
   jade: {
     core: '#10B981',
     facetLight: '#6EE7B7',
     facetMid: '#047857',
-    facetDark: '#064E3B',
-    borderHover: 'hover:border-emerald-400/65',
-    glow: 'group-hover:shadow-[0_18px_48px_rgba(16,185,129,0.22)]',
+    facetDark: '#04382B',
+    borderHover: 'hover:border-emerald-400',
+    glow: 'group-hover:shadow-[0_0_40px_rgba(16,185,129,0.55)]',
     badgeText: 'text-emerald-300',
+  },
+  sapphire: {
+    core: '#2563EB',
+    facetLight: '#93C5FD',
+    facetMid: '#1D4ED8',
+    facetDark: '#0B1E48',
+    borderHover: 'hover:border-blue-400',
+    glow: 'group-hover:shadow-[0_0_40px_rgba(37,99,235,0.55)]',
+    badgeText: 'text-blue-300',
+  },
+  amethyst: {
+    core: '#9333EA',
+    facetLight: '#D8B4FE',
+    facetMid: '#7E22CE',
+    facetDark: '#26064A',
+    borderHover: 'hover:border-purple-400',
+    glow: 'group-hover:shadow-[0_0_40px_rgba(147,51,234,0.55)]',
+    badgeText: 'text-purple-300',
+  },
+  ruby: {
+    core: '#E11D48',
+    facetLight: '#FDA4AF',
+    facetMid: '#BE123C',
+    facetDark: '#3D0414',
+    borderHover: 'hover:border-rose-400',
+    glow: 'group-hover:shadow-[0_0_40px_rgba(225,29,72,0.55)]',
+    badgeText: 'text-rose-300',
+  },
+  cyan: {
+    core: '#06B6D4',
+    facetLight: '#67E8F9',
+    facetMid: '#0E7490',
+    facetDark: '#052A38',
+    borderHover: 'hover:border-cyan-300',
+    glow: 'group-hover:shadow-[0_0_40px_rgba(6,182,212,0.55)]',
+    badgeText: 'text-cyan-300',
+  },
+  plasma: {
+    core: '#C026D3',
+    facetLight: '#F0ABFC',
+    facetMid: '#A21CAF',
+    facetDark: '#380B42',
+    borderHover: 'hover:border-fuchsia-400',
+    glow: 'group-hover:shadow-[0_0_40px_rgba(192,38,211,0.55)]',
+    badgeText: 'text-fuchsia-300',
+  },
+  obsidian: {
+    core: '#64748B',
+    facetLight: '#CBD5E1',
+    facetMid: '#334155',
+    facetDark: '#0B0F19',
+    borderHover: 'hover:border-slate-300',
+    glow: 'group-hover:shadow-[0_0_40px_rgba(100,116,139,0.55)]',
+    badgeText: 'text-slate-300',
+  },
+  gold: {
+    core: '#EAB308',
+    facetLight: '#FEF08A',
+    facetMid: '#CA8A04',
+    facetDark: '#3B2303',
+    borderHover: 'hover:border-yellow-300',
+    glow: 'group-hover:shadow-[0_0_40px_rgba(234,179,8,0.55)]',
+    badgeText: 'text-yellow-300',
   },
 };
 
@@ -185,57 +248,180 @@ function CrystalIconGlyph({ icon, className }: { icon: CrystalPortalNode['icon']
   }
 }
 
-function CrystalPrismShard({ tone, variantIndex }: { tone: CrystalTone; variantIndex: number }) {
-  const palette = TONE_PALETTE[tone] || TONE_PALETTE.emerald;
-  // Subtle geometric variation across crystal cards so each shard feels like a distinct relic
-  const rotated = variantIndex % 2 === 1;
+function FreeStandingCrystal({
+  crystal,
+  idx,
+  style,
+  className = '',
+  onClick,
+}: {
+  crystal: CrystalPortalNode;
+  idx: number;
+  style?: React.CSSProperties;
+  className?: string;
+  onClick: () => void;
+}) {
+  const palette = TONE_PALETTE[crystal.tone] || TONE_PALETTE.emerald;
 
   return (
-    <svg
-      viewBox="0 0 80 96"
-      aria-hidden="true"
-      className={`h-16 w-14 shrink-0 drop-shadow-[0_6px_18px_rgba(0,0,0,0.65)] transition-transform duration-300 group-hover:scale-105 ${
-        rotated ? 'rotate-[4deg]' : '-rotate-[3deg]'
-      }`}
+    <button
+      type="button"
+      onClick={onClick}
+      style={style}
+      className={`group relative z-20 flex h-[100px] w-[250px] xl:w-[275px] items-center text-left select-none transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer ${className}`}
     >
-      {/* Outer Shadow / Aura */}
-      <polygon
-        points="40,4 68,26 62,74 40,92 18,74 12,26"
-        fill={palette.facetDark}
-        stroke={palette.facetLight}
-        strokeOpacity="0.45"
-        strokeWidth="1.2"
+      {/* Radiant crystal aura glowing directly from the freestanding gemstone */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-2 rounded-full opacity-25 blur-xl transition-all duration-500 group-hover:opacity-70 group-hover:blur-2xl"
+        style={{
+          background: `radial-gradient(circle, ${palette.core} 0%, transparent 70%)`,
+        }}
       />
-      {/* Top-Left Highlight Facet */}
-      <polygon points="40,4 12,26 40,44" fill={palette.facetLight} fillOpacity="0.82" />
-      {/* Top-Right Mid Facet */}
-      <polygon points="40,4 68,26 40,44" fill={palette.core} fillOpacity="0.92" />
-      {/* Center Core Shard */}
-      <polygon points="40,44 68,26 62,74 40,62" fill={palette.facetMid} fillOpacity="0.95" />
-      <polygon points="40,44 12,26 18,74 40,62" fill={palette.core} fillOpacity="0.72" />
-      {/* Bottom Apex Facets */}
-      <polygon points="40,62 62,74 40,92" fill={palette.facetDark} fillOpacity="0.96" />
-      <polygon points="40,62 18,74 40,92" fill={palette.facetMid} fillOpacity="0.85" />
-      {/* Specular Ridge Lines */}
-      <line
-        x1="40"
-        y1="4"
-        x2="40"
-        y2="92"
-        stroke="#FFFFFF"
-        strokeOpacity="0.35"
-        strokeWidth="0.9"
-      />
-      <line
-        x1="12"
-        y1="26"
-        x2="68"
-        y2="26"
-        stroke="#FFFFFF"
-        strokeOpacity="0.22"
-        strokeWidth="0.75"
-      />
-    </svg>
+
+      {/* Standalone Cut Gemstone Silhouette SVG - Zero panel behind! */}
+      <svg
+        viewBox="0 0 280 100"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full drop-shadow-[0_12px_28px_rgba(0,0,0,0.85)] filter"
+      >
+        <defs>
+          <linearGradient id={`crystalGrad-${crystal.id}-${idx}`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor={palette.facetLight} stopOpacity="0.32" />
+            <stop offset="35%" stopColor={palette.core} stopOpacity="0.42" />
+            <stop offset="70%" stopColor={palette.facetMid} stopOpacity="0.75" />
+            <stop offset="100%" stopColor={palette.facetDark} stopOpacity="0.96" />
+          </linearGradient>
+          <linearGradient id={`innerFacet-${crystal.id}-${idx}`} x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor={palette.facetDark} stopOpacity="0.95" />
+            <stop offset="50%" stopColor={palette.facetMid} stopOpacity="0.45" />
+            <stop offset="100%" stopColor={palette.facetDark} stopOpacity="0.95" />
+          </linearGradient>
+        </defs>
+
+        {/* Outer Crystal Facet Silhouette */}
+        <polygon
+          points="24,4 256,4 276,50 256,96 24,96 4,50"
+          fill={`url(#crystalGrad-${crystal.id}-${idx})`}
+          stroke={palette.facetLight}
+          strokeWidth="1.6"
+          strokeOpacity="0.8"
+          className="transition-all duration-300 group-hover:stroke-opacity-100"
+        />
+
+        {/* Top Bevel Facet */}
+        <polygon
+          points="24,4 256,4 242,20 38,20"
+          fill={palette.facetLight}
+          fillOpacity="0.25"
+        />
+        {/* Top-Left Point Bevel */}
+        <polygon
+          points="4,50 24,4 38,20 22,50"
+          fill={palette.facetLight}
+          fillOpacity="0.48"
+        />
+        {/* Bottom Bevel Facet */}
+        <polygon
+          points="24,96 256,96 242,80 38,80"
+          fill={palette.facetDark}
+          fillOpacity="0.88"
+        />
+        {/* Bottom-Right Apex Bevel */}
+        <polygon
+          points="256,96 276,50 258,50 242,80"
+          fill={palette.facetDark}
+          fillOpacity="0.95"
+        />
+        {/* Top-Right Apex Bevel */}
+        <polygon
+          points="256,4 276,50 258,50 242,20"
+          fill={palette.core}
+          fillOpacity="0.65"
+        />
+        {/* Bottom-Left Point Bevel */}
+        <polygon
+          points="4,50 24,96 38,80 22,50"
+          fill={palette.facetMid}
+          fillOpacity="0.55"
+        />
+
+        {/* Center Crystal Table (Facet directly holding the text) */}
+        <polygon
+          points="38,20 242,20 258,50 242,80 38,80 22,50"
+          fill={`url(#innerFacet-${crystal.id}-${idx})`}
+          stroke={palette.core}
+          strokeWidth="1"
+          strokeOpacity="0.55"
+        />
+
+        {/* Specular Ridge Highlights */}
+        <line
+          x1="24"
+          y1="4"
+          x2="256"
+          y2="4"
+          stroke="#FFFFFF"
+          strokeWidth="1.2"
+          strokeOpacity="0.65"
+        />
+        <line
+          x1="4"
+          y1="50"
+          x2="276"
+          y2="50"
+          stroke={palette.facetLight}
+          strokeWidth="0.8"
+          strokeOpacity="0.38"
+        />
+        <line
+          x1="38"
+          y1="20"
+          x2="242"
+          y2="20"
+          stroke="#FFFFFF"
+          strokeWidth="0.8"
+          strokeOpacity="0.45"
+        />
+      </svg>
+
+      {/* Engraved Typography directly ON the Crystal Body */}
+      <div className="relative z-10 flex w-full items-center justify-between px-6 py-2.5">
+        <div className="min-w-0 flex-1 pr-1.5">
+          {/* Badge & Icon */}
+          <div className="flex items-center gap-1.5">
+            <span
+              className="flex h-4.5 w-4.5 items-center justify-center rounded-full text-white shadow-sm"
+              style={{ background: palette.core }}
+            >
+              <CrystalIconGlyph icon={crystal.icon} className="h-2.5 w-2.5" />
+            </span>
+            {crystal.badge && (
+              <span
+                className={`truncate text-[9px] font-bold tracking-[0.2em] uppercase filter drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] ${palette.badgeText}`}
+              >
+                {crystal.badge}
+              </span>
+            )}
+          </div>
+
+          {/* Title directly embossed on crystal */}
+          <h2 className="mt-0.5 truncate font-display italic text-[16.5px] font-bold leading-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] group-hover:text-amber-100">
+            {crystal.title}
+          </h2>
+
+          {/* Subtitle */}
+          <p className="mt-0.5 line-clamp-1 text-[10.5px] leading-tight text-[#F2EDE8]/80 drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+            {crystal.subtitle}
+          </p>
+        </div>
+
+        <ArrowRight
+          className={`h-4 w-4 shrink-0 opacity-70 transition-all duration-300 group-hover:translate-x-1 group-hover:opacity-100 ${palette.badgeText}`}
+        />
+      </div>
+    </button>
   );
 }
 
@@ -576,64 +762,29 @@ export function FrontPageView({
 
                     {heroCoreContent}
 
-                    {/* Orbital Crystal Shards arranged in a Circle */}
+                    {/* Orbital Free-Standing Crystals (No panels behind them!) */}
                     {crystals.map((crystal, idx) => {
-                      const palette = TONE_PALETTE[crystal.tone] || TONE_PALETTE.emerald;
                       const angle = (idx / count) * Math.PI * 2 - Math.PI / 2;
                       const leftPct = 50 + Math.cos(angle) * rx;
                       const topPct = 50 + Math.sin(angle) * ry;
 
                       return (
-                        <button
+                        <FreeStandingCrystal
                           key={crystal.id}
-                          type="button"
-                          onClick={() => handleCrystalClick(crystal)}
+                          crystal={crystal}
+                          idx={idx}
                           style={{
                             left: `${leftPct.toFixed(2)}%`,
                             top: `${topPct.toFixed(2)}%`,
                           }}
-                          className={`aap-shadow-panel group absolute z-20 flex w-[235px] xl:w-[255px] -translate-x-1/2 -translate-y-1/2 items-center gap-3 overflow-hidden rounded-2xl bg-[#131110]/92 p-3.5 text-left backdrop-blur-md transition-all duration-300 hover:scale-[1.04] hover:bg-[#181412] cursor-pointer ${palette.borderHover} ${palette.glow}`}
-                        >
-                          <div
-                            aria-hidden="true"
-                            className="pointer-events-none absolute -top-8 -right-8 h-24 w-24 rounded-full opacity-20 blur-2xl transition-opacity group-hover:opacity-45"
-                            style={{ background: palette.core }}
-                          />
-
-                          <CrystalPrismShard tone={crystal.tone} variantIndex={idx} />
-
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <CrystalIconGlyph
-                                icon={crystal.icon}
-                                className={`h-3 w-3 shrink-0 ${palette.badgeText}`}
-                              />
-                              {crystal.badge && (
-                                <span
-                                  className={`truncate text-[9px] font-semibold tracking-[0.18em] uppercase ${palette.badgeText}`}
-                                >
-                                  {crystal.badge}
-                                </span>
-                              )}
-                            </div>
-
-                            <h2 className="mt-0.5 truncate font-display italic text-lg font-semibold leading-tight text-[#F2EDE8] group-hover:text-white">
-                              {crystal.title}
-                            </h2>
-                            <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[#F2EDE8]/62">
-                              {crystal.subtitle}
-                            </p>
-                          </div>
-
-                          <ArrowRight
-                            className={`h-3.5 w-3.5 shrink-0 opacity-45 transition-all group-hover:translate-x-0.5 group-hover:opacity-100 ${palette.badgeText}`}
-                          />
-                        </button>
+                          className="absolute -translate-x-1/2 -translate-y-1/2"
+                          onClick={() => handleCrystalClick(crystal)}
+                        />
                       );
                     })}
                   </div>
 
-                  {/* Mobile / Tablet Fallback: Hero Core + Crystal Grid */}
+                  {/* Mobile / Tablet Fallback: Hero Core + Free-Standing Crystal Grid */}
                   <div className="space-y-8 lg:hidden">
                     {heroCoreContent}
 
@@ -647,53 +798,16 @@ export function FrontPageView({
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        {crystals.map((crystal, idx) => {
-                          const palette = TONE_PALETTE[crystal.tone] || TONE_PALETTE.emerald;
-                          return (
-                            <button
-                              key={crystal.id}
-                              type="button"
-                              onClick={() => handleCrystalClick(crystal)}
-                              className={`aap-shadow-panel group relative flex items-center gap-4 overflow-hidden rounded-2xl bg-[#131110]/90 p-4 text-left backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#181412] cursor-pointer ${palette.borderHover} ${palette.glow}`}
-                            >
-                              <div
-                                aria-hidden="true"
-                                className="pointer-events-none absolute -top-10 -right-10 h-32 w-32 rounded-full opacity-20 blur-2xl transition-opacity group-hover:opacity-45"
-                                style={{ background: palette.core }}
-                              />
-
-                              <CrystalPrismShard tone={crystal.tone} variantIndex={idx} />
-
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2">
-                                  <CrystalIconGlyph
-                                    icon={crystal.icon}
-                                    className={`h-3.5 w-3.5 shrink-0 ${palette.badgeText}`}
-                                  />
-                                  {crystal.badge && (
-                                    <span
-                                      className={`text-[10px] font-semibold tracking-[0.2em] uppercase ${palette.badgeText}`}
-                                    >
-                                      {crystal.badge}
-                                    </span>
-                                  )}
-                                </div>
-
-                                <h2 className="mt-1 font-display italic text-xl font-semibold leading-tight text-[#F2EDE8] group-hover:text-white">
-                                  {crystal.title}
-                                </h2>
-                                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#F2EDE8]/62">
-                                  {crystal.subtitle}
-                                </p>
-                              </div>
-
-                              <ArrowRight
-                                className={`h-4 w-4 shrink-0 opacity-45 transition-all group-hover:translate-x-1 group-hover:opacity-100 ${palette.badgeText}`}
-                              />
-                            </button>
-                          );
-                        })}
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 justify-items-center">
+                        {crystals.map((crystal, idx) => (
+                          <FreeStandingCrystal
+                            key={crystal.id}
+                            crystal={crystal}
+                            idx={idx}
+                            className="w-full max-w-[320px]"
+                            onClick={() => handleCrystalClick(crystal)}
+                          />
+                        ))}
                       </div>
                     </div>
                   </div>

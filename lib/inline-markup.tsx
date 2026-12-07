@@ -11,15 +11,49 @@ interface InlineMarkupProps {
   onNavigatePage: (slug: string, missingTitle?: string) => void;
 }
 
+const COLOR_PRESETS: Record<string, string> = {
+  gruen: '#4AB91E',
+  green: '#4AB91E',
+  smaragd: '#10B981',
+  rot: '#C4170A',
+  red: '#C4170A',
+  blutrot: '#E11D48',
+  gold: '#F59E0B',
+  amber: '#D97706',
+  gelb: '#FBBF24',
+  blau: '#38BDF8',
+  blue: '#2563EB',
+  himmelblau: '#38BDF8',
+  violett: '#A855F7',
+  lila: '#9333EA',
+  purple: '#A855F7',
+  rosa: '#EC4899',
+  pink: '#F43F5E',
+  weiss: '#FFFFFF',
+  white: '#FFFFFF',
+  grau: '#9CA3AF',
+  gray: '#9CA3AF',
+  cyan: '#06B6D4',
+  tuerkis: '#14B8A6',
+};
+
+function resolveSafeColor(input: string): string {
+  const clean = input.trim().toLowerCase();
+  if (COLOR_PRESETS[clean]) return COLOR_PRESETS[clean];
+  if (/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(clean)) return clean;
+  if (/^rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*(?:,\s*[\d.]+\s*)?\)$/i.test(clean)) return clean;
+  return '#4AB91E';
+}
+
 /**
- * Safely renders inline wiki markup (**bold**, *italic*, [[Target|Label]], [https://url Label])
+ * Safely renders inline wiki markup (**bold**, *italic*, [[Target|Label]], [https://url Label], {{farbe:Color|Text}})
  * into React nodes without ever using innerHTML or raw HTML injection.
  */
 export function InlineWikiText({ text, knownSlugs, onNavigatePage }: InlineMarkupProps) {
   if (!text) return null;
 
   const tokenRegex =
-    /(\[\[[^\]|]+(?:\|[^\]]+)?\]\]|\[https?:\/\/[^\s\]]+(?:\s+[^\]]+)?\]|\*\*[^*]+\*\*|\*[^*]+\*)/g;
+    /(\[\[[^\]|]+(?:\|[^\]]+)?\]\]|\[https?:\/\/[^\s\]]+(?:\s+[^\]]+)?\]|\*\*[^*]+\*\*|\*[^*]+\*|\{\{(?:farbe|color):[^|}]+(?:\|[^\}]+)?\}\})/gi;
 
   const parts = text.split(tokenRegex);
 
@@ -27,6 +61,27 @@ export function InlineWikiText({ text, knownSlugs, onNavigatePage }: InlineMarku
     <>
       {parts.map((part, idx) => {
         if (!part) return null;
+
+        // {{farbe:#hex|Text}} or {{color:color|Text}}
+        if (part.startsWith('{{') && part.endsWith('}}')) {
+          const inner = part.slice(2, -2).trim();
+          const colonIdx = inner.indexOf(':');
+          const pipeIdx = inner.indexOf('|');
+          if (colonIdx > 0 && pipeIdx > colonIdx) {
+            const colorSpec = inner.slice(colonIdx + 1, pipeIdx);
+            const textContent = inner.slice(pipeIdx + 1);
+            const safeColor = resolveSafeColor(colorSpec);
+            return (
+              <span key={idx} style={{ color: safeColor }}>
+                <InlineWikiText
+                  text={textContent}
+                  knownSlugs={knownSlugs}
+                  onNavigatePage={onNavigatePage}
+                />
+              </span>
+            );
+          }
+        }
 
         // [[Target|Label]] or [[Target]]
         if (part.startsWith('[[') && part.endsWith(']]')) {

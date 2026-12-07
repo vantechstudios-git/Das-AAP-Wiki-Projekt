@@ -10,6 +10,7 @@ import {
   uploadMediaAsset,
 } from '@/lib/storage/media-store';
 import { useWikiAuth } from '@/lib/auth-context';
+import { convertImageFileOrUrlToWebp } from '@/lib/image-convert';
 import {
   Check,
   Image as ImageIcon,
@@ -91,7 +92,7 @@ export function MediaPickerModal({
 
   if (!isOpen) return null;
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setUploadError(null);
     const file = e.target.files?.[0];
     if (!file) return;
@@ -103,19 +104,18 @@ export function MediaPickerModal({
       setUploadError('Bilddatei ist größer als 4 MB. Bitte etwas kleiner exportieren.');
       return;
     }
-    setSelectedFilename(file.name);
-    setSelectedMimeType(file.type);
-    setSelectedFileSize(file.size);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setPreviewDataUrl(reader.result);
-        if (!uploadTitle.trim()) {
-          setUploadTitle(file.name.replace(/\.[^.]+$/, ''));
-        }
+    try {
+      const converted = await convertImageFileOrUrlToWebp(file, file.name);
+      setSelectedFilename(converted.filename);
+      setSelectedMimeType(converted.mimeType);
+      setSelectedFileSize(converted.fileSizeBytes);
+      setPreviewDataUrl(converted.dataUrl);
+      if (!uploadTitle.trim()) {
+        setUploadTitle(file.name.replace(/\.[^.]+$/, ''));
       }
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      setUploadError('Fehler bei der WebP-Konvertierung des Bildes.');
+    }
   };
 
   const handleSaveCustomMedia = async (e: React.FormEvent) => {

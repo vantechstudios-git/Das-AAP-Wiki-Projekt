@@ -108,6 +108,7 @@ export type WikiBlock =
       title: string;
       tabs: InfoboxTab[];
       fields: InfoboxField[];
+      widthPx?: number;
     }
   | {
       id: string;
@@ -159,6 +160,7 @@ export interface WikiRevision {
   categories: string[];
   background?: WikiPageBackground;
   colorScheme?: WikiPageColorScheme;
+  flames?: number;
   blocks: WikiBlock[];
 }
 
@@ -173,6 +175,7 @@ export interface WikiPage {
   featuredImage?: string;
   background?: WikiPageBackground;
   colorScheme?: WikiPageColorScheme;
+  flames?: number;
   status: 'published' | 'draft';
   blocks: WikiBlock[];
   updatedAt: string;
@@ -244,7 +247,18 @@ export interface HeaderNavDropdown {
   customItems?: HeaderNavLinkItem[];
 }
 
-export type CrystalTone = 'emerald' | 'crimson' | 'amber' | 'jade';
+export type CrystalTone =
+  | 'emerald'
+  | 'crimson'
+  | 'amber'
+  | 'jade'
+  | 'sapphire'
+  | 'amethyst'
+  | 'ruby'
+  | 'cyan'
+  | 'plasma'
+  | 'obsidian'
+  | 'gold';
 
 export interface CrystalPortalNode {
   id: string;
