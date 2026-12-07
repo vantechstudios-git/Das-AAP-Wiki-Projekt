@@ -700,12 +700,6 @@ function VideoPlayerBlock({
         />
       </div>
 
-      {playbackError && (
-        <p className="mt-2.5 rounded-lg border border-[#C4170A]/40 bg-[#C4170A]/15 px-3 py-1.5 text-xs text-[#F0715E]">
-          {playbackError}
-        </p>
-      )}
-
       {block.caption && (
         <figcaption className="mt-2.5 px-1 text-xs text-[#F2EDE8]/70">
           {block.caption}
