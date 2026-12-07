@@ -22,7 +22,7 @@ import { withBasePath } from '@/lib/assets';
 import { slugifyTitle } from '@/lib/slug';
 import { LocalStorageAdapter } from '@/lib/storage/adapter';
 import { loadMediaAssets } from '@/lib/storage/media-store';
-import { resolveSiteConfig } from '@/lib/site-config';
+import { getPageTypeLabel, resolvePageTypes, resolveSiteConfig } from '@/lib/site-config';
 import { FrontPageView } from './FrontPageView';
 import { ArticleReader } from './ArticleReader';
 import { BlockEditor } from './BlockEditor';
@@ -83,13 +83,18 @@ interface ServerStatsState {
 const storageAdapter = new LocalStorageAdapter();
 const VISITOR_ID_STORAGE_KEY = 'aap_visitor_id_v1';
 
-const PAGE_TYPE_LABEL: Record<WikiPageType, string> = {
-  character: 'Charakter',
-  work: 'Werk',
-  location: 'Schauplatz',
-  system: 'System',
-  hub: 'Portal',
-};
+function getArticleCardImage(page: WikiPage): string | undefined {
+  if (page.featuredImage) return page.featuredImage;
+  for (const block of page.blocks) {
+    if (block.type === 'infobox' && block.tabs?.[0]?.imageUrl) {
+      return block.tabs[0].imageUrl;
+    }
+    if (block.type === 'image' && block.url) {
+      return block.url;
+    }
+  }
+  return undefined;
+}
 
 function getOrCreateVisitorId(): string {
   if (typeof window === 'undefined') return 'server-visitor';
@@ -1692,15 +1697,12 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                     </div>
 
                     <div className="aap-shadow-inset flex flex-wrap items-center gap-1 rounded-xl bg-[#0A0908] p-1">
-                      {(
-                        [
-                          ['all', 'Alle'],
-                          ['character', 'Charaktere'],
-                          ['location', 'Orte'],
-                          ['work', 'Werke'],
-                          ['system', 'Systeme'],
-                        ] as const
-                      ).map(([key, label]) => (
+                      {[
+                        ['all', 'Alle'] as const,
+                        ...resolvePageTypes(siteConfig).map(
+                          (pt) => [pt.id, pt.pluralLabel || pt.label] as const
+                        ),
+                      ].map(([key, label]) => (
                         <button
                           key={key}
                           type="button"
@@ -1719,40 +1721,60 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 </div>
 
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-                  {filteredArticles.map((page) => (
-                    <button
-                      key={page.slug}
-                      type="button"
-                      onClick={() => navigateToPage(page.slug)}
-                      className="aap-top-accent aap-shadow-control aap-themed-card group flex flex-col justify-between overflow-hidden rounded-2xl bg-[#0A0908] p-5 text-left transition-all hover:-translate-y-0.5 hover:border-[#C4170A]/65 cursor-pointer"
-                    >
-                      <div>
-                        <div className="flex items-center justify-between gap-2 text-xs text-[#F2EDE8]/55">
-                          <span className="font-semibold text-[#F0715E]">
-                            {PAGE_TYPE_LABEL[page.pageType]}
-                            {page.status === 'draft' ? ' · Entwurf' : ''}
+                  {filteredArticles.map((page) => {
+                    const cardImage = getArticleCardImage(page);
+                    const typeLabel = getPageTypeLabel(
+                      page.pageType,
+                      resolvePageTypes(siteConfig)
+                    );
+                    return (
+                      <button
+                        key={page.slug}
+                        type="button"
+                        onClick={() => navigateToPage(page.slug)}
+                        className="aap-top-accent aap-shadow-control aap-themed-card group flex flex-col justify-between overflow-hidden rounded-2xl bg-[#0A0908] p-5 text-left transition-all hover:-translate-y-0.5 hover:border-[#C4170A]/65 cursor-pointer"
+                      >
+                        <div className="flex items-start gap-4">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2 text-xs text-[#F2EDE8]/55">
+                              <span className="font-semibold text-[#F0715E]">
+                                {typeLabel}
+                                {page.status === 'draft' ? ' · Entwurf' : ''}
+                              </span>
+                              <span className="truncate">
+                                {page.categories.join(' · ')}
+                              </span>
+                            </div>
+                            <h2 className="mt-2 font-display text-2xl font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
+                              {page.title}
+                            </h2>
+                            <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#F2EDE8]/68">
+                              {page.summary || page.subtitle}
+                            </p>
+                          </div>
+
+                          {cardImage && (
+                            <div className="relative h-28 w-20 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#131110] sm:h-32 sm:w-24">
+                              <img
+                                src={withBasePath(cardImage)}
+                                alt={page.title}
+                                referrerPolicy="no-referrer"
+                                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                              />
+                            </div>
+                          )}
+                        </div>
+                        <div className="mt-4 flex items-center justify-between border-t border-black/80 pt-3 text-xs">
+                          <span className="text-[#F2EDE8]/45 tabular-nums">
+                            {new Date(page.updatedAt).toLocaleDateString('de-AT')}
                           </span>
-                          <span className="truncate">
-                            {page.categories.join(' · ')}
+                          <span className="inline-flex items-center gap-1 font-semibold text-[#5CD62E]">
+                            Lesen <ArrowRight className="h-3 w-3" />
                           </span>
                         </div>
-                        <h2 className="mt-2 font-display text-2xl font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
-                          {page.title}
-                        </h2>
-                        <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#F2EDE8]/68">
-                          {page.summary || page.subtitle}
-                        </p>
-                      </div>
-                      <div className="mt-4 flex items-center justify-between border-t border-black/80 pt-3 text-xs">
-                        <span className="text-[#F2EDE8]/45 tabular-nums">
-                          {new Date(page.updatedAt).toLocaleDateString('de-AT')}
-                        </span>
-                        <span className="inline-flex items-center gap-1 font-semibold text-[#5CD62E]">
-                          Lesen <ArrowRight className="h-3 w-3" />
-                        </span>
-                      </div>
-                    </button>
-                  ))}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1762,6 +1784,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 key={activePage.slug}
                 page={activePage}
                 allPages={visiblePages}
+                pageTypes={resolvePageTypes(siteConfig)}
                 hotspotMaps={db.hotspotMaps}
                 knownSlugs={knownSlugs}
                 activeFlameVoterKey={activeFlameVoterKey}
@@ -1784,6 +1807,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 isNewPage={editingDraft.isNew}
                 allPages={db.pages}
                 categories={db.categories}
+                pageTypes={resolvePageTypes(siteConfig)}
                 templates={db.templates}
                 hotspotMaps={db.hotspotMaps}
                 canDelete={!editingDraft.isNew && db.pages.length > 1}
@@ -1838,6 +1862,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               <div className="aap-shadow-panel aap-themed-sheet rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
                 <LoreGraphView
                   pages={visiblePages}
+                  pageTypes={resolvePageTypes(siteConfig)}
                   relations={db.relations}
                   onNavigatePage={(slug) => navigateToPage(slug)}
                   onAddRelation={handleAddRelation}

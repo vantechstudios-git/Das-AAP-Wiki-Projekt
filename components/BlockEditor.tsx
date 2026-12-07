@@ -12,6 +12,7 @@ import {
   ImageAspectRatio,
   ImageFitMode,
   InfoboxTemplate,
+  PageTypeDefinition,
   WikiBlock,
   WikiCategory,
   WikiPage,
@@ -20,6 +21,7 @@ import {
   WikiPageType,
   WikiTocPosition,
 } from '@/types/wiki';
+import { DEFAULT_PAGE_TYPES } from '@/lib/site-config';
 import { slugifyTitle } from '@/lib/slug';
 import { withBasePath } from '@/lib/assets';
 import { useWikiAuth } from '@/lib/auth-context';
@@ -86,6 +88,7 @@ interface BlockEditorProps {
   isNewPage: boolean;
   allPages: WikiPage[];
   categories: WikiCategory[];
+  pageTypes?: PageTypeDefinition[];
   templates: InfoboxTemplate[];
   hotspotMaps: HotspotMap[];
   canDelete?: boolean;
@@ -225,6 +228,7 @@ export function BlockEditor({
   isNewPage,
   allPages,
   categories,
+  pageTypes,
   templates,
   hotspotMaps,
   canDelete = false,
@@ -3461,11 +3465,18 @@ export function BlockEditor({
                       onChange={(e) => setPageType(e.target.value as WikiPageType)}
                       className="aap-shadow-inset rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
                     >
-                      <option value="character">Charakter</option>
-                      <option value="location">Schauplatz</option>
-                      <option value="work">Werk (Film/Buch/Spiel)</option>
-                      <option value="system">System / Magie</option>
-                      <option value="hub">Portal</option>
+                      {!(pageTypes && pageTypes.length > 0 ? pageTypes : DEFAULT_PAGE_TYPES).some(
+                        (pt) => pt.id === pageType
+                      ) && (
+                        <option value={pageType}>{pageType}</option>
+                      )}
+                      {(pageTypes && pageTypes.length > 0 ? pageTypes : DEFAULT_PAGE_TYPES).map(
+                        (pt) => (
+                          <option key={pt.id} value={pt.id}>
+                            {pt.label}
+                          </option>
+                        )
+                      )}
                     </select>
                     <select
                       value={status}

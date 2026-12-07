@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { LoreRelation, WikiPage, WikiPageType } from '@/types/wiki';
+import { LoreRelation, PageTypeDefinition, WikiPage, WikiPageType } from '@/types/wiki';
+import { DEFAULT_PAGE_TYPES, getPageTypeLabel } from '@/lib/site-config';
 import { extractWikiLinksFromText } from '@/lib/inline-markup';
 import { useWikiAuth } from '@/lib/auth-context';
 import { ArrowRight, Check, Pencil, Plus, Trash2, X } from 'lucide-react';
@@ -12,6 +13,7 @@ function createRelId(): string {
 
 interface LoreGraphViewProps {
   pages: WikiPage[];
+  pageTypes?: PageTypeDefinition[];
   relations: LoreRelation[];
   onNavigatePage: (slug: string) => void;
   onAddRelation?: (relation: LoreRelation) => void;
@@ -19,15 +21,7 @@ interface LoreGraphViewProps {
   onDeleteRelation?: (id: string) => void;
 }
 
-const TYPE_LABELS: Record<WikiPageType, string> = {
-  character: 'Charakter',
-  location: 'Ort',
-  work: 'Werk',
-  system: 'System',
-  hub: 'Portal',
-};
-
-const TYPE_COLORS: Record<WikiPageType, string> = {
+const TYPE_COLORS: Record<string, string> = {
   character: '#E62310',
   location: '#4AB91E',
   work: '#9C5A24',
@@ -37,6 +31,7 @@ const TYPE_COLORS: Record<WikiPageType, string> = {
 
 export function LoreGraphView({
   pages,
+  pageTypes,
   relations,
   onNavigatePage,
   onAddRelation,
@@ -212,15 +207,12 @@ export function LoreGraphView({
         </div>
 
         <div className="aap-shadow-inset flex flex-wrap items-center gap-1 rounded-xl bg-[#131110] p-1">
-          {(
-            [
-              ['all', 'Alle'],
-              ['character', 'Charaktere'],
-              ['location', 'Orte'],
-              ['work', 'Werke'],
-              ['system', 'Systeme'],
-            ] as const
-          ).map(([key, label]) => (
+          {[
+            ['all', 'Alle'] as const,
+            ...(pageTypes && pageTypes.length > 0 ? pageTypes : DEFAULT_PAGE_TYPES).map(
+              (pt) => [pt.id, pt.pluralLabel || pt.label] as const
+            ),
+          ].map(([key, label]) => (
             <button
               key={key}
               type="button"
@@ -334,7 +326,10 @@ export function LoreGraphView({
                 const pt = nodePositions.get(page.slug);
                 if (!pt) return null;
                 const isSelected = activePage?.slug === page.slug;
-                const color = TYPE_COLORS[page.pageType];
+                const matchedType = (pageTypes && pageTypes.length > 0 ? pageTypes : DEFAULT_PAGE_TYPES).find(
+                  (pt) => pt.id === page.pageType
+                );
+                const color = matchedType?.color || TYPE_COLORS[page.pageType] || '#5CD62E';
                 const isNeighbor = activeEdges.some(
                   (e) => e.source === page.slug || e.target === page.slug
                 );
@@ -398,7 +393,7 @@ export function LoreGraphView({
           {activePage && (
             <div className="aap-top-accent aap-shadow-panel overflow-hidden rounded-2xl bg-[#131110] p-5">
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#4AB91E]">
-                {TYPE_LABELS[activePage.pageType]}
+                {getPageTypeLabel(activePage.pageType, pageTypes)}
               </p>
               <h3 className="mt-1 font-display text-2xl font-semibold text-[#F2EDE8]">
                 {activePage.title}

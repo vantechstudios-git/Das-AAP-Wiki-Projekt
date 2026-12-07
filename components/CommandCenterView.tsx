@@ -7,6 +7,7 @@ import {
   HeaderNavDropdown,
   HeaderNavIcon,
   HeaderNavLinkItem,
+  PageTypeDefinition,
   SiteConfig,
   SiteRingWorkItem,
   WikiCategory,
@@ -15,7 +16,13 @@ import {
   WikiPageType,
 } from '@/types/wiki';
 import { MediaAsset, MediaAssetCategory } from '@/types/media';
-import { DEFAULT_SITE_CONFIG, resolveSiteConfig } from '@/lib/site-config';
+import {
+  DEFAULT_PAGE_TYPES,
+  DEFAULT_SITE_CONFIG,
+  getPageTypeLabel,
+  resolvePageTypes,
+  resolveSiteConfig,
+} from '@/lib/site-config';
 import { withBasePath } from '@/lib/assets';
 import { convertImageFileOrUrlToWebp } from '@/lib/image-convert';
 import { slugifyTitle } from '@/lib/slug';
@@ -218,6 +225,9 @@ export function CommandCenterView({
   const [catRenameMap, setCatRenameMap] = useState<Record<string, string>>({});
   const [newCatName, setNewCatName] = useState('');
   const [newCatDesc, setNewCatDesc] = useState('');
+  const [newTypeLabel, setNewTypeLabel] = useState('');
+  const [newTypePlural, setNewTypePlural] = useState('');
+  const [newTypeColor, setNewTypeColor] = useState('#5CD62E');
 
   // Editable SiteConfig (Header + FrontPage + Crystals)
   const [siteDraft, setSiteDraft] = useState<SiteConfig>(() =>
@@ -848,6 +858,52 @@ export function CommandCenterView({
   const handleSaveSiteConfig = () => {
     onUpdateSiteConfig(siteDraft);
     flashStatus('Startseite, Kristalle & Header-Navigation gespeichert.');
+  };
+
+  // PageType helpers
+  const currentPageTypes = siteDraft.pageTypes && siteDraft.pageTypes.length > 0
+    ? siteDraft.pageTypes
+    : DEFAULT_PAGE_TYPES;
+
+  const movePageType = (idx: number, delta: -1 | 1) => {
+    const target = idx + delta;
+    if (target < 0 || target >= currentPageTypes.length) return;
+    setSiteDraft((prev) => {
+      const copy = [...(prev.pageTypes && prev.pageTypes.length > 0 ? prev.pageTypes : DEFAULT_PAGE_TYPES)];
+      const [item] = copy.splice(idx, 1);
+      copy.splice(target, 0, item);
+      return { ...prev, pageTypes: copy };
+    });
+  };
+
+  const handleAddPageType = (e: React.FormEvent) => {
+    e.preventDefault();
+    const label = newTypeLabel.trim();
+    if (!label) return;
+    const baseId = slugifyTitle(label) || `typ-${Date.now().toString(36)}`;
+    let uniqueId = baseId;
+    let suffix = 2;
+    while (currentPageTypes.some((t) => t.id === uniqueId)) {
+      uniqueId = `${baseId}-${suffix}`;
+      suffix += 1;
+    }
+    const nextItem: PageTypeDefinition = {
+      id: uniqueId,
+      label,
+      pluralLabel: newTypePlural.trim() || label,
+      color: newTypeColor || '#5CD62E',
+    };
+    setSiteDraft((prev) => ({
+      ...prev,
+      pageTypes: [...currentPageTypes, nextItem],
+    }));
+    setNewTypeLabel('');
+    setNewTypePlural('');
+  };
+
+  const handleSavePageTypes = () => {
+    onUpdateSiteConfig(siteDraft);
+    flashStatus('Artikel-Typen gespeichert.');
   };
 
   const linkAssetsCount = assets.filter(
@@ -1555,7 +1611,7 @@ export function CommandCenterView({
                       {p.title}
                     </span>
                     <span className="text-[11px] text-[#F2EDE8]/50">
-                      {PAGE_TYPE_LABEL[p.pageType]}
+                      {getPageTypeLabel(p.pageType, resolvePageTypes(db.siteConfig))}
                     </span>
                     <span
                       className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
@@ -1634,8 +1690,9 @@ export function CommandCenterView({
         </div>
       )}
 
-      {/* TAB 3: CATEGORIES MANAGEMENT */}
+      {/* TAB 3: CATEGORIES & PAGE TYPES MANAGEMENT */}
       {activeTab === 'categories' && (
+        <div className="space-y-6">
         <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 pb-4">
             <div>
@@ -1760,6 +1817,184 @@ export function CommandCenterView({
               );
             })}
           </div>
+        </div>
+
+        {/* ARTICLE TYPES (TYP & SICHERHEIT / GROUPING) */}
+        <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 pb-4">
+            <div>
+              <h2 className="font-display text-2xl font-semibold text-[#F2EDE8]">
+                Artikel-Typen definieren (Typ &amp; Gruppierung)
+              </h2>
+              <p className="text-xs text-[#F2EDE8]/60 mt-0.5">
+                Steuert die Auswahl bei „Typ &amp; Sichtbarkeit“ im Editor sowie die Filter-Gruppen in „Alle Wiki-Artikel“ und dem Lore-Graph.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setSiteDraft((prev) => ({
+                    ...prev,
+                    pageTypes: structuredClone(DEFAULT_PAGE_TYPES),
+                  }))
+                }
+                className="aap-shadow-control inline-flex items-center gap-1 rounded-full bg-[#0A0908] px-3 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" /> Standard-Typen
+              </button>
+              <button
+                type="button"
+                onClick={handleSavePageTypes}
+                className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                <Save className="h-3.5 w-3.5" /> Typen speichern
+              </button>
+            </div>
+          </div>
+
+          <form
+            onSubmit={handleAddPageType}
+            className="aap-shadow-inset grid grid-cols-1 gap-3 rounded-xl bg-[#0A0908] p-4 sm:grid-cols-[1fr_1fr_auto_auto]"
+          >
+            <input
+              type="text"
+              value={newTypeLabel}
+              onChange={(e) => setNewTypeLabel(e.target.value)}
+              placeholder="Neuer Typ (z. B. Fraktion, Artefakt)"
+              className="aap-shadow-inset rounded-xl bg-[#131110] px-3 py-2 text-xs text-[#F2EDE8]"
+            />
+            <input
+              type="text"
+              value={newTypePlural}
+              onChange={(e) => setNewTypePlural(e.target.value)}
+              placeholder="Plural für Filter (z. B. Fraktionen)"
+              className="aap-shadow-inset rounded-xl bg-[#131110] px-3 py-2 text-xs text-[#F2EDE8]"
+            />
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                value={newTypeColor}
+                onChange={(e) => setNewTypeColor(e.target.value)}
+                title="Farbe für Lore-Graph"
+                className="aap-shadow-control h-9 w-10 rounded-lg bg-[#131110] p-0.5 cursor-pointer"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={!newTypeLabel.trim()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#4AB91E]/50 bg-[#4AB91E]/15 px-4 py-2 text-xs font-semibold text-[#5CD62E] hover:bg-[#4AB91E]/25 disabled:opacity-40 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" /> Hinzufügen
+            </button>
+          </form>
+
+          <div className="space-y-3">
+            {currentPageTypes.map((pt, idx) => {
+              const pageCount = db.pages.filter((p) => p.pageType === pt.id).length;
+              return (
+                <div
+                  key={pt.id}
+                  className="aap-shadow-panel flex flex-wrap items-center gap-3 rounded-xl bg-[#0A0908]/90 p-4"
+                >
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => movePageType(idx, -1)}
+                      className="aap-shadow-control rounded bg-[#131110] p-1 text-[#F2EDE8]/70 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowUp className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === currentPageTypes.length - 1}
+                      onClick={() => movePageType(idx, 1)}
+                      className="aap-shadow-control rounded bg-[#131110] p-1 text-[#F2EDE8]/70 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowDown className="h-3 w-3" />
+                    </button>
+                  </div>
+
+                  <input
+                    type="color"
+                    value={pt.color || '#5CD62E'}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSiteDraft((prev) => ({
+                        ...prev,
+                        pageTypes: currentPageTypes.map((item) =>
+                          item.id === pt.id ? { ...item, color: val } : item
+                        ),
+                      }));
+                    }}
+                    title="Farbe"
+                    className="aap-shadow-control h-8 w-8 shrink-0 rounded bg-[#131110] p-0.5 cursor-pointer"
+                  />
+
+                  <input
+                    type="text"
+                    value={pt.label}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSiteDraft((prev) => ({
+                        ...prev,
+                        pageTypes: currentPageTypes.map((item) =>
+                          item.id === pt.id ? { ...item, label: val } : item
+                        ),
+                      }));
+                    }}
+                    placeholder="Bezeichnung..."
+                    className="aap-shadow-inset w-44 rounded-lg bg-[#131110] px-3 py-1.5 text-xs font-semibold text-[#F2EDE8]"
+                  />
+
+                  <input
+                    type="text"
+                    value={pt.pluralLabel || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSiteDraft((prev) => ({
+                        ...prev,
+                        pageTypes: currentPageTypes.map((item) =>
+                          item.id === pt.id ? { ...item, pluralLabel: val } : item
+                        ),
+                      }));
+                    }}
+                    placeholder="Plural / Filter-Name..."
+                    className="aap-shadow-inset min-w-[160px] flex-1 rounded-lg bg-[#131110] px-3 py-1.5 text-xs text-[#F2EDE8]/85"
+                  />
+
+                  <code className="rounded bg-[#131110] px-2 py-1 text-[10px] text-[#F2EDE8]/45">
+                    {pt.id}
+                  </code>
+
+                  <span className="text-[11px] font-medium text-[#5CD62E] tabular-nums">
+                    {pageCount} Seiten
+                  </span>
+
+                  <button
+                    type="button"
+                    disabled={currentPageTypes.length <= 1}
+                    onClick={() =>
+                      setSiteDraft((prev) => ({
+                        ...prev,
+                        pageTypes: currentPageTypes.filter((item) => item.id !== pt.id),
+                      }))
+                    }
+                    title={
+                      currentPageTypes.length <= 1
+                        ? 'Mindestens ein Artikel-Typ muss erhalten bleiben'
+                        : 'Typ entfernen'
+                    }
+                    className="aap-shadow-control rounded-lg bg-[#131110] p-1.5 text-[#F0715E] hover:border-[#C4170A] disabled:opacity-30 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
         </div>
       )}
 

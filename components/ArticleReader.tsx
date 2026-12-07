@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   HotspotMap,
+  PageTypeDefinition,
   WikiBlock,
   WikiPage,
   WikiPageType,
@@ -49,11 +50,13 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { getPageTypeLabel } from '@/lib/site-config';
 import { useWikiAuth } from '@/lib/auth-context';
 
 interface ArticleReaderProps {
   page: WikiPage;
   allPages: WikiPage[];
+  pageTypes?: PageTypeDefinition[];
   hotspotMaps: HotspotMap[];
   knownSlugs: Map<string, string>;
   activeFlameVoterKey?: string;
@@ -943,6 +946,7 @@ function AudioPlayerBlock({
 export function ArticleReader({
   page,
   allPages,
+  pageTypes,
   hotspotMaps,
   knownSlugs,
   activeFlameVoterKey,
@@ -1743,7 +1747,7 @@ export function ArticleReader({
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2 text-xs opacity-70">
                 <span className="font-semibold text-[#F0715E]">
-                  {PAGE_TYPE_LABEL[page.pageType]}
+                  {getPageTypeLabel(page.pageType, pageTypes)}
                 </span>
                 {page.categories.length > 0 && <span aria-hidden="true">·</span>}
                 {page.categories.map((cat, idx) => (

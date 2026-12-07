@@ -1,4 +1,28 @@
-import { SiteConfig } from '@/types/wiki';
+import { PageTypeDefinition, SiteConfig } from '@/types/wiki';
+
+export const DEFAULT_PAGE_TYPES: PageTypeDefinition[] = [
+  { id: 'character', label: 'Charakter', pluralLabel: 'Charaktere', color: '#E62310' },
+  { id: 'location', label: 'Schauplatz', pluralLabel: 'Orte', color: '#4AB91E' },
+  { id: 'work', label: 'Werk (Film/Buch/Spiel)', pluralLabel: 'Werke', color: '#9C5A24' },
+  { id: 'system', label: 'System / Magie', pluralLabel: 'Systeme', color: '#C4170A' },
+  { id: 'hub', label: 'Portal', pluralLabel: 'Portale', color: '#F2EDE8' },
+];
+
+export function resolvePageTypes(siteConfig?: SiteConfig): PageTypeDefinition[] {
+  if (siteConfig?.pageTypes && Array.isArray(siteConfig.pageTypes) && siteConfig.pageTypes.length > 0) {
+    return siteConfig.pageTypes;
+  }
+  return DEFAULT_PAGE_TYPES;
+}
+
+export function getPageTypeLabel(
+  pageType: string,
+  pageTypes?: PageTypeDefinition[]
+): string {
+  const list = pageTypes && pageTypes.length > 0 ? pageTypes : DEFAULT_PAGE_TYPES;
+  const found = list.find((t) => t.id === pageType);
+  return found?.label || pageType || 'Artikel';
+}
 
 export const DEFAULT_SITE_CONFIG: SiteConfig = {
   heroKicker: 'AAP Universum',
@@ -365,5 +389,9 @@ export function resolveSiteConfig(input?: Partial<SiteConfig>): SiteConfig {
         ? input.ringWorks
         : DEFAULT_SITE_CONFIG.ringWorks,
     officialChannels: resolvedChannels,
+    pageTypes:
+      input?.pageTypes && Array.isArray(input.pageTypes) && input.pageTypes.length > 0
+        ? input.pageTypes
+        : DEFAULT_PAGE_TYPES,
   };
 }

@@ -362,8 +362,8 @@ export function parseAapSourceToPage(
         else if (key === 'untertitel') subtitle = val;
         else if (key === 'zusammenfassung') summary = val;
         else if (key === 'titelbild') featuredImage = val || undefined;
-        else if (key === 'typ' && VALID_TYPES.has(val as WikiPageType)) {
-          pageType = val as WikiPageType;
+        else if (key === 'typ' && val.trim()) {
+          pageType = val.trim();
         } else if (key === 'status' && (val === 'published' || val === 'draft')) {
           status = val;
         } else if (key === 'kategorien') {

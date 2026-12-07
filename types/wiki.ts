@@ -1,4 +1,11 @@
-export type WikiPageType = 'character' | 'work' | 'location' | 'system' | 'hub';
+export type WikiPageType = string;
+
+export interface PageTypeDefinition {
+  id: string;
+  label: string;
+  pluralLabel?: string;
+  color?: string;
+}
 
 export interface InfoboxTab {
   id: string;
@@ -429,6 +436,7 @@ export interface SiteConfig {
   channelsHeadline?: string;
   channelsSubtitle?: string;
   officialChannels?: SiteChannelItem[];
+  pageTypes?: PageTypeDefinition[];
 }
 
 export interface WikiDatabase {
