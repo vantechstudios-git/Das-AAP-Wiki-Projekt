@@ -622,7 +622,7 @@ export function FrontPageView({
                   : 'min-h-[770px]';
 
               const heroCoreContent = (
-                <div className="aap-shadow-panel aap-top-accent relative z-20 mx-auto w-full max-w-[430px] overflow-hidden rounded-3xl bg-[#0D0B0A]/92 p-6 text-center backdrop-blur-xl sm:p-7">
+                <div className="aap-shadow-panel aap-top-accent relative z-20 mx-auto w-[430px] max-w-full shrink-0 overflow-hidden rounded-3xl bg-[#0D0B0A]/92 p-6 text-center backdrop-blur-xl sm:p-7">
                   <div className="flex flex-wrap items-center justify-center gap-2.5">
                     <span className="grad-text font-display text-xs font-bold tracking-[0.26em] uppercase sm:text-sm">
                       {siteConfig.heroKicker || 'AAP Universum'}
