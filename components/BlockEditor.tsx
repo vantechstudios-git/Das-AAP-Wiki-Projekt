@@ -76,6 +76,8 @@ import {
   ShieldAlert,
   Sparkles,
   Trash2,
+  Video as VideoIcon,
+  Music,
   X,
 } from 'lucide-react';
 
@@ -205,6 +207,8 @@ type MediaTarget =
   | { kind: 'page_background' }
   | { kind: 'featured_image' }
   | { kind: 'image_block'; blockId: string }
+  | { kind: 'video_block'; blockId: string }
+  | { kind: 'audio_block'; blockId: string }
   | { kind: 'infobox_tab'; blockId: string; tabId: string }
   | { kind: 'gallery_item'; blockId: string; itemId: string }
   | { kind: 'custom_map_image'; blockId: string }
@@ -758,6 +762,33 @@ export function BlockEditor({
         };
         break;
       }
+      case 'video':
+        created = {
+          id: uid('vid'),
+          type: 'video',
+          url: '/temp/temp-aap-hero.svg',
+          title: 'Videoaufnahme',
+          caption: 'TEMP-VIDEO',
+          align: options?.align || 'center',
+          widthPx: 480,
+          loop: false,
+          muted: false,
+          autoplay: false,
+        };
+        break;
+      case 'audio':
+        created = {
+          id: uid('aud'),
+          type: 'audio',
+          url: '/temp/temp-aap-hero.svg',
+          title: 'Audiotrack',
+          artist: 'Kollektiv',
+          caption: 'TEMP-AUDIO',
+          align: options?.align || 'center',
+          widthPx: 480,
+          loop: false,
+        };
+        break;
     }
 
     setBlocks((prev) => {
@@ -840,6 +871,18 @@ export function BlockEditor({
       }));
     } else if (mediaTarget.kind === 'featured_image') {
       setFeaturedImage(asset.url);
+    } else if (mediaTarget.kind === 'video_block') {
+      updateBlock(mediaTarget.blockId, (b) =>
+        b.type === 'video'
+          ? { ...b, url: asset.url, title: asset.title, caption: asset.caption || asset.title }
+          : b
+      );
+    } else if (mediaTarget.kind === 'audio_block') {
+      updateBlock(mediaTarget.blockId, (b) =>
+        b.type === 'audio'
+          ? { ...b, url: asset.url, title: asset.title, caption: asset.caption || asset.title }
+          : b
+      );
     } else if (mediaTarget.kind === 'image_block') {
       updateBlock(mediaTarget.blockId, (b) =>
         b.type === 'image'
@@ -3310,6 +3353,28 @@ export function BlockEditor({
                 <MapPin className="h-3 w-3 text-[#F0715E]" />
                 <span>Karte</span>
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const created = addBlock('video', { align: 'center' });
+                  setMediaTarget({ kind: 'video_block', blockId: created.id });
+                }}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <VideoIcon className="h-3 w-3 text-[#5CD62E]" />
+                <span>Video</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const created = addBlock('audio', { align: 'center' });
+                  setMediaTarget({ kind: 'audio_block', blockId: created.id });
+                }}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <Music className="h-3 w-3 text-[#5CD62E]" />
+                <span>Audio</span>
+              </button>
             </div>
 
             {/* Gruppe 5: Inhaltsverzeichnis-Position */}
@@ -5096,6 +5161,103 @@ export function BlockEditor({
                     </button>
                   </div>
                   <div>{renderImageDisplayControls(block)}</div>
+                </div>
+              )}
+
+              {block.type === 'video' && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMediaTarget({ kind: 'video_block', blockId: block.id })
+                      }
+                      className="aap-gradient-bg aap-shadow-control rounded-lg px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      Video aus Mediathek wählen
+                    </button>
+                    <span className="truncate text-xs text-[#F2EDE8]/60 font-mono">
+                      {block.url}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      value={block.title || ''}
+                      onChange={(e) =>
+                        updateBlock(block.id, (b) =>
+                          b.type === 'video' ? { ...b, title: e.target.value } : b
+                        )
+                      }
+                      placeholder="Video-Titel..."
+                      className="aap-shadow-inset rounded-lg bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
+                    />
+                    <input
+                      type="text"
+                      value={block.caption || ''}
+                      onChange={(e) =>
+                        updateBlock(block.id, (b) =>
+                          b.type === 'video' ? { ...b, caption: e.target.value } : b
+                        )
+                      }
+                      placeholder="Untertitel / Beschreibung..."
+                      className="aap-shadow-inset rounded-lg bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {block.type === 'audio' && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMediaTarget({ kind: 'audio_block', blockId: block.id })
+                      }
+                      className="aap-gradient-bg aap-shadow-control rounded-lg px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      Audio aus Mediathek wählen
+                    </button>
+                    <span className="truncate text-xs text-[#F2EDE8]/60 font-mono">
+                      {block.url}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <input
+                      type="text"
+                      value={block.title || ''}
+                      onChange={(e) =>
+                        updateBlock(block.id, (b) =>
+                          b.type === 'audio' ? { ...b, title: e.target.value } : b
+                        )
+                      }
+                      placeholder="Audiotitel..."
+                      className="aap-shadow-inset rounded-lg bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
+                    />
+                    <input
+                      type="text"
+                      value={block.artist || ''}
+                      onChange={(e) =>
+                        updateBlock(block.id, (b) =>
+                          b.type === 'audio' ? { ...b, artist: e.target.value } : b
+                        )
+                      }
+                      placeholder="Interpret / Künstler..."
+                      className="aap-shadow-inset rounded-lg bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
+                    />
+                    <input
+                      type="text"
+                      value={block.caption || ''}
+                      onChange={(e) =>
+                        updateBlock(block.id, (b) =>
+                          b.type === 'audio' ? { ...b, caption: e.target.value } : b
+                        )
+                      }
+                      placeholder="Beschreibung..."
+                      className="aap-shadow-inset rounded-lg bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
+                    />
+                  </div>
                 </div>
               )}
 
