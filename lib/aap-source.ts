@@ -129,6 +129,34 @@ export function serializePageToAapSource(page: WikiPage): string {
         break;
       }
 
+      case 'video': {
+        const parts = [block.url];
+        if (block.title) parts.push(`titel: ${block.title}`);
+        if (block.align && block.align !== 'center') parts.push(`position: ${block.align}`);
+        if (block.widthPx) parts.push(`breite: ${block.widthPx}`);
+        if (block.posterUrl) parts.push(`poster: ${block.posterUrl}`);
+        if (block.caption) parts.push(`beschreibung: ${block.caption}`);
+        if (block.loop) parts.push('loop: ein');
+        if (block.muted) parts.push('muted: ein');
+        if (block.autoplay) parts.push('autoplay: ein');
+        lines.push(`[[video: ${parts.join(' | ')}]]`);
+        lines.push('');
+        break;
+      }
+
+      case 'audio': {
+        const parts = [block.url];
+        if (block.title) parts.push(`titel: ${block.title}`);
+        if (block.artist) parts.push(`interpret: ${block.artist}`);
+        if (block.align && block.align !== 'center') parts.push(`position: ${block.align}`);
+        if (block.widthPx) parts.push(`breite: ${block.widthPx}`);
+        if (block.caption) parts.push(`beschreibung: ${block.caption}`);
+        if (block.loop) parts.push('loop: ein');
+        lines.push(`[[audio: ${parts.join(' | ')}]]`);
+        lines.push('');
+        break;
+      }
+
       case 'hotspot_map':
         lines.push(
           `[[karte: ${block.mapId}${block.title ? ` | Titel: ${block.title}` : ''}]]`
@@ -814,6 +842,114 @@ export function parseAapSourceToPage(
           hideCaption: hideCaption || undefined,
           aspectRatio,
           customHeightPx,
+        });
+        i += 1;
+        continue;
+      }
+
+      if (tag === 'video') {
+        flushParagraph();
+        const parts = body.split('|').map((s) => s.trim());
+        const url = parts[0] || '';
+        let titleVal: string | undefined;
+        let caption: string | undefined;
+        let align: 'left' | 'right' | 'center' | 'wide' = 'center';
+        let widthPx: number | undefined;
+        let posterUrl: string | undefined;
+        let loop = false;
+        let muted = false;
+        let autoplay = false;
+
+        for (let p = 1; p < parts.length; p += 1) {
+          const seg = parts[p];
+          const cIdx = seg.indexOf(':');
+          if (cIdx < 0) continue;
+          const k = seg.slice(0, cIdx).trim().toLowerCase();
+          const v = seg.slice(cIdx + 1).trim();
+          if (k === 'position' || k === 'align') {
+            if (v === 'left' || v === 'right' || v === 'center' || v === 'wide') {
+              align = v;
+            }
+          } else if (k === 'breite' || k === 'width') {
+            const num = parseInt(v, 10);
+            if (!Number.isNaN(num) && num >= 180 && num <= 1200) widthPx = num;
+          } else if (k === 'titel' || k === 'title') {
+            titleVal = v;
+          } else if (k === 'beschreibung' || k === 'caption') {
+            caption = v;
+          } else if (k === 'poster') {
+            posterUrl = v;
+          } else if (k === 'loop') {
+            loop = v === 'ein' || v === 'true' || v === 'ja';
+          } else if (k === 'muted') {
+            muted = v === 'ein' || v === 'true' || v === 'ja';
+          } else if (k === 'autoplay') {
+            autoplay = v === 'ein' || v === 'true' || v === 'ja';
+          }
+        }
+
+        blocks.push({
+          id: uid('vid'),
+          type: 'video',
+          url,
+          title: titleVal,
+          caption,
+          align,
+          widthPx,
+          posterUrl,
+          loop: loop || undefined,
+          muted: muted || undefined,
+          autoplay: autoplay || undefined,
+        });
+        i += 1;
+        continue;
+      }
+
+      if (tag === 'audio') {
+        flushParagraph();
+        const parts = body.split('|').map((s) => s.trim());
+        const url = parts[0] || '';
+        let titleVal: string | undefined;
+        let artistVal: string | undefined;
+        let caption: string | undefined;
+        let align: 'left' | 'right' | 'center' | 'wide' = 'center';
+        let widthPx: number | undefined;
+        let loop = false;
+
+        for (let p = 1; p < parts.length; p += 1) {
+          const seg = parts[p];
+          const cIdx = seg.indexOf(':');
+          if (cIdx < 0) continue;
+          const k = seg.slice(0, cIdx).trim().toLowerCase();
+          const v = seg.slice(cIdx + 1).trim();
+          if (k === 'position' || k === 'align') {
+            if (v === 'left' || v === 'right' || v === 'center' || v === 'wide') {
+              align = v;
+            }
+          } else if (k === 'breite' || k === 'width') {
+            const num = parseInt(v, 10);
+            if (!Number.isNaN(num) && num >= 180 && num <= 1200) widthPx = num;
+          } else if (k === 'titel' || k === 'title') {
+            titleVal = v;
+          } else if (k === 'interpret' || k === 'artist') {
+            artistVal = v;
+          } else if (k === 'beschreibung' || k === 'caption') {
+            caption = v;
+          } else if (k === 'loop') {
+            loop = v === 'ein' || v === 'true' || v === 'ja';
+          }
+        }
+
+        blocks.push({
+          id: uid('aud'),
+          type: 'audio',
+          url,
+          title: titleVal,
+          artist: artistVal,
+          caption,
+          align,
+          widthPx,
+          loop: loop || undefined,
         });
         i += 1;
         continue;

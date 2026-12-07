@@ -14,17 +14,22 @@ import { useWikiAuth } from '@/lib/auth-context';
 import { convertImageFileOrUrlToWebp } from '@/lib/image-convert';
 import {
   Check,
+  Film,
   Image as ImageIcon,
   Link2,
+  Music,
   Search,
   Trash2,
   Upload,
+  Video as VideoIcon,
   X,
 } from 'lucide-react';
+import { detectMediaType } from '@/lib/storage/media-store';
 
 interface MediaPickerModalProps {
   isOpen: boolean;
   initialCategory?: MediaAssetCategory | 'all' | 'links';
+  allowedMediaType?: 'all' | 'image' | 'video' | 'audio';
   selectedUrl?: string;
   onSelect: (asset: { url: string; title: string; caption?: string }) => void;
   onClose: () => void;
@@ -50,6 +55,7 @@ interface QueuedFileItem {
 export function MediaPickerModal({
   isOpen,
   initialCategory = 'all',
+  allowedMediaType = 'all',
   selectedUrl,
   onSelect,
   onClose,
@@ -58,6 +64,9 @@ export function MediaPickerModal({
   const [assets, setAssets] = useState<MediaAsset[]>(() => loadMediaAssets());
   const [filter, setFilter] = useState<MediaAssetCategory | 'all' | 'links'>(
     initialCategory
+  );
+  const [mediaTypeFilter, setMediaTypeFilter] = useState<'all' | 'image' | 'video' | 'audio'>(
+    allowedMediaType
   );
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState<'library' | 'upload'>('library');
@@ -87,6 +96,13 @@ export function MediaPickerModal({
   const filteredAssets = useMemo(() => {
     const q = search.trim().toLowerCase();
     return assets.filter((a) => {
+      const actualType = a.mediaType || detectMediaType(a.filename || a.url);
+      if (allowedMediaType !== 'all' && actualType !== allowedMediaType) {
+        return false;
+      }
+      if (mediaTypeFilter !== 'all' && actualType !== mediaTypeFilter) {
+        return false;
+      }
       if (filter === 'links') {
         const isLink =
           a.sourceType === 'link' ||
@@ -104,7 +120,7 @@ export function MediaPickerModal({
         (a.tags && a.tags.some((t) => t.toLowerCase().includes(q)))
       );
     });
-  }, [assets, filter, search]);
+  }, [assets, filter, search, mediaTypeFilter, allowedMediaType]);
 
   if (!isOpen) return null;
 
@@ -115,25 +131,60 @@ export function MediaPickerModal({
 
     const prepared: QueuedFileItem[] = [];
     for (const file of files) {
-      if (!file.type.startsWith('image/')) {
-        setUploadError(`Übersprungen (kein Bild): ${file.name}`);
+      const type = detectMediaType(file.type || file.name);
+      if (file.size > 48 * 1024 * 1024) {
+        setUploadError(`Datei zu groß (max 48 MB): ${file.name}`);
         continue;
       }
-      if (file.size > 6_000_000) {
-        setUploadError(`Datei zu groß (max 6 MB): ${file.name}`);
-        continue;
-      }
-      try {
-        const converted = await convertImageFileOrUrlToWebp(file, file.name);
-        prepared.push({
-          filename: converted.filename,
-          mimeType: converted.mimeType,
-          fileSizeBytes: converted.fileSizeBytes,
-          dataUrl: converted.dataUrl,
-          title: file.name.replace(/\.[^.]+$/, ''),
-        });
-      } catch {
-        setUploadError(`WebP-Konvertierung fehlgeschlagen: ${file.name}`);
+
+      if (type === 'image') {
+        try {
+          if (file.type === 'image/svg+xml' || file.type === 'image/gif') {
+            const dataUrl = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result as string);
+              reader.onerror = reject;
+              reader.readAsDataURL(file);
+            });
+            prepared.push({
+              filename: file.name,
+              mimeType: file.type,
+              fileSizeBytes: file.size,
+              dataUrl,
+              title: file.name.replace(/\.[^.]+$/, ''),
+            });
+          } else {
+            const converted = await convertImageFileOrUrlToWebp(file, file.name);
+            prepared.push({
+              filename: converted.filename,
+              mimeType: converted.mimeType,
+              fileSizeBytes: converted.fileSizeBytes,
+              dataUrl: converted.dataUrl,
+              title: file.name.replace(/\.[^.]+$/, ''),
+            });
+          }
+        } catch {
+          setUploadError(`Bild-Verarbeitung fehlgeschlagen: ${file.name}`);
+        }
+      } else {
+        // Video or Audio file
+        try {
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result as string);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          prepared.push({
+            filename: file.name,
+            mimeType: file.type || (type === 'video' ? 'video/mp4' : 'audio/mpeg'),
+            fileSizeBytes: file.size,
+            dataUrl,
+            title: file.name.replace(/\.[^.]+$/, ''),
+          });
+        } catch {
+          setUploadError(`Datei konnte nicht gelesen werden: ${file.name}`);
+        }
       }
     }
 
@@ -298,21 +349,46 @@ export function MediaPickerModal({
         {activeTab === 'library' ? (
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 bg-[#0A0908]/60 px-6 py-3">
-              <div className="aap-shadow-inset flex flex-wrap items-center gap-1 rounded-xl bg-[#131110] p-1">
-                {CATEGORY_TABS.map((t) => (
-                  <button
-                    key={t.key}
-                    type="button"
-                    onClick={() => setFilter(t.key)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap cursor-pointer ${
-                      filter === t.key
-                        ? 'aap-gradient-bg text-white'
-                        : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="aap-shadow-inset flex items-center gap-1 rounded-xl bg-[#131110] p-1">
+                  {(['all', 'image', 'video', 'audio'] as const).map((mKey) => (
+                    <button
+                      key={mKey}
+                      type="button"
+                      onClick={() => setMediaTypeFilter(mKey)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                        mediaTypeFilter === mKey
+                          ? 'aap-gradient-bg text-white'
+                          : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
+                      }`}
+                    >
+                      {mKey === 'all'
+                        ? 'Alle Medien'
+                        : mKey === 'image'
+                        ? 'Bilder'
+                        : mKey === 'video'
+                        ? 'Videos'
+                        : 'Audio'}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="aap-shadow-inset hidden flex-wrap items-center gap-1 rounded-xl bg-[#131110] p-1 sm:flex">
+                  {CATEGORY_TABS.map((t) => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      onClick={() => setFilter(t.key)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                        filter === t.key
+                          ? 'aap-gradient-bg text-white'
+                          : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="relative w-full sm:w-64">
@@ -336,8 +412,13 @@ export function MediaPickerModal({
                 <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
                   {filteredAssets.map((asset) => {
                     const isSelected = selectedUrl === asset.url;
+                    const itemMediaType = asset.mediaType || detectMediaType(asset.filename || asset.url);
                     const badgeLabel =
-                      asset.isPlaceholder || asset.sourceType === 'temp'
+                      itemMediaType === 'video'
+                        ? 'VIDEO'
+                        : itemMediaType === 'audio'
+                        ? 'AUDIO'
+                        : asset.isPlaceholder || asset.sourceType === 'temp'
                         ? 'TEMP-ARTWORK'
                         : asset.sourceType === 'link' ||
                           asset.url.startsWith('http://') ||
@@ -375,12 +456,37 @@ export function MediaPickerModal({
                         }`}
                       >
                         <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#131110]">
-                          <img
-                            src={withBasePath(asset.url)}
-                            alt={asset.title}
-                            referrerPolicy="no-referrer"
-                            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-                          />
+                          {itemMediaType === 'video' ? (
+                            <div className="relative h-full w-full">
+                              <video
+                                src={withBasePath(asset.url)}
+                                preload="metadata"
+                                muted
+                                className="h-full w-full object-cover"
+                              />
+                              <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+                                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#0A0908]/90 text-[#5CD62E] shadow">
+                                  <VideoIcon className="h-4 w-4" />
+                                </span>
+                              </div>
+                            </div>
+                          ) : itemMediaType === 'audio' ? (
+                            <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#1a1715] to-[#0A0908] p-4 text-center">
+                              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#5CD62E]/15 text-[#5CD62E] shadow-inner">
+                                <Music className="h-6 w-6" />
+                              </div>
+                              <span className="mt-2 text-[10px] font-mono tracking-wider text-[#5CD62E] uppercase">
+                                Audio
+                              </span>
+                            </div>
+                          ) : (
+                            <img
+                              src={withBasePath(asset.url)}
+                              alt={asset.title}
+                              referrerPolicy="no-referrer"
+                              className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                            />
+                          )}
                           {isSelected && (
                             <span className="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-[#4AB91E] text-white shadow">
                               <Check className="h-3.5 w-3.5" />

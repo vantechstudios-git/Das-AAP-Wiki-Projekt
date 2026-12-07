@@ -6,15 +6,37 @@ import { WikiDatabase } from '@/types/wiki';
 
 const MEDIA_STORAGE_KEY = 'aap_wiki_media_v1';
 
+export function detectMediaType(filenameOrUrlOrMime?: string): 'image' | 'video' | 'audio' {
+  if (!filenameOrUrlOrMime) return 'image';
+  const lower = filenameOrUrlOrMime.toLowerCase();
+  if (
+    lower.startsWith('video/') ||
+    /\.(mp4|webm|ogv|mov|m4v)(\?.*)?$/i.test(lower)
+  ) {
+    return 'video';
+  }
+  if (
+    lower.startsWith('audio/') ||
+    /\.(mp3|ogg|wav|m4a|aac|flac|wma)(\?.*)?$/i.test(lower)
+  ) {
+    return 'audio';
+  }
+  return 'image';
+}
+
 function normalizeAssetSource(asset: MediaAsset): MediaAsset {
-  if (asset.sourceType) return asset;
-  if (asset.isPlaceholder || asset.url.startsWith('/temp/')) {
-    return { ...asset, sourceType: 'temp' };
+  const mediaType = asset.mediaType || detectMediaType(asset.filename || asset.url);
+  let sourceType = asset.sourceType;
+  if (!sourceType) {
+    if (asset.isPlaceholder || asset.url.startsWith('/temp/')) {
+      sourceType = 'temp';
+    } else if (asset.url.startsWith('http://') || asset.url.startsWith('https://')) {
+      sourceType = 'link';
+    } else {
+      sourceType = 'upload';
+    }
   }
-  if (asset.url.startsWith('http://') || asset.url.startsWith('https://')) {
-    return { ...asset, sourceType: 'link' };
-  }
-  return { ...asset, sourceType: 'upload' };
+  return { ...asset, mediaType, sourceType };
 }
 
 export function loadMediaAssets(): MediaAsset[] {
@@ -88,19 +110,21 @@ export async function uploadMediaAsset(input: {
   token?: string | null;
   isAuthenticated?: boolean;
 }): Promise<{ asset: MediaAsset; storedOnServer: boolean; error?: string }> {
-  const isDataUrl = input.urlOrDataUrl.startsWith('data:image/');
+  const isDataUrl = input.urlOrDataUrl.startsWith('data:');
   const canUseServer = Boolean(input.token || input.isAuthenticated);
 
   if (canUseServer && isDataUrl) {
     try {
       const mimeMatch = input.urlOrDataUrl.match(/^data:([^;]+);base64,/i);
       const mimeType = input.mimeType || mimeMatch?.[1] || 'image/webp';
+      const mType = detectMediaType(mimeType);
+      const defaultExt = mType === 'video' ? 'mp4' : mType === 'audio' ? 'mp3' : 'webp';
       const res = await fetch(withBasePath('/api/media/upload'), {
         method: 'POST',
         credentials: 'include',
         headers: buildAuthHeaders(input.token),
         body: JSON.stringify({
-          filename: input.filename || `${input.title || 'upload'}.webp`,
+          filename: input.filename || `${input.title || 'upload'}.${defaultExt}`,
           mimeType,
           base64Payload: input.urlOrDataUrl,
           title: input.title,

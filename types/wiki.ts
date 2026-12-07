@@ -180,6 +180,30 @@ export type WikiBlock =
     }
   | {
       id: string;
+      type: 'video';
+      url: string;
+      title?: string;
+      caption?: string;
+      align?: 'left' | 'right' | 'center' | 'wide';
+      widthPx?: number;
+      posterUrl?: string;
+      loop?: boolean;
+      muted?: boolean;
+      autoplay?: boolean;
+    }
+  | {
+      id: string;
+      type: 'audio';
+      url: string;
+      title?: string;
+      artist?: string;
+      caption?: string;
+      align?: 'left' | 'right' | 'center' | 'wide';
+      widthPx?: number;
+      loop?: boolean;
+    }
+  | {
+      id: string;
       type: 'lore_graph';
       title?: string;
       heightPx?: number;

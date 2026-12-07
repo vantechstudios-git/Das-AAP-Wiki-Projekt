@@ -36,11 +36,18 @@ import {
   ListTree,
   Maximize2,
   Minimize2,
+  Music,
   Network,
+  Pause,
   Pencil,
+  Play,
+  Repeat,
   RotateCcw,
   Shield,
   ShieldAlert,
+  Video as VideoIcon,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { useWikiAuth } from '@/lib/auth-context';
 
@@ -637,6 +644,273 @@ function TabsBlockRenderer({
   );
 }
 
+function VideoPlayerBlock({
+  block,
+}: {
+  block: Extract<WikiBlock, { type: 'video' }>;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [, setIsPlaying] = useState(false);
+
+  const posClass =
+    block.align === 'wide'
+      ? 'w-full clear-both'
+      : block.align === 'left'
+      ? `${block.widthPx ? '' : 'max-w-xl'} clear-both mr-auto`
+      : block.align === 'right'
+      ? `${block.widthPx ? '' : 'max-w-xl'} clear-both ml-auto`
+      : `${block.widthPx ? 'mx-auto' : 'mx-auto max-w-2xl'} clear-both`;
+
+  return (
+    <figure
+      style={
+        block.align !== 'wide' && block.widthPx
+          ? { width: `${block.widthPx}px`, maxWidth: '100%' }
+          : undefined
+      }
+      className={`aap-themed-card aap-shadow-panel my-7 overflow-hidden rounded-2xl bg-[#0A0908]/95 p-3 sm:p-4 ${posClass}`}
+    >
+      <div className="mb-2.5 flex items-center justify-between gap-2 px-1 text-xs">
+        <div className="flex items-center gap-2">
+          <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-[#1a1715] text-[#5CD62E]">
+            <VideoIcon className="h-3.5 w-3.5" />
+          </span>
+          <span className="font-semibold text-[#F2EDE8]">
+            {block.title || 'Videoaufnahme'}
+          </span>
+        </div>
+        <span className="rounded-md bg-[#131110] px-2 py-0.5 text-[10px] font-mono tracking-wider text-[#F2EDE8]/60 uppercase">
+          AAP Media
+        </span>
+      </div>
+
+      <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
+        <video
+          ref={videoRef}
+          src={withBasePath(block.url)}
+          poster={block.posterUrl ? withBasePath(block.posterUrl) : undefined}
+          controls
+          playsInline
+          loop={block.loop}
+          muted={block.muted}
+          autoPlay={block.autoplay}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+          className="h-full w-full object-contain"
+        />
+      </div>
+
+      {block.caption && (
+        <figcaption className="mt-2.5 px-1 text-xs text-[#F2EDE8]/70">
+          {block.caption}
+        </figcaption>
+      )}
+    </figure>
+  );
+}
+
+function AudioPlayerBlock({
+  block,
+}: {
+  block: Extract<WikiBlock, { type: 'audio' }>;
+}) {
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [isMuted, setIsMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const [isLoop, setIsLoop] = useState(Boolean(block.loop));
+
+  const posClass =
+    block.align === 'wide'
+      ? 'w-full clear-both'
+      : block.align === 'left'
+      ? `${block.widthPx ? '' : 'max-w-lg'} clear-both mr-auto`
+      : block.align === 'right'
+      ? `${block.widthPx ? '' : 'max-w-lg'} clear-both ml-auto`
+      : `${block.widthPx ? 'mx-auto' : 'mx-auto max-w-xl'} clear-both`;
+
+  const formatTime = (seconds: number) => {
+    if (!Number.isFinite(seconds) || seconds <= 0) return '0:00';
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+  };
+
+  const togglePlay = () => {
+    if (!audioRef.current) return;
+    if (audioRef.current.paused) {
+      audioRef.current.play().catch(() => {});
+      setIsPlaying(true);
+    } else {
+      audioRef.current.pause();
+      setIsPlaying(false);
+    }
+  };
+
+  const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = Number(e.target.value);
+    setCurrentTime(val);
+    if (audioRef.current) {
+      audioRef.current.currentTime = val;
+    }
+  };
+
+  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = Number(e.target.value);
+    setVolume(val);
+    if (audioRef.current) {
+      audioRef.current.volume = val;
+      audioRef.current.muted = val === 0;
+      setIsMuted(val === 0);
+    }
+  };
+
+  const toggleMute = () => {
+    if (!audioRef.current) return;
+    const next = !isMuted;
+    setIsMuted(next);
+    audioRef.current.muted = next;
+  };
+
+  const toggleLoop = () => {
+    const next = !isLoop;
+    setIsLoop(next);
+    if (audioRef.current) {
+      audioRef.current.loop = next;
+    }
+  };
+
+  return (
+    <div
+      style={
+        block.align !== 'wide' && block.widthPx
+          ? { width: `${block.widthPx}px`, maxWidth: '100%' }
+          : undefined
+      }
+      className={`aap-themed-card aap-shadow-panel my-6 clear-both rounded-2xl bg-[#0A0908]/95 p-4 sm:p-5 ${posClass}`}
+    >
+      <audio
+        ref={audioRef}
+        src={withBasePath(block.url)}
+        loop={isLoop}
+        onTimeUpdate={() => {
+          if (audioRef.current) {
+            setCurrentTime(audioRef.current.currentTime);
+          }
+        }}
+        onLoadedMetadata={() => {
+          if (audioRef.current) {
+            setDuration(audioRef.current.duration);
+          }
+        }}
+        onEnded={() => {
+          if (!isLoop) setIsPlaying(false);
+        }}
+        onPlay={() => setIsPlaying(true)}
+        onPause={() => setIsPlaying(false)}
+      />
+
+      <div className="flex items-center gap-3.5">
+        <button
+          type="button"
+          onClick={togglePlay}
+          aria-label={isPlaying ? 'Pause' : 'Abspielen'}
+          className="aap-gradient-bg relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white shadow-lg transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+        >
+          {isPlaying ? (
+            <Pause className="h-5 w-5 fill-current" />
+          ) : (
+            <Play className="ml-0.5 h-5 w-5 fill-current" />
+          )}
+        </button>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="truncate font-display text-base font-semibold text-[#F2EDE8]">
+              {block.title || 'Audiotrack'}
+            </h4>
+            <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#F2EDE8]/60">
+              {formatTime(currentTime)} / {formatTime(duration)}
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 text-xs text-[#F2EDE8]/60">
+            <span className="truncate">{block.artist || 'Kollektiv-Aufnahme'}</span>
+            <div className="flex items-center gap-1.5">
+              {isPlaying && (
+                <div className="flex h-3 items-end gap-0.5">
+                  <span className="h-2 w-0.5 animate-pulse rounded-full bg-[#5CD62E]" />
+                  <span className="h-3 w-0.5 animate-pulse rounded-full bg-[#5CD62E] delay-75" />
+                  <span className="h-1.5 w-0.5 animate-pulse rounded-full bg-[#5CD62E] delay-150" />
+                  <span className="h-2.5 w-0.5 animate-pulse rounded-full bg-[#5CD62E] delay-100" />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-3.5 space-y-2">
+        <input
+          type="range"
+          min="0"
+          max={duration || 100}
+          step="0.1"
+          value={currentTime}
+          onChange={handleSeek}
+          aria-label="Audioposition"
+          className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-[#1a1715] accent-[#5CD62E]"
+        />
+
+        <div className="flex items-center justify-between gap-3 text-xs text-[#F2EDE8]/60">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleMute}
+              aria-label={isMuted ? 'Stummschaltung aufheben' : 'Stummschalten'}
+              className="text-[#F2EDE8]/60 hover:text-[#F2EDE8] cursor-pointer"
+            >
+              {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            </button>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={isMuted ? 0 : volume}
+              onChange={handleVolumeChange}
+              aria-label="Lautstärke"
+              className="h-1 w-16 cursor-pointer appearance-none rounded-lg bg-[#1a1715] accent-[#5CD62E]"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={toggleLoop}
+            aria-label="Wiederholen"
+            className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] transition-colors cursor-pointer ${
+              isLoop
+                ? 'bg-[#5CD62E]/20 text-[#5CD62E] font-medium'
+                : 'text-[#F2EDE8]/50 hover:text-[#F2EDE8]'
+            }`}
+          >
+            <Repeat className="h-3 w-3" />
+            <span>Endlosschleife</span>
+          </button>
+        </div>
+      </div>
+
+      {block.caption && (
+        <p className="mt-2.5 border-t border-white/5 pt-2 text-xs text-[#F2EDE8]/60">
+          {block.caption}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function ArticleReader({
   page,
   allPages,
@@ -965,6 +1239,12 @@ export function ArticleReader({
           </div>
         );
       }
+
+      case 'video':
+        return <VideoPlayerBlock key={block.id} block={block} />;
+
+      case 'audio':
+        return <AudioPlayerBlock key={block.id} block={block} />;
 
       case 'callout':
         return (

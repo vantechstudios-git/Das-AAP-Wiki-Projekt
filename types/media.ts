@@ -13,6 +13,8 @@ export type MediaAssetCategory =
   | 'system'
   | 'misc';
 
+export type MediaType = 'image' | 'video' | 'audio';
+
 export interface MediaAsset {
   id: string;
   filename: string;
@@ -27,12 +29,14 @@ export interface MediaAsset {
     width: number;
     height: number;
   };
+  durationSeconds?: number;
   /**
    * When true, clearly labeled as a stylized temporary artwork
    * so placeholder assets are never mistaken for final production renders.
    */
   isPlaceholder: boolean;
   sourceType?: 'temp' | 'upload' | 'link';
+  mediaType?: MediaType;
   category: MediaAssetCategory;
   tags?: string[];
 }

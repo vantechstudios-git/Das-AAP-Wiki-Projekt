@@ -16,25 +16,81 @@ const WIKI_DB_PATH = path.resolve(DATA_DIR, 'wiki-db.json');
 const MEDIA_INDEX_PATH = path.resolve(DATA_DIR, 'media-index.json');
 const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 
-const MAX_UPLOAD_BYTES = 8 * 1024 * 1024; // 8 MB
+const MAX_UPLOAD_BYTES = 48 * 1024 * 1024; // 48 MB
 
 const MIME_EXTENSION_MAP: Record<string, string> = {
+  // Images
   'image/png': 'png',
   'image/jpeg': 'jpg',
   'image/jpg': 'jpg',
   'image/webp': 'webp',
   'image/gif': 'gif',
   'image/svg+xml': 'svg',
+  // Videos
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/ogg': 'ogv',
+  'video/quicktime': 'mov',
+  // Audio
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/ogg': 'ogg',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/aac': 'aac',
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/flac': 'flac',
 };
 
 const EXT_MIME_MAP: Record<string, string> = {
+  // Images
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.gif': 'image/gif',
   '.svg': 'image/svg+xml',
+  // Videos
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.ogv': 'video/ogg',
+  '.mov': 'video/quicktime',
+  // Audio
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
+  '.m4a': 'audio/mp4',
+  '.aac': 'audio/aac',
+  '.flac': 'audio/flac',
 };
+
+export function detectMediaType(
+  filenameOrExtOrMime: string
+): 'image' | 'video' | 'audio' {
+  const str = filenameOrExtOrMime.toLowerCase();
+  if (
+    str.startsWith('video/') ||
+    str.endsWith('.mp4') ||
+    str.endsWith('.webm') ||
+    str.endsWith('.ogv') ||
+    str.endsWith('.mov')
+  ) {
+    return 'video';
+  }
+  if (
+    str.startsWith('audio/') ||
+    str.endsWith('.mp3') ||
+    str.endsWith('.ogg') ||
+    str.endsWith('.wav') ||
+    str.endsWith('.m4a') ||
+    str.endsWith('.aac') ||
+    str.endsWith('.flac')
+  ) {
+    return 'audio';
+  }
+  return 'image';
+}
 
 export interface ServerStorageStats {
   dataDirLabel: string;
@@ -329,7 +385,8 @@ export function savePhysicalImageUpload(input: {
     return {
       ok: false,
       statusCode: 400,
-      error: 'Nur PNG, JPG, WebP, GIF oder SVG Bilder werden unterstützt.',
+      error:
+        'Dateityp nicht unterstützt (Erlaubt: PNG, JPG, WebP, GIF, SVG, MP4, WebM, MOV, MP3, WAV, OGG, M4A, AAC, FLAC).',
     };
   }
 
@@ -341,14 +398,14 @@ export function savePhysicalImageUpload(input: {
   try {
     buffer = Buffer.from(strippedBase64.trim(), 'base64');
   } catch {
-    return { ok: false, statusCode: 400, error: 'Ungültige Bilddaten.' };
+    return { ok: false, statusCode: 400, error: 'Ungültige Dateidaten.' };
   }
 
   if (buffer.length === 0 || buffer.length > MAX_UPLOAD_BYTES) {
     return {
       ok: false,
       statusCode: 400,
-      error: 'Bilddatei ist leer oder überschreitet das 4-MB-Limit.',
+      error: 'Datei ist leer oder überschreitet das 48-MB-Limit.',
     };
   }
 
@@ -365,6 +422,8 @@ export function savePhysicalImageUpload(input: {
   ensureDirectories();
   fs.writeFileSync(targetFile, buffer, { mode: 0o664 });
 
+  const detected = detectMediaType(ext);
+
   const asset: MediaAsset = {
     id: `media-disk-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
     filename: storedFilename,
@@ -376,8 +435,13 @@ export function savePhysicalImageUpload(input: {
     fileSizeBytes: buffer.length,
     isPlaceholder: false,
     sourceType: 'upload',
+    mediaType: detected,
     category: input.category || 'misc',
-    tags: ['Lokal/Server gespeichert', ...(input.extraTags || [])],
+    tags: [
+      'Lokal/Server gespeichert',
+      detected === 'video' ? 'Video' : detected === 'audio' ? 'Audio' : 'Bild',
+      ...(input.extraTags || []),
+    ],
   };
 
   const current = loadPhysicalMediaIndex();
