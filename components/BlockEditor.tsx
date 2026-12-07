@@ -4099,6 +4099,161 @@ export function BlockEditor({
                   );
                 }
 
+                if (block.type === 'video') {
+                  return (
+                    <div
+                      key={block.id}
+                      onClick={() => setSelectedBlockId(block.id)}
+                      style={
+                        block.widthPx
+                          ? { width: `${block.widthPx}px`, maxWidth: '100%' }
+                          : undefined
+                      }
+                      className={`my-5 clear-both mx-auto rounded-xl bg-[#0A0908]/90 p-3 transition-all cursor-pointer ${
+                        isSelected ? 'ring-2 ring-[#4AB91E]' : 'hover:ring-1 hover:ring-black'
+                      }`}
+                    >
+                      {blockControls}
+                      <div className="relative overflow-hidden rounded-lg bg-black">
+                        <video
+                          src={withBasePath(block.url)}
+                          controls
+                          loop={block.loop}
+                          muted={block.muted}
+                          className="max-h-[460px] w-full object-contain"
+                        />
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMediaTarget({ kind: 'video_block', blockId: block.id });
+                          }}
+                          className="aap-shadow-control absolute top-2 right-2 rounded-lg bg-black/85 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#4AB91E] cursor-pointer"
+                        >
+                          Video ändern
+                        </button>
+                      </div>
+                      {isSelected && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs"
+                        >
+                          <input
+                            type="text"
+                            value={block.title || ''}
+                            onChange={(e) =>
+                              updateBlock(block.id, (b) =>
+                                b.type === 'video' ? { ...b, title: e.target.value } : b
+                              )
+                            }
+                            placeholder="Video-Titel..."
+                            className="aap-shadow-inset rounded bg-[#131110] px-2.5 py-1.5 text-[#F2EDE8]"
+                          />
+                          <input
+                            type="text"
+                            value={block.caption || ''}
+                            onChange={(e) =>
+                              updateBlock(block.id, (b) =>
+                                b.type === 'video' ? { ...b, caption: e.target.value } : b
+                              )
+                            }
+                            placeholder="Untertitel..."
+                            className="aap-shadow-inset rounded bg-[#131110] px-2.5 py-1.5 text-[#F2EDE8]"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                if (block.type === 'audio') {
+                  return (
+                    <div
+                      key={block.id}
+                      onClick={() => setSelectedBlockId(block.id)}
+                      style={
+                        block.widthPx
+                          ? { width: `${block.widthPx}px`, maxWidth: '100%' }
+                          : undefined
+                      }
+                      className={`my-5 clear-both mx-auto rounded-xl border border-[#4AB91E]/30 bg-[#0A0908]/95 p-4 transition-all cursor-pointer ${
+                        isSelected ? 'ring-2 ring-[#4AB91E]' : 'hover:ring-1 hover:ring-black'
+                      }`}
+                    >
+                      {blockControls}
+                      <div className="mb-2.5 flex items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Music className="h-4 w-4 shrink-0 text-[#5CD62E]" />
+                          <span className="truncate text-sm font-semibold text-[#F2EDE8]">
+                            {block.title || 'Audiotrack'}
+                          </span>
+                          {block.artist && (
+                            <span className="truncate text-xs text-[#F2EDE8]/55">
+                              · {block.artist}
+                            </span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setMediaTarget({ kind: 'audio_block', blockId: block.id });
+                          }}
+                          className="aap-shadow-control shrink-0 rounded-lg bg-[#131110] px-2.5 py-1 text-[11px] font-semibold text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
+                        >
+                          Audio ändern
+                        </button>
+                      </div>
+                      <audio
+                        src={withBasePath(block.url)}
+                        controls
+                        loop={block.loop}
+                        className="w-full"
+                      />
+                      {isSelected && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs"
+                        >
+                          <input
+                            type="text"
+                            value={block.title || ''}
+                            onChange={(e) =>
+                              updateBlock(block.id, (b) =>
+                                b.type === 'audio' ? { ...b, title: e.target.value } : b
+                              )
+                            }
+                            placeholder="Audiotitel..."
+                            className="aap-shadow-inset rounded bg-[#131110] px-2.5 py-1.5 text-[#F2EDE8]"
+                          />
+                          <input
+                            type="text"
+                            value={block.artist || ''}
+                            onChange={(e) =>
+                              updateBlock(block.id, (b) =>
+                                b.type === 'audio' ? { ...b, artist: e.target.value } : b
+                              )
+                            }
+                            placeholder="Interpret / Künstler..."
+                            className="aap-shadow-inset rounded bg-[#131110] px-2.5 py-1.5 text-[#F2EDE8]"
+                          />
+                          <input
+                            type="text"
+                            value={block.caption || ''}
+                            onChange={(e) =>
+                              updateBlock(block.id, (b) =>
+                                b.type === 'audio' ? { ...b, caption: e.target.value } : b
+                              )
+                            }
+                            placeholder="Beschreibung..."
+                            className="aap-shadow-inset rounded bg-[#131110] px-2.5 py-1.5 text-[#F2EDE8]"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
                 if (block.type === 'heading') {
                   const sizeCls =
                     block.level === 1
@@ -4890,6 +5045,8 @@ export function BlockEditor({
                   ['list', 'Liste'],
                   ['spoiler', 'Spoiler'],
                   ['hotspot_map', 'Karte'],
+                  ['video', 'Video'],
+                  ['audio', 'Audio'],
                 ] as const
               ).map(([bType, bLabel]) => (
                 <button

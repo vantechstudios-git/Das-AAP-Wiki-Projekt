@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { MediaAsset, MediaAssetCategory } from '@/types/media';
 import { withBasePath } from '@/lib/assets';
 import {
+  detectMediaType,
   fetchMediaAssetsFromServer,
   loadMediaAssets,
   registerExternalMediaLinkOnServer,
@@ -14,7 +15,6 @@ import { useWikiAuth } from '@/lib/auth-context';
 import { convertImageFileOrUrlToWebp } from '@/lib/image-convert';
 import {
   Check,
-  Film,
   Image as ImageIcon,
   Link2,
   Music,
@@ -24,7 +24,6 @@ import {
   Video as VideoIcon,
   X,
 } from 'lucide-react';
-import { detectMediaType } from '@/lib/storage/media-store';
 
 interface MediaPickerModalProps {
   isOpen: boolean;
@@ -40,7 +39,7 @@ const CATEGORY_TABS: { key: MediaAssetCategory | 'all' | 'links'; label: string 
   { key: 'character', label: 'Charaktere' },
   { key: 'work', label: 'Werke' },
   { key: 'map', label: 'Karten' },
-  { key: 'misc', label: 'Banner' },
+  { key: 'misc', label: 'Banner / Medien' },
   { key: 'links', label: 'Externe Links' },
 ];
 
@@ -50,6 +49,15 @@ interface QueuedFileItem {
   fileSizeBytes?: number;
   dataUrl: string;
   title: string;
+}
+
+function resolveFileMediaType(file: File): 'image' | 'video' | 'audio' {
+  if (file.type && file.type !== 'application/octet-stream') {
+    if (file.type.startsWith('video/')) return 'video';
+    if (file.type.startsWith('audio/')) return 'audio';
+    if (file.type.startsWith('image/')) return 'image';
+  }
+  return detectMediaType(file.name);
 }
 
 export function MediaPickerModal({
@@ -73,7 +81,9 @@ export function MediaPickerModal({
 
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadCaption, setUploadCaption] = useState('');
-  const [uploadCategory, setUploadCategory] = useState<MediaAssetCategory>('character');
+  const [uploadCategory, setUploadCategory] = useState<MediaAssetCategory>(
+    initialCategory !== 'all' && initialCategory !== 'links' ? initialCategory : 'character'
+  );
   const [externalUrl, setExternalUrl] = useState('');
   const [queuedFiles, setQueuedFiles] = useState<QueuedFileItem[]>([]);
   const [isUploading, setIsUploading] = useState(false);
@@ -81,7 +91,26 @@ export function MediaPickerModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
+    setMediaTypeFilter(allowedMediaType);
+  }, [allowedMediaType]);
+
+  useEffect(() => {
+    setFilter(initialCategory);
+    if (initialCategory !== 'all' && initialCategory !== 'links') {
+      setUploadCategory(initialCategory);
+    }
+  }, [initialCategory]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setQueuedFiles([]);
+      setUploadError(null);
+      setExternalUrl('');
+      setUploadTitle('');
+      setUploadCaption('');
+      setActiveTab('library');
+      return;
+    }
     let active = true;
     fetchMediaAssetsFromServer().then((res) => {
       if (active) {
@@ -124,14 +153,37 @@ export function MediaPickerModal({
 
   if (!isOpen) return null;
 
+  const acceptAttr =
+    allowedMediaType === 'image'
+      ? 'image/*'
+      : allowedMediaType === 'video'
+      ? 'video/*'
+      : allowedMediaType === 'audio'
+      ? 'audio/*'
+      : 'image/*,video/*,audio/*';
+
+  const mediaNoun =
+    allowedMediaType === 'image'
+      ? 'Bild'
+      : allowedMediaType === 'video'
+      ? 'Video'
+      : allowedMediaType === 'audio'
+      ? 'Audio'
+      : 'Medium';
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setUploadError(null);
     const files = Array.from(e.target.files || []);
+    e.target.value = '';
     if (files.length === 0) return;
 
     const prepared: QueuedFileItem[] = [];
     for (const file of files) {
-      const type = detectMediaType(file.type || file.name);
+      const type = resolveFileMediaType(file);
+      if (allowedMediaType !== 'all' && type !== allowedMediaType) {
+        setUploadError(`Falscher Dateityp für diese Auswahl: ${file.name}`);
+        continue;
+      }
       if (file.size > 48 * 1024 * 1024) {
         setUploadError(`Datei zu groß (max 48 MB): ${file.name}`);
         continue;
@@ -167,7 +219,6 @@ export function MediaPickerModal({
           setUploadError(`Bild-Verarbeitung fehlgeschlagen: ${file.name}`);
         }
       } else {
-        // Video or Audio file
         try {
           const dataUrl = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
@@ -177,7 +228,12 @@ export function MediaPickerModal({
           });
           prepared.push({
             filename: file.name,
-            mimeType: file.type || (type === 'video' ? 'video/mp4' : 'audio/mpeg'),
+            mimeType:
+              file.type && file.type !== 'application/octet-stream'
+                ? file.type
+                : type === 'video'
+                ? 'video/mp4'
+                : 'audio/mpeg',
             fileSizeBytes: file.size,
             dataUrl,
             title: file.name.replace(/\.[^.]+$/, ''),
@@ -202,7 +258,7 @@ export function MediaPickerModal({
     setUploadError(null);
 
     if (queuedFiles.length === 0 && !externalUrl.trim()) {
-      setUploadError('Bitte wähle mindestens eine Bilddatei aus oder gib eine Bild-URL an.');
+      setUploadError('Bitte wähle mindestens eine Datei aus oder gib eine Medien-URL an.');
       return;
     }
 
@@ -282,12 +338,20 @@ export function MediaPickerModal({
   };
 
   const firstPreview = queuedFiles[0]?.dataUrl || externalUrl.trim();
+  const firstQueuedMime = queuedFiles[0]?.mimeType || '';
+  const firstPreviewType = firstQueuedMime
+    ? detectMediaType(firstQueuedMime)
+    : firstPreview
+    ? detectMediaType(firstPreview)
+    : allowedMediaType === 'all'
+    ? 'image'
+    : allowedMediaType;
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Mediathek & Bildauswahl"
+      aria-label="Mediathek & Medienauswahl"
       onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#050403]/85 p-4 backdrop-blur-md"
     >
@@ -302,7 +366,7 @@ export function MediaPickerModal({
               AAP Mediathek &amp; Temp-Assets
             </span>
             <h2 className="mt-0.5 font-display text-2xl font-semibold text-[#F2EDE8]">
-              Bild auswählen oder hinzufügen
+              {mediaNoun} auswählen oder hinzufügen
             </h2>
           </div>
 
@@ -350,28 +414,30 @@ export function MediaPickerModal({
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 bg-[#0A0908]/60 px-6 py-3">
               <div className="flex flex-wrap items-center gap-2">
-                <div className="aap-shadow-inset flex items-center gap-1 rounded-xl bg-[#131110] p-1">
-                  {(['all', 'image', 'video', 'audio'] as const).map((mKey) => (
-                    <button
-                      key={mKey}
-                      type="button"
-                      onClick={() => setMediaTypeFilter(mKey)}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap cursor-pointer ${
-                        mediaTypeFilter === mKey
-                          ? 'aap-gradient-bg text-white'
-                          : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
-                      }`}
-                    >
-                      {mKey === 'all'
-                        ? 'Alle Medien'
-                        : mKey === 'image'
-                        ? 'Bilder'
-                        : mKey === 'video'
-                        ? 'Videos'
-                        : 'Audio'}
-                    </button>
-                  ))}
-                </div>
+                {allowedMediaType === 'all' && (
+                  <div className="aap-shadow-inset flex items-center gap-1 rounded-xl bg-[#131110] p-1">
+                    {(['all', 'image', 'video', 'audio'] as const).map((mKey) => (
+                      <button
+                        key={mKey}
+                        type="button"
+                        onClick={() => setMediaTypeFilter(mKey)}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                          mediaTypeFilter === mKey
+                            ? 'aap-gradient-bg text-white'
+                            : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
+                        }`}
+                      >
+                        {mKey === 'all'
+                          ? 'Alle Medien'
+                          : mKey === 'image'
+                          ? 'Bilder'
+                          : mKey === 'video'
+                          ? 'Videos'
+                          : 'Audio'}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 <div className="aap-shadow-inset hidden flex-wrap items-center gap-1 rounded-xl bg-[#131110] p-1 sm:flex">
                   {CATEGORY_TABS.map((t) => (
@@ -534,7 +600,7 @@ export function MediaPickerModal({
                     type="text"
                     value={uploadTitle}
                     onChange={(e) => setUploadTitle(e.target.value)}
-                    placeholder="z. B. Kommandant Nix Portrait"
+                    placeholder="z. B. Kommandant Nix Portrait oder Theme-Track"
                     className="aap-shadow-inset w-full rounded-xl bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/35 focus:border-[#4AB91E] focus:outline-none"
                   />
                 </div>
@@ -547,7 +613,7 @@ export function MediaPickerModal({
                     type="text"
                     value={uploadCaption}
                     onChange={(e) => setUploadCaption(e.target.value)}
-                    placeholder="z. B. Offizielle Konzeptzeichnung"
+                    placeholder="z. B. Offizielle Konzeptzeichnung / Soundtrack"
                     className="aap-shadow-inset w-full rounded-xl bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/35 focus:border-[#4AB91E] focus:outline-none"
                   />
                 </div>
@@ -565,18 +631,18 @@ export function MediaPickerModal({
                     <option value="work">Werk / Poster</option>
                     <option value="location">Schauplatz</option>
                     <option value="map">Karte</option>
-                    <option value="misc">Banner / Sonstiges</option>
+                    <option value="misc">Banner / Medien / Sonstiges</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold text-[#F2EDE8]/80">
-                    Dateien wählen (Einzel- oder Batch-Upload, auto WebP)
+                    Dateien wählen (Einzel- oder Batch-Upload, Bilder auto WebP)
                   </label>
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/*"
+                    accept={acceptAttr}
                     multiple
                     onChange={handleFileChange}
                     className="hidden"
@@ -589,8 +655,8 @@ export function MediaPickerModal({
                     <Upload className="h-4 w-4" />
                     <span>
                       {queuedFiles.length > 0
-                        ? `${queuedFiles.length} WebP-Bild(er) bereit`
-                        : 'Eine oder mehrere Bilddateien wählen'}
+                        ? `${queuedFiles.length} Datei(en) bereit`
+                        : `${mediaNoun}-Datei(en) wählen`}
                     </span>
                   </button>
                 </div>
@@ -598,7 +664,7 @@ export function MediaPickerModal({
                 <div>
                   <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#F2EDE8]/80">
                     <Link2 className="h-3.5 w-3.5 text-[#4AB91E]" />
-                    <span>Oder externe Bild-URL (wird in Link-Abteilung gelistet)</span>
+                    <span>Oder externe Medien-URL (wird in Link-Abteilung gelistet)</span>
                   </label>
                   <input
                     type="url"
@@ -622,16 +688,29 @@ export function MediaPickerModal({
                   </p>
                   <div className="aap-shadow-inset flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg bg-[#131110]">
                     {firstPreview ? (
-                      <img
-                        src={firstPreview}
-                        alt="Vorschau"
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-contain"
-                      />
+                      firstPreviewType === 'video' ? (
+                        <video
+                          src={firstPreview}
+                          controls
+                          className="h-full w-full object-contain"
+                        />
+                      ) : firstPreviewType === 'audio' ? (
+                        <div className="flex w-full flex-col items-center gap-3 p-4">
+                          <Music className="h-8 w-8 text-[#5CD62E]" />
+                          <audio src={firstPreview} controls className="w-full" />
+                        </div>
+                      ) : (
+                        <img
+                          src={firstPreview}
+                          alt="Vorschau"
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-contain"
+                        />
+                      )
                     ) : (
                       <div className="text-center text-xs text-[#F2EDE8]/40">
                         <ImageIcon className="mx-auto mb-2 h-6 w-6 opacity-50" />
-                        <span>Noch kein Bild gewählt</span>
+                        <span>Noch kein {mediaNoun} gewählt</span>
                       </div>
                     )}
                   </div>
@@ -653,7 +732,7 @@ export function MediaPickerModal({
                     {isUploading
                       ? 'Speichere...'
                       : queuedFiles.length > 1
-                      ? `${queuedFiles.length} Bilder speichern & übernehmen`
+                      ? `${queuedFiles.length} Dateien speichern & übernehmen`
                       : 'Speichern & übernehmen'}
                   </span>
                 </button>

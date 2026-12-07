@@ -507,19 +507,40 @@ export function CommandCenterView({
     if (!file || !targetAsset) return;
 
     try {
-      setUploadProgressText(`Ersetze „${targetAsset.title}“ durch WebP...`);
-      const converted = await convertImageFileOrUrlToWebp(
-        file,
-        targetAsset.filename.replace(/^temp-/, '').replace(/\.[^.]+$/, '') || targetAsset.title
-      );
+      const mType = detectMediaType(file.type || file.name);
+      let dataUrl = '';
+      let finalFilename = file.name;
+      let finalMime = file.type;
+      let finalSize = file.size;
+
+      if (mType === 'image' && file.type !== 'image/svg+xml' && file.type !== 'image/gif') {
+        setUploadProgressText(`Ersetze „${targetAsset.title}“ durch WebP...`);
+        const converted = await convertImageFileOrUrlToWebp(
+          file,
+          targetAsset.filename.replace(/^temp-/, '').replace(/\.[^.]+$/, '') || targetAsset.title
+        );
+        dataUrl = converted.dataUrl;
+        finalFilename = converted.filename;
+        finalMime = converted.mimeType;
+        finalSize = converted.fileSizeBytes;
+      } else {
+        setUploadProgressText(`Ersetze „${targetAsset.title}“...`);
+        dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        finalMime = file.type || (mType === 'video' ? 'video/mp4' : 'audio/mpeg');
+      }
 
       if (serverStorageConnected && isLoggedIn) {
         const res = await replaceMediaOnServer({
           assetId: targetAsset.id,
           targetUrl: targetAsset.url,
-          filename: converted.filename,
-          mimeType: converted.mimeType,
-          base64Payload: converted.dataUrl,
+          filename: finalFilename,
+          mimeType: finalMime,
+          base64Payload: dataUrl,
           title: targetAsset.title,
           caption: targetAsset.caption,
           category: targetAsset.category,
@@ -527,27 +548,27 @@ export function CommandCenterView({
         });
 
         if (!res.ok) {
-          flashStatus(res.error || 'Bild konnte nicht ersetzt werden.');
+          flashStatus(res.error || 'Medium konnte nicht ersetzt werden.');
         } else {
           if (res.assets) setAssets(res.assets);
           else await refreshMedia();
           if (res.db && onReplaceDb) {
             onReplaceDb(
               res.db,
-              `Bild „${targetAsset.title}“ überall im Wiki durch ${converted.filename} ersetzt.`
+              `Medium „${targetAsset.title}“ überall im Wiki durch ${finalFilename} ersetzt.`
             );
           } else {
-            flashStatus(`Bild „${targetAsset.title}“ ersetzt.`);
+            flashStatus(`Medium „${targetAsset.title}“ ersetzt.`);
           }
         }
       } else {
         const uploaded = await uploadMediaAsset({
           title: targetAsset.title,
           caption: targetAsset.caption,
-          urlOrDataUrl: converted.dataUrl,
-          filename: converted.filename,
-          mimeType: converted.mimeType,
-          fileSizeBytes: converted.fileSizeBytes,
+          urlOrDataUrl: dataUrl,
+          filename: finalFilename,
+          mimeType: finalMime,
+          fileSizeBytes: finalSize,
           category: targetAsset.category,
           uploadedBy: user?.username || 'Admin',
           token,
@@ -561,14 +582,14 @@ export function CommandCenterView({
         if (onReplaceDb) {
           onReplaceDb(
             nextDb,
-            `Bild „${targetAsset.title}“ lokal durch ${converted.filename} ersetzt.`
+            `Medium „${targetAsset.title}“ lokal durch ${finalFilename} ersetzt.`
           );
         } else {
-          flashStatus(`Bild „${targetAsset.title}“ lokal ersetzt.`);
+          flashStatus(`Medium „${targetAsset.title}“ lokal ersetzt.`);
         }
       }
     } catch {
-      flashStatus('Fehler beim Konvertieren des Ersatz-Bildes.');
+      flashStatus('Fehler beim Verarbeiten der Ersatz-Datei.');
     } finally {
       setReplacingAsset(null);
       setUploadProgressText(null);
@@ -793,7 +814,7 @@ export function CommandCenterView({
       <input
         ref={replaceAssetFileRef}
         type="file"
-        accept="image/*"
+        accept="image/*,video/*,audio/*"
         onChange={handleReplaceAssetFilePicked}
         className="hidden"
       />
