@@ -21,6 +21,7 @@ import {
 import { withBasePath } from '@/lib/assets';
 import { slugifyTitle } from '@/lib/slug';
 import { LocalStorageAdapter } from '@/lib/storage/adapter';
+import { loadMediaAssets } from '@/lib/storage/media-store';
 import { resolveSiteConfig } from '@/lib/site-config';
 import { FrontPageView } from './FrontPageView';
 import { ArticleReader } from './ArticleReader';
@@ -914,29 +915,122 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     });
   };
 
-  const handleExportArchive = () => {
-    const blob = new Blob([JSON.stringify(dbRef.current, null, 2)], {
+  const handleExportArchive = async (): Promise<void> => {
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    if (isLoggedIn && serverStorageConnected) {
+      try {
+        const headers: Record<string, string> = {};
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const res = await fetch(withBasePath('/api/backup'), {
+          credentials: 'include',
+          cache: 'no-store',
+          headers,
+        });
+        if (res.ok) {
+          const bundleText = await res.text();
+          const blob = new Blob([bundleText], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `aap-wiki-vollbackup-${dateStamp}.json`;
+          a.click();
+          URL.revokeObjectURL(url);
+          showToast('Voll-Backup (Datenbank, Bilder & Admin-Passwörter) exportiert.');
+          return;
+        }
+      } catch {
+        // Fallback below if /api/backup fails
+      }
+    }
+
+    const localBundle = {
+      format: 'aap-wiki-local-backup-v1',
+      exportedAt: new Date().toISOString(),
+      db: dbRef.current,
+      mediaIndex: loadMediaAssets().filter((m) => !m.isPlaceholder),
+    };
+    const blob = new Blob([JSON.stringify(localBundle, null, 2)], {
       type: 'application/json',
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `aap-wiki-archiv-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `aap-wiki-archiv-${dateStamp}.json`;
     a.click();
     URL.revokeObjectURL(url);
+    showToast('Lokales Wiki-Backup exportiert.');
   };
 
-  const handleImportArchive = (jsonText: string): boolean => {
+  const handleImportArchive = async (
+    jsonText: string
+  ): Promise<{ ok: boolean; message: string }> => {
+    let parsed: unknown;
     try {
-      const parsed = JSON.parse(jsonText) as WikiDatabase;
-      if (!parsed || !Array.isArray(parsed.pages) || !Array.isArray(parsed.categories)) {
-        return false;
-      }
-      persistDb(parsed);
-      return true;
+      parsed = JSON.parse(jsonText);
     } catch {
-      return false;
+      return { ok: false, message: 'Ungültige JSON-Datei.' };
     }
+
+    if (isLoggedIn && serverStorageConnected) {
+      try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'AAPWiki',
+        };
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const res = await fetch(withBasePath('/api/backup'), {
+          method: 'POST',
+          credentials: 'include',
+          headers,
+          body: jsonText,
+        });
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          db?: WikiDatabase;
+          importedMediaCount?: number;
+          importedAccountsCount?: number;
+          format?: 'full' | 'legacy-db';
+          storageStats?: ServerStatsState;
+          error?: string;
+        } | null;
+
+        if (res.ok && data?.ok && data.db) {
+          dbRef.current = data.db;
+          setDb(data.db);
+          void storageAdapter.saveDatabase(data.db);
+          if (data.storageStats) {
+            setServerStats(data.storageStats);
+          }
+          const summaryMsg =
+            data.format === 'full'
+              ? `Voll-Backup importiert (${data.db.pages.length} Seiten, ${data.importedMediaCount || 0} Bilder, ${data.importedAccountsCount || 0} Admin-Zugangsdaten).`
+              : `Wiki-Datenbank importiert (${data.db.pages.length} Seiten).`;
+          showToast(summaryMsg);
+          return { ok: true, message: summaryMsg };
+        }
+        if (data?.error) {
+          return { ok: false, message: data.error };
+        }
+      } catch {
+        return { ok: false, message: 'Backup-Import auf Server fehlgeschlagen.' };
+      }
+    }
+
+    const candidate = parsed as { db?: WikiDatabase; pages?: unknown; categories?: unknown };
+    const candidateDb =
+      candidate?.db && Array.isArray(candidate.db.pages)
+        ? candidate.db
+        : Array.isArray(candidate?.pages) && Array.isArray(candidate?.categories)
+        ? (candidate as unknown as WikiDatabase)
+        : null;
+
+    if (!candidateDb) {
+      return { ok: false, message: 'Keine gültigen Wiki-Daten in der JSON-Datei gefunden.' };
+    }
+    persistDb(candidateDb);
+    const localMsg = `Wiki-Archiv lokal importiert (${candidateDb.pages.length} Seiten).`;
+    showToast(localMsg);
+    return { ok: true, message: localMsg };
   };
 
   const handleResetArchive = () => {

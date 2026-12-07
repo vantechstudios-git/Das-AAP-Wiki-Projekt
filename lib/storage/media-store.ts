@@ -228,7 +228,8 @@ export async function registerExternalMediaLinkOnServer(input: {
   return { asset, storedOnServer: false };
 }
 
-export async function replaceTempMediaOnServer(input: {
+export async function replaceMediaOnServer(input: {
+  assetId?: string;
   targetUrl: string;
   filename: string;
   mimeType: string;
@@ -250,7 +251,8 @@ export async function replaceTempMediaOnServer(input: {
       credentials: 'include',
       headers: buildAuthHeaders(input.token),
       body: JSON.stringify({
-        action: 'replace-temp',
+        action: 'replace-media',
+        assetId: input.assetId,
         targetUrl: input.targetUrl,
         filename: input.filename,
         mimeType: input.mimeType,
@@ -268,7 +270,7 @@ export async function replaceTempMediaOnServer(input: {
       error?: string;
     } | null;
     if (!res.ok || !data?.ok || !data.asset) {
-      return { ok: false, error: data?.error || 'Temp-Bild konnte nicht ersetzt werden.' };
+      return { ok: false, error: data?.error || 'Bild konnte nicht ersetzt werden.' };
     }
     return {
       ok: true,
@@ -279,6 +281,25 @@ export async function replaceTempMediaOnServer(input: {
   } catch {
     return { ok: false, error: 'Server nicht erreichbar.' };
   }
+}
+
+export async function replaceTempMediaOnServer(input: {
+  targetUrl: string;
+  filename: string;
+  mimeType: string;
+  base64Payload: string;
+  title: string;
+  caption?: string;
+  category: MediaAssetCategory;
+  token?: string | null;
+}): Promise<{
+  ok: boolean;
+  asset?: MediaAsset;
+  assets?: MediaAsset[];
+  db?: WikiDatabase;
+  error?: string;
+}> {
+  return replaceMediaOnServer(input);
 }
 
 export async function removeMediaAsset(

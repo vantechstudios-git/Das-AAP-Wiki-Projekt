@@ -3,6 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SEED_WIKI_DATA } from '@/lib/seed-data';
 import { resolveSiteConfig } from '@/lib/site-config';
+import {
+  CredentialStoreFile,
+  exportAuthCredentialsBackup,
+  importAuthCredentialsBackup,
+} from '@/lib/server/auth-store';
 import { MediaAsset, MediaAssetCategory, SEED_MEDIA_ASSETS } from '@/types/media';
 import { HotspotMap, WikiDatabase, WikiPage } from '@/types/wiki';
 
@@ -569,5 +574,255 @@ export function getServerStorageStats(): ServerStorageStats {
     physicalMediaBytes,
     seedMediaCount: SEED_MEDIA_ASSETS.length,
     pageCount: db.pages.length,
+  };
+}
+
+export function replaceMediaAssetOnServer(input: {
+  assetId?: string;
+  targetUrl: string;
+  filename: string;
+  mimeType: string;
+  base64Payload: string;
+  title: string;
+  caption?: string;
+  category: MediaAssetCategory;
+  uploadedBy: string;
+}):
+  | { ok: true; asset: MediaAsset; assets: MediaAsset[]; db: WikiDatabase }
+  | { ok: false; statusCode: number; error: string } {
+  const currentIndex = loadPhysicalMediaIndex();
+  const previousAsset = currentIndex.find(
+    (m) => (input.assetId && m.id === input.assetId) || m.url === input.targetUrl
+  );
+
+  const carriedReplacesTags = (previousAsset?.tags || []).filter((t) =>
+    t.startsWith('replaces:')
+  );
+  const extraTags = [...carriedReplacesTags];
+  if (input.targetUrl.startsWith('/temp/')) {
+    const tag = `replaces:${input.targetUrl}`;
+    if (!extraTags.includes(tag)) {
+      extraTags.push(tag);
+    }
+  }
+
+  const uploadRes = savePhysicalImageUpload({
+    filename: input.filename,
+    mimeType: input.mimeType,
+    base64Payload: input.base64Payload,
+    title: input.title || previousAsset?.title || 'Ersetztes Medium',
+    caption: input.caption ?? previousAsset?.caption,
+    category: input.category || previousAsset?.category || 'misc',
+    uploadedBy: input.uploadedBy || 'Admin',
+    extraTags,
+  });
+
+  if (!uploadRes.ok) {
+    return uploadRes;
+  }
+
+  if (previousAsset) {
+    if (
+      previousAsset.sourceType !== 'link' &&
+      previousAsset.filename &&
+      /^[a-zA-Z0-9._-]+$/.test(previousAsset.filename)
+    ) {
+      try {
+        const oldFilePath = assertInsideDir(
+          path.resolve(UPLOADS_DIR, previousAsset.filename),
+          UPLOADS_DIR
+        );
+        if (fs.existsSync(oldFilePath)) {
+          fs.unlinkSync(oldFilePath);
+        }
+      } catch {
+        // Ignore old file deletion error
+      }
+    }
+    const latestIndex = loadPhysicalMediaIndex();
+    savePhysicalMediaIndex(latestIndex.filter((m) => m.id !== previousAsset.id));
+  }
+
+  const updatedDb = replaceImageUrlAcrossDatabase(input.targetUrl, uploadRes.asset.url);
+  return {
+    ok: true,
+    asset: uploadRes.asset,
+    assets: listAllMediaAssets(),
+    db: updatedDb,
+  };
+}
+
+export interface FullBackupMediaFile {
+  filename: string;
+  mimeType: string;
+  base64: string;
+}
+
+export interface FullWikiBackupBundle {
+  format: 'aap-wiki-full-backup-v1';
+  exportedAt: string;
+  db: WikiDatabase;
+  mediaIndex: MediaAsset[];
+  mediaFiles: FullBackupMediaFile[];
+  authCredentials: CredentialStoreFile;
+}
+
+const MAX_BACKUP_MEDIA_FILES = 500;
+
+export function exportFullBackupBundle(): FullWikiBackupBundle {
+  const db = loadServerWikiDatabase();
+  const mediaIndex = loadPhysicalMediaIndex();
+  const mediaFiles: FullBackupMediaFile[] = [];
+
+  try {
+    if (fs.existsSync(UPLOADS_DIR)) {
+      const entries = fs.readdirSync(UPLOADS_DIR);
+      for (const entryName of entries) {
+        if (mediaFiles.length >= MAX_BACKUP_MEDIA_FILES) break;
+        if (!/^[a-zA-Z0-9._-]+$/.test(entryName)) continue;
+        const ext = path.extname(entryName).toLowerCase();
+        const mimeType = EXT_MIME_MAP[ext];
+        if (!mimeType) continue;
+        const safePath = assertInsideDir(path.resolve(UPLOADS_DIR, entryName), UPLOADS_DIR);
+        const stat = fs.statSync(safePath);
+        if (!stat.isFile() || stat.size <= 0 || stat.size > MAX_UPLOAD_BYTES) continue;
+        const buffer = fs.readFileSync(safePath);
+        mediaFiles.push({
+          filename: entryName,
+          mimeType,
+          base64: buffer.toString('base64'),
+        });
+      }
+    }
+  } catch {
+    // Continue with whatever files were readable
+  }
+
+  return {
+    format: 'aap-wiki-full-backup-v1',
+    exportedAt: new Date().toISOString(),
+    db,
+    mediaIndex,
+    mediaFiles,
+    authCredentials: exportAuthCredentialsBackup(),
+  };
+}
+
+export function importFullBackupBundle(
+  payload: unknown
+):
+  | {
+      ok: true;
+      db: WikiDatabase;
+      importedMediaCount: number;
+      importedAccountsCount: number;
+      format: 'full' | 'legacy-db';
+    }
+  | { ok: false; statusCode: number; error: string } {
+  if (!payload || typeof payload !== 'object') {
+    return { ok: false, statusCode: 400, error: 'Ungültiges Backup-JSON-Format.' };
+  }
+
+  const candidate = payload as Partial<FullWikiBackupBundle> & Partial<WikiDatabase>;
+
+  if (candidate.format === 'aap-wiki-full-backup-v1') {
+    if (
+      !candidate.db ||
+      !Array.isArray(candidate.db.pages) ||
+      !Array.isArray(candidate.db.categories)
+    ) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'Wiki-Datenbank im Voll-Backup fehlt oder ist beschädigt.',
+      };
+    }
+
+    if (candidate.authCredentials !== undefined) {
+      const authRes = importAuthCredentialsBackup(candidate.authCredentials);
+      if (!authRes.ok) {
+        return { ok: false, statusCode: 400, error: authRes.error };
+      }
+    }
+
+    let importedMediaCount = 0;
+    if (Array.isArray(candidate.mediaFiles)) {
+      if (candidate.mediaFiles.length > MAX_BACKUP_MEDIA_FILES) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: `Backup überschreitet das Limit von ${MAX_BACKUP_MEDIA_FILES} Mediendateien.`,
+        };
+      }
+      ensureDirectories();
+      for (const item of candidate.mediaFiles) {
+        if (!item || typeof item !== 'object') continue;
+        const filename = typeof item.filename === 'string' ? item.filename.trim() : '';
+        const base64 = typeof item.base64 === 'string' ? item.base64 : '';
+        if (!/^[a-zA-Z0-9._-]+$/.test(filename)) continue;
+        const ext = path.extname(filename).toLowerCase();
+        if (!EXT_MIME_MAP[ext]) continue;
+
+        const cleanB64 = base64.includes(',') ? base64.split(',')[1] : base64;
+        let buffer: Buffer;
+        try {
+          buffer = Buffer.from(cleanB64.trim(), 'base64');
+        } catch {
+          continue;
+        }
+        if (buffer.length === 0 || buffer.length > MAX_UPLOAD_BYTES) continue;
+
+        const targetPath = assertInsideDir(path.resolve(UPLOADS_DIR, filename), UPLOADS_DIR);
+        fs.writeFileSync(targetPath, buffer, { mode: 0o664 });
+        importedMediaCount += 1;
+      }
+    }
+
+    if (Array.isArray(candidate.mediaIndex)) {
+      const validAssets: MediaAsset[] = candidate.mediaIndex.filter(
+        (m): m is MediaAsset =>
+          Boolean(
+            m &&
+              typeof m === 'object' &&
+              typeof m.id === 'string' &&
+              typeof m.url === 'string' &&
+              typeof m.filename === 'string'
+          )
+      );
+      savePhysicalMediaIndex(validAssets);
+    }
+
+    const savedDb = saveServerWikiDatabase(candidate.db);
+    const importedAccountsCount =
+      candidate.authCredentials &&
+      typeof candidate.authCredentials === 'object' &&
+      candidate.authCredentials.credentials
+        ? Object.keys(candidate.authCredentials.credentials).length
+        : 0;
+
+    return {
+      ok: true,
+      db: savedDb,
+      importedMediaCount,
+      importedAccountsCount,
+      format: 'full',
+    };
+  }
+
+  if (Array.isArray(candidate.pages) && Array.isArray(candidate.categories)) {
+    const savedDb = saveServerWikiDatabase(candidate as WikiDatabase);
+    return {
+      ok: true,
+      db: savedDb,
+      importedMediaCount: 0,
+      importedAccountsCount: 0,
+      format: 'legacy-db',
+    };
+  }
+
+  return {
+    ok: false,
+    statusCode: 400,
+    error: 'Die Datei ist weder ein AAP-Voll-Backup noch ein gültiges Wiki-Datenbank-JSON.',
   };
 }

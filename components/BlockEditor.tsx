@@ -18,11 +18,13 @@ import {
   WikiPageBackground,
   WikiPageColorScheme,
   WikiPageType,
+  WikiTocPosition,
 } from '@/types/wiki';
 import { slugifyTitle } from '@/lib/slug';
 import { withBasePath } from '@/lib/assets';
 import { useWikiAuth } from '@/lib/auth-context';
 import { MediaPickerModal } from './MediaPickerModal';
+import { SelectionFormattingPopover } from './SelectionFormattingPopover';
 import { WikitextImportModal } from './WikitextImportModal';
 import { ImportedWikitextResult } from '@/lib/wikitext-importer';
 import { parseAapSourceToPage, serializePageToAapSource } from '@/lib/aap-source';
@@ -61,6 +63,7 @@ import {
   Link as LinkIcon,
   List,
   ListOrdered,
+  ListTree,
   MapPin,
   Maximize2,
   Network,
@@ -263,6 +266,9 @@ export function BlockEditor({
       accentSecondary: '#4AB91E',
     }
   );
+  const [tocPosition, setTocPosition] = useState<WikiTocPosition>(
+    initialPage.tocPosition || 'inline'
+  );
   const [blocks, setBlocks] = useState<WikiBlock[]>(() =>
     structuredClone(initialPage.blocks)
   );
@@ -324,6 +330,7 @@ export function BlockEditor({
         featuredImage: initialPage.featuredImage || '',
         background: initialPage.background || { mode: 'default' },
         colorScheme: initialPage.colorScheme?.enabled ? initialPage.colorScheme : null,
+        tocPosition: initialPage.tocPosition || 'inline',
         blocks: initialPage.blocks,
       }),
     [initialPage]
@@ -346,6 +353,7 @@ export function BlockEditor({
       featuredImage,
       background,
       colorScheme: colorScheme.enabled ? colorScheme : null,
+      tocPosition,
       blocks,
     });
     return currentSnapshot !== initialSerializedSnapshot;
@@ -363,6 +371,7 @@ export function BlockEditor({
     featuredImage,
     background,
     colorScheme,
+    tocPosition,
     blocks,
     initialSerializedSnapshot,
   ]);
@@ -412,6 +421,7 @@ export function BlockEditor({
     featuredImage: featuredImage.trim() || undefined,
     background,
     colorScheme: colorScheme.enabled ? colorScheme : undefined,
+    tocPosition,
     blocks,
     updatedAt: new Date().toISOString(),
     revisions: initialPage.revisions || [],
@@ -431,6 +441,7 @@ export function BlockEditor({
         categories: selectedCategories,
         featuredImage,
         colorScheme: colorScheme.enabled ? colorScheme : undefined,
+        tocPosition,
       });
       setTitle(parsed.title);
       setSubtitle(parsed.subtitle);
@@ -442,6 +453,7 @@ export function BlockEditor({
       if (parsed.colorScheme) {
         setColorScheme(parsed.colorScheme);
       }
+      setTocPosition(parsed.tocPosition || 'inline');
       setBlocks(parsed.blocks);
     }
     setMode(nextMode);
@@ -642,6 +654,7 @@ export function BlockEditor({
             })
           ),
           widthPx: 320,
+          imageDisplayMode: 'fit-frame',
         };
         break;
       }
@@ -931,6 +944,7 @@ export function BlockEditor({
     let effectiveCategories = selectedCategories;
     let effectiveFeaturedImage = featuredImage;
     let effectiveColorScheme = colorScheme.enabled ? colorScheme : undefined;
+    let effectiveTocPosition: WikiTocPosition = tocPosition;
     let effectiveBlocks = blocks;
 
     if (mode === 'source') {
@@ -943,6 +957,7 @@ export function BlockEditor({
         categories: selectedCategories,
         featuredImage,
         colorScheme: effectiveColorScheme,
+        tocPosition: effectiveTocPosition,
       });
       effectiveTitle = parsed.title;
       effectiveSubtitle = parsed.subtitle;
@@ -952,6 +967,7 @@ export function BlockEditor({
       effectiveCategories = parsed.categories;
       effectiveFeaturedImage = parsed.featuredImage || '';
       effectiveColorScheme = parsed.colorScheme;
+      effectiveTocPosition = parsed.tocPosition || 'inline';
       effectiveBlocks = parsed.blocks;
     }
 
@@ -981,6 +997,7 @@ export function BlockEditor({
             categories: initialPage.categories,
             background: initialPage.background,
             colorScheme: initialPage.colorScheme,
+            tocPosition: initialPage.tocPosition,
             blocks: structuredClone(initialPage.blocks),
           },
           ...initialPage.revisions.slice(0, 14),
@@ -996,6 +1013,7 @@ export function BlockEditor({
             categories: effectiveCategories,
             background,
             colorScheme: effectiveColorScheme,
+            tocPosition: effectiveTocPosition,
             blocks: structuredClone(effectiveBlocks),
           },
         ];
@@ -1013,6 +1031,7 @@ export function BlockEditor({
       featuredImage: effectiveFeaturedImage.trim() || undefined,
       background,
       colorScheme: effectiveColorScheme,
+      tocPosition: effectiveTocPosition,
       blocks: effectiveBlocks,
       updatedAt: new Date().toISOString(),
       revisions: snapshot,
@@ -1170,6 +1189,45 @@ export function BlockEditor({
           className="mt-1 w-full accent-[#4AB91E]"
         />
       </label>
+
+      {/* Infobox Image Display Mode (Crop vs Fit Frame) */}
+      <div className="space-y-1.5">
+        <span className="block text-[11px] font-semibold text-[#F2EDE8]/80">
+          Infobox-Bilddarstellung
+        </span>
+        <div className="aap-shadow-inset grid grid-cols-2 gap-1 rounded-lg bg-[#131110] p-1 text-[11px]">
+          <button
+            type="button"
+            onClick={() =>
+              updateBlock(box.id, (b) =>
+                b.type === 'infobox' ? { ...b, imageDisplayMode: 'fit-frame' } : b
+              )
+            }
+            className={`rounded-md px-2 py-1.5 font-medium transition-colors cursor-pointer ${
+              (box.imageDisplayMode || 'fit-frame') === 'fit-frame'
+                ? 'aap-gradient-bg text-white shadow'
+                : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
+            }`}
+          >
+            Rahmen ans Bild anpassen
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              updateBlock(box.id, (b) =>
+                b.type === 'infobox' ? { ...b, imageDisplayMode: 'crop' } : b
+              )
+            }
+            className={`rounded-md px-2 py-1.5 font-medium transition-colors cursor-pointer ${
+              box.imageDisplayMode === 'crop'
+                ? 'aap-gradient-bg text-white shadow'
+                : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
+            }`}
+          >
+            Bild passend schneiden
+          </button>
+        </div>
+      </div>
 
       {/* Infobox Image Tabs */}
       <div className="border-t border-black/80 pt-2.5 space-y-2">
@@ -3253,6 +3311,25 @@ export function BlockEditor({
                 <span>Karte</span>
               </button>
             </div>
+
+            {/* Gruppe 5: Inhaltsverzeichnis-Position */}
+            <div className="flex items-center gap-1.5 rounded-lg bg-[#131110]/70 px-2 py-1">
+              <ListTree className="h-3 w-3 text-[#5CD62E]" />
+              <span className="text-[9px] font-bold uppercase tracking-wider text-[#F2EDE8]/45">
+                TOC
+              </span>
+              <select
+                value={tocPosition}
+                onChange={(e) => setTocPosition(e.target.value as WikiTocPosition)}
+                title="Position des Inhaltsverzeichnisses festlegen"
+                className="aap-shadow-inset rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#F2EDE8] focus:outline-none cursor-pointer"
+              >
+                <option value="inline">Im Text (neben Infobox)</option>
+                <option value="top">Ganz oben</option>
+                <option value="sidebar">Seitenleiste (unter Infobox)</option>
+                <option value="hidden">Ausgeblendet</option>
+              </select>
+            </div>
           </div>
         )}
       </div>
@@ -3362,16 +3439,34 @@ export function BlockEditor({
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-[#F2EDE8]/80">
-                  Kurzbeschreibung (für Suche &amp; Karten)
-                </label>
-                <textarea
-                  rows={2}
-                  value={summary}
-                  onChange={(e) => setSummary(e.target.value)}
-                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
-                />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-[#F2EDE8]/80">
+                    Kurzbeschreibung (für Suche &amp; Karten)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={summary}
+                    onChange={(e) => setSummary(e.target.value)}
+                    className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#F2EDE8]/80">
+                    <ListTree className="h-3.5 w-3.5 text-[#5CD62E]" />
+                    <span>Inhaltsverzeichnis Position</span>
+                  </label>
+                  <select
+                    value={tocPosition}
+                    onChange={(e) => setTocPosition(e.target.value as WikiTocPosition)}
+                    className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2.5 text-xs text-[#F2EDE8]"
+                  >
+                    <option value="inline">Im Text (nach erstem Absatz)</option>
+                    <option value="top">Ganz oben über dem Artikel</option>
+                    <option value="sidebar">In Seitenleiste unter Infobox</option>
+                    <option value="hidden">Ausgeblendet</option>
+                  </select>
+                </div>
               </div>
 
               <div>
@@ -3766,11 +3861,19 @@ export function BlockEditor({
           </header>
 
           <div
-            style={{ '--infobox-col-width': `${maxInfoboxWidth}px` } as React.CSSProperties}
-            className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[1fr_var(--infobox-col-width,320px)]"
+            style={
+              infoboxBlocks.length > 0
+                ? ({ '--infobox-col-width': `${maxInfoboxWidth}px` } as React.CSSProperties)
+                : undefined
+            }
+            className={
+              infoboxBlocks.length > 0
+                ? 'grid grid-cols-1 items-start gap-8 lg:grid-cols-[1fr_var(--infobox-col-width,320px)]'
+                : 'w-full'
+            }
           >
             {/* Left / Main Flow-Root Canvas */}
-            <div className="flow-root min-w-0">
+            <div className="flow-root min-w-0 w-full">
               {bodyBlocks.map((block) => {
                 const idx = blocks.findIndex((b) => b.id === block.id);
                 const isSelected = selectedBlockId === block.id;
@@ -4194,6 +4297,16 @@ export function BlockEditor({
                       <input
                         type="text"
                         value={block.attribution || ''}
+                        onFocus={(e) =>
+                          registerActiveField(
+                            e.currentTarget,
+                            () => block.attribution || '',
+                            (nextVal) =>
+                              updateBlock(block.id, (b) =>
+                                b.type === 'quote' ? { ...b, attribution: nextVal } : b
+                              )
+                          )
+                        }
                         onChange={(e) =>
                           updateBlock(block.id, (b) =>
                             b.type === 'quote' ? { ...b, attribution: e.target.value } : b
@@ -4219,6 +4332,16 @@ export function BlockEditor({
                       <textarea
                         rows={Math.max(2, block.items.length)}
                         value={block.items.join('\n')}
+                        onFocus={(e) =>
+                          registerActiveField(
+                            e.currentTarget,
+                            () => block.items.join('\n'),
+                            (nextVal) =>
+                              updateBlock(block.id, (b) =>
+                                b.type === 'list' ? { ...b, items: nextVal.split('\n') } : b
+                              )
+                          )
+                        }
                         onChange={(e) =>
                           updateBlock(block.id, (b) =>
                             b.type === 'list'
@@ -4619,24 +4742,10 @@ export function BlockEditor({
               })}
             </div>
 
-            {/* Right Sticky Infobox Column with Left-Edge Drag Resize */}
-            <aside className="space-y-4 lg:sticky lg:top-36">
-              {infoboxBlocks.length === 0 ? (
-                <div className="aap-shadow-panel rounded-xl border border-dashed border-black bg-[#0A0908]/65 p-5 text-center space-y-3">
-                  <LayoutList className="mx-auto h-6 w-6 text-[#5CD62E]/70" />
-                  <p className="text-xs text-[#F2EDE8]/65">
-                    Noch keine Infobox auf dieser Seite.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => addBlock('infobox')}
-                    className="aap-gradient-bg aap-shadow-control rounded-xl px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
-                  >
-                    + Infobox hinzufügen
-                  </button>
-                </div>
-              ) : (
-                infoboxBlocks.map((box) => (
+            {/* Right Sticky Infobox Column (only rendered when at least one Infobox exists) */}
+            {infoboxBlocks.length > 0 && (
+              <aside className="space-y-4 lg:sticky lg:top-36">
+                {infoboxBlocks.map((box) => (
                   <div key={box.id} className="relative space-y-3">
                     {/* Edge-drag horizontal resize handle on left border */}
                     <div
@@ -4661,15 +4770,32 @@ export function BlockEditor({
                       title={box.title}
                       tabs={box.tabs}
                       fields={box.fields}
+                      imageDisplayMode={box.imageDisplayMode}
                       knownSlugs={knownSlugs}
                       onNavigatePage={() => {}}
                     />
                     {renderInfoboxEditorControls(box)}
                   </div>
-                ))
-              )}
-            </aside>
+                ))}
+              </aside>
+            )}
           </div>
+
+          {infoboxBlocks.length === 0 && (
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-black/80 bg-[#0A0908]/45 px-4 py-3 text-xs">
+              <span className="text-[#F2EDE8]/65">
+                Vollbild-Layout aktiv (ohne Infobox nutzt der Text die gesamte Breite).
+              </span>
+              <button
+                type="button"
+                onClick={() => addBlock('infobox')}
+                className="aap-shadow-control inline-flex items-center gap-1.5 rounded-lg bg-[#131110] px-3 py-1.5 font-semibold text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <LayoutList className="h-3.5 w-3.5" />
+                <span>+ Infobox hinzufügen</span>
+              </button>
+            </div>
+          )}
         </article>
       )}
 
@@ -4777,6 +4903,16 @@ export function BlockEditor({
                   <input
                     type="text"
                     value={block.text}
+                    onFocus={(e) =>
+                      registerActiveField(
+                        e.currentTarget,
+                        () => block.text,
+                        (nextVal) =>
+                          updateBlock(block.id, (b) =>
+                            b.type === 'heading' ? { ...b, text: nextVal } : b
+                          )
+                      )
+                    }
                     onChange={(e) =>
                       updateBlock(block.id, (b) =>
                         b.type === 'heading' ? { ...b, text: e.target.value } : b
@@ -4850,6 +4986,16 @@ export function BlockEditor({
                   <textarea
                     rows={4}
                     value={block.text}
+                    onFocus={(e) =>
+                      registerActiveField(
+                        e.currentTarget,
+                        () => block.text,
+                        (nextVal) =>
+                          updateBlock(block.id, (b) =>
+                            b.type === 'paragraph' ? { ...b, text: nextVal } : b
+                          )
+                      )
+                    }
                     onChange={(e) =>
                       updateBlock(block.id, (b) =>
                         b.type === 'paragraph' ? { ...b, text: e.target.value } : b
@@ -4884,6 +5030,16 @@ export function BlockEditor({
                     <input
                       type="text"
                       value={block.title}
+                      onFocus={(e) =>
+                        registerActiveField(
+                          e.currentTarget,
+                          () => block.title,
+                          (nextVal) =>
+                            updateBlock(block.id, (b) =>
+                              b.type === 'callout' ? { ...b, title: nextVal } : b
+                            )
+                        )
+                      }
                       onChange={(e) =>
                         updateBlock(block.id, (b) =>
                           b.type === 'callout' ? { ...b, title: e.target.value } : b
@@ -4896,6 +5052,16 @@ export function BlockEditor({
                   <textarea
                     rows={4}
                     value={block.text}
+                    onFocus={(e) =>
+                      registerActiveField(
+                        e.currentTarget,
+                        () => block.text,
+                        (nextVal) =>
+                          updateBlock(block.id, (b) =>
+                            b.type === 'callout' ? { ...b, text: nextVal } : b
+                          )
+                      )
+                    }
                     onChange={(e) =>
                       updateBlock(block.id, (b) =>
                         b.type === 'callout' ? { ...b, text: e.target.value } : b
@@ -4938,6 +5104,16 @@ export function BlockEditor({
                   <textarea
                     rows={2}
                     value={block.text}
+                    onFocus={(e) =>
+                      registerActiveField(
+                        e.currentTarget,
+                        () => block.text,
+                        (nextVal) =>
+                          updateBlock(block.id, (b) =>
+                            b.type === 'quote' ? { ...b, text: nextVal } : b
+                          )
+                      )
+                    }
                     onChange={(e) =>
                       updateBlock(block.id, (b) =>
                         b.type === 'quote' ? { ...b, text: e.target.value } : b
@@ -4948,6 +5124,16 @@ export function BlockEditor({
                   <input
                     type="text"
                     value={block.attribution || ''}
+                    onFocus={(e) =>
+                      registerActiveField(
+                        e.currentTarget,
+                        () => block.attribution || '',
+                        (nextVal) =>
+                          updateBlock(block.id, (b) =>
+                            b.type === 'quote' ? { ...b, attribution: nextVal } : b
+                          )
+                      )
+                    }
                     onChange={(e) =>
                       updateBlock(block.id, (b) =>
                         b.type === 'quote' ? { ...b, attribution: e.target.value } : b
@@ -4963,6 +5149,16 @@ export function BlockEditor({
                 <textarea
                   rows={Math.max(3, block.items.length)}
                   value={block.items.join('\n')}
+                  onFocus={(e) =>
+                    registerActiveField(
+                      e.currentTarget,
+                      () => block.items.join('\n'),
+                      (nextVal) =>
+                        updateBlock(block.id, (b) =>
+                          b.type === 'list' ? { ...b, items: nextVal.split('\n') } : b
+                        )
+                    )
+                  }
                   onChange={(e) =>
                     updateBlock(block.id, (b) =>
                       b.type === 'list' ? { ...b, items: e.target.value.split('\n') } : b
@@ -5173,6 +5369,23 @@ export function BlockEditor({
                         <input
                           type="text"
                           value={tab.heading || ''}
+                          onFocus={(e) =>
+                            registerActiveField(
+                              e.currentTarget,
+                              () => tab.heading || '',
+                              (nextVal) =>
+                                updateBlock(block.id, (b) =>
+                                  b.type === 'tabs'
+                                    ? {
+                                        ...b,
+                                        tabs: b.tabs.map((t) =>
+                                          t.id === tab.id ? { ...t, heading: nextVal } : t
+                                        ),
+                                      }
+                                    : b
+                                )
+                            )
+                          }
                           onChange={(e) =>
                             updateBlock(block.id, (b) =>
                               b.type === 'tabs'
@@ -5205,6 +5418,23 @@ export function BlockEditor({
                       <textarea
                         rows={2}
                         value={tab.body}
+                        onFocus={(e) =>
+                          registerActiveField(
+                            e.currentTarget,
+                            () => tab.body,
+                            (nextVal) =>
+                              updateBlock(block.id, (b) =>
+                                b.type === 'tabs'
+                                  ? {
+                                      ...b,
+                                      tabs: b.tabs.map((t) =>
+                                        t.id === tab.id ? { ...t, body: nextVal } : t
+                                      ),
+                                    }
+                                  : b
+                              )
+                          )
+                        }
                         onChange={(e) =>
                           updateBlock(block.id, (b) =>
                             b.type === 'tabs'
@@ -5457,6 +5687,14 @@ export function BlockEditor({
           </div>
         </section>
       )}
+
+      {/* Floating Selection Formatting Popover */}
+      <SelectionFormattingPopover
+        activeFieldRef={activeFieldRef}
+        allPages={allPages}
+        onApplyTransform={(transform) => applySelectionTransform(transform)}
+        enabled={mode !== 'source'}
+      />
 
       {/* Modals */}
       <MediaPickerModal

@@ -16,6 +16,7 @@ services:
       APP_URL: "${APP_URL:-}"
       GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
       AAP_ADMIN_PASSCODE: "${AAP_ADMIN_PASSCODE:-}"
+      AAP_SESSION_SECRET: "${AAP_SESSION_SECRET:-}"
     volumes:
       - ${AAP_DATA_DIR:-./data}:/app/data
     healthcheck:

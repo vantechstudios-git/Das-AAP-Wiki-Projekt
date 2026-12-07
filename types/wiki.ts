@@ -143,6 +143,7 @@ export type WikiBlock =
       tabs: InfoboxTab[];
       fields: InfoboxField[];
       widthPx?: number;
+      imageDisplayMode?: 'crop' | 'fit-frame';
     }
   | {
       id: string;
@@ -213,6 +214,8 @@ export interface WikiPageBackground {
   blur?: boolean;
 }
 
+export type WikiTocPosition = 'inline' | 'top' | 'sidebar' | 'hidden';
+
 export interface WikiRevision {
   id: string;
   createdAt: string;
@@ -223,6 +226,7 @@ export interface WikiRevision {
   categories: string[];
   background?: WikiPageBackground;
   colorScheme?: WikiPageColorScheme;
+  tocPosition?: WikiTocPosition;
   flames?: number;
   blocks: WikiBlock[];
 }
@@ -238,6 +242,7 @@ export interface WikiPage {
   featuredImage?: string;
   background?: WikiPageBackground;
   colorScheme?: WikiPageColorScheme;
+  tocPosition?: WikiTocPosition;
   flames?: number;
   flamedBy?: string[];
   status: 'published' | 'draft';

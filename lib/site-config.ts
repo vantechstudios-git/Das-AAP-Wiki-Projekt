@@ -31,48 +31,39 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
     { id: 'stat-4', value: '1', label: 'Geteilte Lore-Welt' },
   ],
   sagasKicker: 'Die Welten',
-  sagasHeadline: 'Die Sagas',
-  sagasSubtitle: 'Vier Kern-Säulen verbinden Geschichte, Schauplätze, Figuren und Medien.',
+  sagasHeadline: 'Drei Erzählstränge. Eine Welt.',
+  sagasSubtitle:
+    'Das AAP-Universum besteht aus mehreren großen Sagas, die jeweils ihren eigenen Schwerpunkt, ihre eigenen Hauptfiguren und ihre eigene Handlung besitzen. Obwohl jede Saga ihre eigene Geschichte erzählt, spielen sie alle in derselben Welt und teilen sich dieselbe Lore, Geschichte und Zeitlinie.',
   sagas: [
     {
-      id: 'saga-bad-voslau',
+      id: 'saga-bad-voslau-main',
       number: '01',
-      title: 'Untergrundreich Bad Vöslau',
-      subtitle: 'GP Tower, Ewige Bibliothek & Kavernen',
+      title: 'Bad Vöslau Saga',
+      subtitle: 'Untergrundreich · GP Tower · Politik',
       summary:
-        'Eine gewaltige Zivilisation tief unter der Kurstadt. Hier regiert der mächtige und teeliebende Reichsverwalter Anderson über Fraktionen, Arenen und uralte Archive.',
-      tags: ['Anderson', 'GP Tower', 'Kavernen'],
+        'Der zentrale Kern des AAP-Universums. Erzählt die Geschichte des Untergrundreichs Bad Vöslau und dessen Einfluss auf das Weltgeschehen. Mit Roy Eastman Codec, Heinz Rüdiger, Lu Yeet und Anderson.',
+      tags: ['Roy Eastman Codec', 'Heinz Rüdiger', 'Lu Yeet', 'Anderson'],
       targetSlug: 'untergrundreich-bad-voslau',
     },
     {
-      id: 'saga-flexer',
+      id: 'saga-falling-worlds',
       number: '02',
-      title: 'Der Flexer & Die Kriminellen',
-      subtitle: 'Straßenkampf, Chaos & Legenden',
+      title: 'Falling Worlds Saga',
+      subtitle: 'Mythologie · Sieben Räume · Dämonen',
       summary:
-        'Von den chaotischen Aktionen rund um Der Flexer bis zu politischen Intrigen und den Schattenoperationen der Horny Heinz Cooperation.',
-      tags: ['Der Flexer', 'Film', 'Lu Yeet'],
-      targetSlug: 'der-flexer',
+        'Die mythologischen, übernatürlichen und philosophischen Aspekte. Im Mittelpunkt: die Sieben Räume, die Seelenverwalter, Dämonen, Cherubim und Figuren wie Darkwin Dust, Damian und Suzune Kalari.',
+      tags: ['Sieben Räume', 'Darkwin Dust', 'Damian', 'Suzune Kalari'],
+      targetSlug: 'two-falling-mystical-worlds',
     },
     {
-      id: 'saga-voidmirror',
+      id: 'saga-jason-black',
       number: '03',
-      title: 'Kosmische Beobachter & Magiefarben',
-      subtitle: 'Rodriguez Sanchez, URA & Gezeitenzauber',
+      title: 'Jason Black Saga',
+      subtitle: 'Perspektive · Grauer Koffer · Neue Fronten',
       summary:
-        'Zwischen alltäglichem Wahnsinn und kosmischen Wesen wie dem Voidmirror wirken acht magische Farben mit eigenen Regeln auf Zeit und Materie.',
-      tags: ['Rodriguez Sanchez', 'Voidmirror', 'Magiefarben'],
-      targetSlug: 'rodriguez-sanchez',
-    },
-    {
-      id: 'saga-dimitri',
-      number: '04',
-      title: 'Fronten & Konflikte',
-      subtitle: 'Dimitri Gorbatschow, Jason Black & Falling Worlds',
-      summary:
-        'Spionage, verschlossene Koffer voller Relikte und fallende Welten, in denen ganze Dimensionen auf dem Spiel stehen.',
-      tags: ['Dimitri Gorbatschow', 'Jason Black', 'Falling Worlds'],
-      targetSlug: 'dimitri-gorbatschow',
+        'Eng mit der Bad Vöslau Saga verbunden, erzählt die Ereignisse jedoch aus der Perspektive von Jason Black. Erweitert die Welt um neue Figuren, Orte und Ereignisse.',
+      tags: ['Jason Black', 'Grauer Koffer', 'Bad Vöslau'],
+      targetSlug: 'jason-black',
     },
   ],
   ringKicker: '3D Interaktive Galerie',
@@ -150,7 +141,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
       platform: 'YouTube',
       handle: '@austriananimeproductions',
       description: 'Filme, Trailer, Behind-the-Scenes & Animationsprojekte',
-      url: 'https://www.youtube.com',
+      url: 'https://www.youtube.com/@austriananimeproductions',
       accent: 'text-red-400 border-red-900/40 bg-red-950/20',
     },
     {
@@ -158,15 +149,15 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
       platform: 'Instagram',
       handle: '@austrian.anime.productions',
       description: 'Artworks, Charakter-Skizzen, Ankündigungen & Team-Updates',
-      url: 'https://www.instagram.com',
+      url: 'https://www.instagram.com/austrian.anime.productions/',
       accent: 'text-amber-300 border-amber-900/40 bg-amber-950/20',
     },
     {
-      id: 'ch-wattpad',
-      platform: 'Wattpad & Romane',
-      handle: 'AAP Bibliothek',
-      description: 'Offizielle Kurzgeschichten, Kanon-Bücher & Lore-Kapitel',
-      url: 'https://www.wattpad.com',
+      id: 'ch-fandom',
+      platform: 'Fandom Ursprungswiki',
+      handle: 'Das AAP Wiki',
+      description: 'Historisches Fandom-Archiv und ursprüngliche Lore-Sammlung der AAP',
+      url: 'https://aap.fandom.com/de/wiki/Das_AAP_Wiki',
       accent: 'text-emerald-400 border-emerald-900/40 bg-emerald-950/20',
     },
     {
@@ -176,6 +167,14 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
       description: 'Quellcode, Assets, Updates & Dokumentation auf GitHub',
       url: 'https://github.com/vantechstudios-git/Das-AAP-Wiki-Projekt',
       accent: 'text-zinc-200 border-zinc-700/60 bg-zinc-900/60',
+    },
+    {
+      id: 'ch-mail',
+      platform: 'E-Mail / Kontakt',
+      handle: 'vantechstudios@protonmail.com',
+      description: 'Direkter Kontakt zu Vantech Studios & Redaktion',
+      url: 'mailto:vantechstudios@protonmail.com',
+      accent: 'text-sky-300 border-sky-900/40 bg-sky-950/20',
     },
   ],
   crystals: [
@@ -275,10 +274,71 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   ],
 };
 
+const LEGACY_GENERIC_SAGA_IDS = new Set([
+  'saga-bad-voslau',
+  'saga-flexer',
+  'saga-voidmirror',
+  'saga-dimitri',
+]);
+
+const LEGACY_GENERIC_CHANNEL_URLS = new Set([
+  'https://www.youtube.com',
+  'https://www.youtube.com/',
+  'https://www.instagram.com',
+  'https://www.instagram.com/',
+  'https://www.wattpad.com',
+  'https://www.wattpad.com/',
+]);
+
 export function resolveSiteConfig(input?: Partial<SiteConfig>): SiteConfig {
+  const hasCustomSagas = Boolean(
+    input?.sagas &&
+      Array.isArray(input.sagas) &&
+      input.sagas.length > 0 &&
+      !(
+        input.sagas.length === 4 &&
+        input.sagas.every((s) => LEGACY_GENERIC_SAGA_IDS.has(s.id))
+      )
+  );
+
+  const shouldUpgradeSagasHeading =
+    !hasCustomSagas &&
+    (!input?.sagasHeadline || input.sagasHeadline.trim() === 'Die Sagas');
+
+  const resolvedSagasHeadline = shouldUpgradeSagasHeading
+    ? DEFAULT_SITE_CONFIG.sagasHeadline
+    : input?.sagasHeadline || DEFAULT_SITE_CONFIG.sagasHeadline;
+
+  const resolvedSagasSubtitle = shouldUpgradeSagasHeading
+    ? DEFAULT_SITE_CONFIG.sagasSubtitle
+    : input?.sagasSubtitle || DEFAULT_SITE_CONFIG.sagasSubtitle;
+
+  let resolvedChannels = DEFAULT_SITE_CONFIG.officialChannels;
+  if (input?.officialChannels && Array.isArray(input.officialChannels) && input.officialChannels.length > 0) {
+    const allGenericDefaults = input.officialChannels.every(
+      (ch) =>
+        ch.id === 'ch-github' ||
+        ch.id === 'ch-wattpad' ||
+        LEGACY_GENERIC_CHANNEL_URLS.has(ch.url.trim())
+    );
+    if (!allGenericDefaults) {
+      resolvedChannels = input.officialChannels.map((ch) => {
+        if (ch.id === 'ch-youtube' && (ch.url === 'https://www.youtube.com' || ch.url === 'https://www.youtube.com/')) {
+          return { ...ch, url: 'https://www.youtube.com/@austriananimeproductions' };
+        }
+        if (ch.id === 'ch-instagram' && (ch.url === 'https://www.instagram.com' || ch.url === 'https://www.instagram.com/')) {
+          return { ...ch, url: 'https://www.instagram.com/austrian.anime.productions/' };
+        }
+        return ch;
+      });
+    }
+  }
+
   return {
     ...DEFAULT_SITE_CONFIG,
     ...(input || {}),
+    sagasHeadline: resolvedSagasHeadline,
+    sagasSubtitle: resolvedSagasSubtitle,
     crystals:
       input?.crystals && Array.isArray(input.crystals) && input.crystals.length > 0
         ? input.crystals
@@ -299,17 +359,11 @@ export function resolveSiteConfig(input?: Partial<SiteConfig>): SiteConfig {
       input?.universeStats && Array.isArray(input.universeStats) && input.universeStats.length > 0
         ? input.universeStats
         : DEFAULT_SITE_CONFIG.universeStats,
-    sagas:
-      input?.sagas && Array.isArray(input.sagas) && input.sagas.length > 0
-        ? input.sagas
-        : DEFAULT_SITE_CONFIG.sagas,
+    sagas: hasCustomSagas ? input!.sagas : DEFAULT_SITE_CONFIG.sagas,
     ringWorks:
       input?.ringWorks && Array.isArray(input.ringWorks) && input.ringWorks.length > 0
         ? input.ringWorks
         : DEFAULT_SITE_CONFIG.ringWorks,
-    officialChannels:
-      input?.officialChannels && Array.isArray(input.officialChannels) && input.officialChannels.length > 0
-        ? input.officialChannels
-        : DEFAULT_SITE_CONFIG.officialChannels,
+    officialChannels: resolvedChannels,
   };
 }

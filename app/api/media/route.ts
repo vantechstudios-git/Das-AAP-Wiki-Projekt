@@ -5,8 +5,7 @@ import {
   getServerStorageStats,
   listAllMediaAssets,
   registerExternalMediaLink,
-  replaceImageUrlAcrossDatabase,
-  savePhysicalImageUpload,
+  replaceMediaAssetOnServer,
 } from '@/lib/server/wiki-store';
 import { MediaAssetCategory } from '@/types/media';
 
@@ -47,6 +46,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       action?: unknown;
+      assetId?: unknown;
       url?: unknown;
       targetUrl?: unknown;
       title?: unknown;
@@ -63,7 +63,8 @@ export async function POST(req: NextRequest) {
         ? (body.category as MediaAssetCategory)
         : 'misc';
 
-    if (body.action === 'replace-temp') {
+    if (body.action === 'replace-temp' || body.action === 'replace-media') {
+      const assetId = typeof body.assetId === 'string' ? body.assetId.trim() : undefined;
       const targetUrl = typeof body.targetUrl === 'string' ? body.targetUrl.trim() : '';
       const filename = typeof body.filename === 'string' ? body.filename : 'replacement.webp';
       const mimeType = typeof body.mimeType === 'string' ? body.mimeType : '';
@@ -73,33 +74,33 @@ export async function POST(req: NextRequest) {
 
       if (!targetUrl || !mimeType || !base64Payload) {
         return NextResponse.json(
-          { error: 'Ziel-Temp-URL oder neue Bilddaten fehlen.' },
+          { error: 'Ziel-Bild-URL oder neue Bilddaten fehlen.' },
           { status: 400 }
         );
       }
 
-      const uploadRes = savePhysicalImageUpload({
+      const replaceRes = replaceMediaAssetOnServer({
+        assetId,
+        targetUrl,
         filename,
         mimeType,
         base64Payload,
-        title: title || 'Ersetztes Temp-Artwork',
+        title: title || 'Ersetztes Medium',
         caption,
         category,
         uploadedBy: admin.username,
-        extraTags: [`replaces:${targetUrl}`],
       });
 
-      if (!uploadRes.ok) {
-        return NextResponse.json({ error: uploadRes.error }, { status: uploadRes.statusCode });
+      if (!replaceRes.ok) {
+        return NextResponse.json({ error: replaceRes.error }, { status: replaceRes.statusCode });
       }
 
-      const updatedDb = replaceImageUrlAcrossDatabase(targetUrl, uploadRes.asset.url);
       return NextResponse.json(
         {
           ok: true,
-          asset: uploadRes.asset,
-          assets: listAllMediaAssets(),
-          db: updatedDb,
+          asset: replaceRes.asset,
+          assets: replaceRes.assets,
+          db: replaceRes.db,
           storageStats: getServerStorageStats(),
         },
         { headers: { 'Cache-Control': 'no-store' } }

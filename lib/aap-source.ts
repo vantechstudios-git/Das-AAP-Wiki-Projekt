@@ -13,6 +13,7 @@ import {
   WikiPage,
   WikiPageColorScheme,
   WikiPageType,
+  WikiTocPosition,
 } from '@/types/wiki';
 import { slugifyTitle } from '@/lib/slug';
 
@@ -49,6 +50,9 @@ export function serializePageToAapSource(page: WikiPage): string {
       page.colorScheme.missingLinkColor || '#F0715E',
     ];
     lines.push(`@farbschema: ${schemeParts.join(' | ')}`);
+  }
+  if (page.tocPosition && page.tocPosition !== 'inline') {
+    lines.push(`@inhaltsverzeichnis: ${page.tocPosition}`);
   }
   lines.push('');
 
@@ -139,7 +143,9 @@ export function serializePageToAapSource(page: WikiPage): string {
 
       case 'infobox':
         lines.push(
-          `[[infobox: ${block.templateName}${block.widthPx ? ` | breite: ${block.widthPx}` : ''}`
+          `[[infobox: ${block.templateName}${block.widthPx ? ` | breite: ${block.widthPx}` : ''}${
+            block.imageDisplayMode ? ` | bildmodus: ${block.imageDisplayMode}` : ''
+          }`
         );
         lines.push(`Titel: ${block.title}`);
         for (const tab of block.tabs) {
@@ -272,6 +278,7 @@ export function parseAapSourceToPage(
     categories: string[];
     featuredImage?: string;
     colorScheme?: WikiPageColorScheme;
+    tocPosition?: WikiTocPosition;
   }
 ): {
   title: string;
@@ -282,6 +289,7 @@ export function parseAapSourceToPage(
   categories: string[];
   featuredImage?: string;
   colorScheme?: WikiPageColorScheme;
+  tocPosition?: WikiTocPosition;
   blocks: WikiBlock[];
 } {
   let title = fallback.title;
@@ -292,6 +300,7 @@ export function parseAapSourceToPage(
   let categories = [...fallback.categories];
   let featuredImage = fallback.featuredImage;
   let colorScheme = fallback.colorScheme;
+  let tocPosition = fallback.tocPosition;
 
   const blocks: WikiBlock[] = [];
   const rawLines = source.replace(/\r\n/g, '\n').split('\n');
@@ -352,6 +361,12 @@ export function parseAapSourceToPage(
           } else if (val.toLowerCase() === 'aus' || val.toLowerCase() === 'standard') {
             colorScheme = undefined;
           }
+        } else if (key === 'inhaltsverzeichnis' || key === 'toc') {
+          const normToc = val.toLowerCase();
+          if (normToc === 'top' || normToc === 'oben') tocPosition = 'top';
+          else if (normToc === 'sidebar' || normToc === 'seitenleiste') tocPosition = 'sidebar';
+          else if (normToc === 'hidden' || normToc === 'aus' || normToc === 'versteckt') tocPosition = 'hidden';
+          else if (normToc === 'inline' || normToc === 'text') tocPosition = 'inline';
         }
         i += 1;
         continue;
@@ -391,6 +406,12 @@ export function parseAapSourceToPage(
       if (widthPart) {
         const w = parseInt(widthPart.replace(/^breite\s*:/i, '').trim(), 10);
         if (!Number.isNaN(w) && w >= 220 && w <= 560) widthPx = w;
+      }
+      let imageDisplayMode: 'crop' | 'fit-frame' | undefined;
+      const modePart = headerParts.find((p) => /^bildmodus\s*:/i.test(p));
+      if (modePart) {
+        const m = modePart.replace(/^bildmodus\s*:/i, '').trim().toLowerCase();
+        if (m === 'crop' || m === 'fit-frame') imageDisplayMode = m;
       }
 
       let boxTitle = title || 'Infobox';
@@ -443,6 +464,7 @@ export function parseAapSourceToPage(
         tabs,
         fields,
         widthPx,
+        imageDisplayMode,
       });
       i += 1;
       continue;
@@ -979,6 +1001,7 @@ export function parseAapSourceToPage(
     categories,
     featuredImage,
     colorScheme,
+    tocPosition,
     blocks,
   };
 }

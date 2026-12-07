@@ -23,7 +23,7 @@ import {
   loadMediaAssets,
   registerExternalMediaLinkOnServer,
   removeMediaAsset,
-  replaceTempMediaOnServer,
+  replaceMediaOnServer,
   uploadMediaAsset,
 } from '@/lib/storage/media-store';
 import { useWikiAuth } from '@/lib/auth-context';
@@ -87,8 +87,10 @@ interface CommandCenterViewProps {
   onTogglePageStatus: (slug: string) => void;
   onDeletePage: (slug: string) => void;
   onOpenPage: (slug: string) => void;
-  onExportArchive: () => void;
-  onImportArchive: (jsonText: string) => boolean;
+  onExportArchive: () => void | Promise<void>;
+  onImportArchive: (
+    jsonText: string
+  ) => boolean | { ok: boolean; message?: string } | Promise<boolean | { ok: boolean; message?: string }>;
   onResetArchive: () => void;
   onOpenLoginModal: () => void;
 }
@@ -191,9 +193,9 @@ export function CommandCenterView({
   const [linkCategory, setLinkCategory] = useState<MediaAssetCategory>('character');
   const [isSavingLink, setIsSavingLink] = useState(false);
 
-  // Replace Temp Asset state
-  const [replacingTempAsset, setReplacingTempAsset] = useState<MediaAsset | null>(null);
-  const replaceTempFileRef = useRef<HTMLInputElement>(null);
+  // Replace Any Media Asset state
+  const [replacingAsset, setReplacingAsset] = useState<MediaAsset | null>(null);
+  const replaceAssetFileRef = useRef<HTMLInputElement>(null);
 
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const [confirmDeleteAsset, setConfirmDeleteAsset] = useState<string | null>(null);
@@ -414,47 +416,134 @@ export function CommandCenterView({
     );
   };
 
-  const handleReplaceTempFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const replaceImageReferencesLocally = (oldUrl: string, newUrl: string): WikiDatabase => {
+    const nextPages = db.pages.map((page) => ({
+      ...page,
+      featuredImage: page.featuredImage === oldUrl ? newUrl : page.featuredImage,
+      background:
+        page.background?.imageUrl === oldUrl
+          ? { ...page.background, imageUrl: newUrl }
+          : page.background,
+      blocks: page.blocks.map((block) => {
+        if (block.type === 'image' && block.url === oldUrl) {
+          return { ...block, url: newUrl };
+        }
+        if (block.type === 'infobox') {
+          return {
+            ...block,
+            tabs: block.tabs.map((t) => (t.imageUrl === oldUrl ? { ...t, imageUrl: newUrl } : t)),
+          };
+        }
+        if (block.type === 'gallery') {
+          return {
+            ...block,
+            items: block.items.map((item) => (item.url === oldUrl ? { ...item, url: newUrl } : item)),
+          };
+        }
+        if (block.type === 'hotspot_map' && block.customMap?.imageUrl === oldUrl) {
+          return {
+            ...block,
+            customMap: { ...block.customMap, imageUrl: newUrl },
+          };
+        }
+        return block;
+      }),
+    }));
+
+    const nextMaps = db.hotspotMaps.map((m) =>
+      m.imageUrl === oldUrl ? { ...m, imageUrl: newUrl, updatedAt: new Date().toISOString() } : m
+    );
+
+    const nextSiteConfig = db.siteConfig
+      ? {
+          ...db.siteConfig,
+          heroBackdropUrl:
+            db.siteConfig.heroBackdropUrl === oldUrl ? newUrl : db.siteConfig.heroBackdropUrl,
+          ringWorks: db.siteConfig.ringWorks?.map((w) =>
+            w.image === oldUrl ? { ...w, image: newUrl } : w
+          ),
+        }
+      : undefined;
+
+    return {
+      ...db,
+      pages: nextPages,
+      hotspotMaps: nextMaps,
+      siteConfig: nextSiteConfig,
+    };
+  };
+
+  const handleReplaceAssetFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    const targetAsset = replacingTempAsset;
+    const targetAsset = replacingAsset;
     e.target.value = '';
     if (!file || !targetAsset) return;
 
     try {
-      setUploadProgressText(`Ersetze Temp-Bild ${targetAsset.title} durch WebP...`);
+      setUploadProgressText(`Ersetze „${targetAsset.title}“ durch WebP...`);
       const converted = await convertImageFileOrUrlToWebp(
         file,
-        targetAsset.filename.replace(/^temp-/, '')
+        targetAsset.filename.replace(/^temp-/, '').replace(/\.[^.]+$/, '') || targetAsset.title
       );
-      const res = await replaceTempMediaOnServer({
-        targetUrl: targetAsset.url,
-        filename: converted.filename,
-        mimeType: converted.mimeType,
-        base64Payload: converted.dataUrl,
-        title: targetAsset.title,
-        caption: targetAsset.caption,
-        category: targetAsset.category,
-        token,
-      });
 
-      if (!res.ok) {
-        flashStatus(res.error || 'Temp-Bild konnte nicht ersetzt werden.');
+      if (serverStorageConnected && isLoggedIn) {
+        const res = await replaceMediaOnServer({
+          assetId: targetAsset.id,
+          targetUrl: targetAsset.url,
+          filename: converted.filename,
+          mimeType: converted.mimeType,
+          base64Payload: converted.dataUrl,
+          title: targetAsset.title,
+          caption: targetAsset.caption,
+          category: targetAsset.category,
+          token,
+        });
+
+        if (!res.ok) {
+          flashStatus(res.error || 'Bild konnte nicht ersetzt werden.');
+        } else {
+          if (res.assets) setAssets(res.assets);
+          else await refreshMedia();
+          if (res.db && onReplaceDb) {
+            onReplaceDb(
+              res.db,
+              `Bild „${targetAsset.title}“ überall im Wiki durch ${converted.filename} ersetzt.`
+            );
+          } else {
+            flashStatus(`Bild „${targetAsset.title}“ ersetzt.`);
+          }
+        }
       } else {
-        if (res.assets) setAssets(res.assets);
-        else await refreshMedia();
-        if (res.db && onReplaceDb) {
+        const uploaded = await uploadMediaAsset({
+          title: targetAsset.title,
+          caption: targetAsset.caption,
+          urlOrDataUrl: converted.dataUrl,
+          filename: converted.filename,
+          mimeType: converted.mimeType,
+          fileSizeBytes: converted.fileSizeBytes,
+          category: targetAsset.category,
+          uploadedBy: user?.username || 'Admin',
+          token,
+          isAuthenticated: isLoggedIn,
+        });
+        if (!targetAsset.isPlaceholder && targetAsset.sourceType !== 'temp') {
+          await removeMediaAsset(targetAsset.id, token, isLoggedIn);
+        }
+        await refreshMedia();
+        const nextDb = replaceImageReferencesLocally(targetAsset.url, uploaded.asset.url);
+        if (onReplaceDb) {
           onReplaceDb(
-            res.db,
-            `Temp-Bild „${targetAsset.title}“ überall im Wiki durch ${converted.filename} ersetzt.`
+            nextDb,
+            `Bild „${targetAsset.title}“ lokal durch ${converted.filename} ersetzt.`
           );
         } else {
-          flashStatus(`Temp-Bild „${targetAsset.title}“ ersetzt.`);
+          flashStatus(`Bild „${targetAsset.title}“ lokal ersetzt.`);
         }
       }
     } catch {
       flashStatus('Fehler beim Konvertieren des Ersatz-Bildes.');
     } finally {
-      setReplacingTempAsset(null);
+      setReplacingAsset(null);
       setUploadProgressText(null);
     }
   };
@@ -675,10 +764,10 @@ export function CommandCenterView({
   return (
     <div className="space-y-6 pb-16">
       <input
-        ref={replaceTempFileRef}
+        ref={replaceAssetFileRef}
         type="file"
         accept="image/*"
-        onChange={handleReplaceTempFilePicked}
+        onChange={handleReplaceAssetFilePicked}
         className="hidden"
       />
 
@@ -854,13 +943,18 @@ export function CommandCenterView({
 
             <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-5">
               <div className="flex items-center justify-between text-xs text-[#F2EDE8]/55">
-                <span>Backup &amp; Archiv</span>
+                <span>Voll-Backup (DB, Bilder, Passwörter)</span>
                 <Download className="h-4 w-4 text-[#F2EDE8]/65" />
               </div>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={onExportArchive}
+                  onClick={async () => {
+                    setUploadProgressText('Erstelle Voll-Backup...');
+                    await onExportArchive();
+                    setUploadProgressText(null);
+                    flashStatus('Backup exportiert (DB, Bilder & Admin-Passwörter).');
+                  }}
                   className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#0A0908] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
                 >
                   <Download className="h-3 w-3" /> Export
@@ -873,14 +967,22 @@ export function CommandCenterView({
                     const file = e.target.files?.[0];
                     if (!file) return;
                     const reader = new FileReader();
-                    reader.onload = () => {
+                    reader.onload = async () => {
                       if (typeof reader.result === 'string') {
-                        const ok = onImportArchive(reader.result);
-                        flashStatus(
-                          ok
-                            ? 'JSON-Archiv importiert und gespeichert.'
-                            : 'Ungültige JSON-Datei.'
-                        );
+                        setUploadProgressText('Importiere Backup & Mediendateien...');
+                        const result = await onImportArchive(reader.result);
+                        setUploadProgressText(null);
+                        const ok = typeof result === 'boolean' ? result : result.ok;
+                        const msg =
+                          typeof result === 'object' && result.message
+                            ? result.message
+                            : ok
+                            ? 'Backup importiert und gespeichert.'
+                            : 'Ungültige JSON-Datei.';
+                        if (ok) {
+                          await refreshMedia();
+                        }
+                        flashStatus(msg);
                       }
                     };
                     reader.readAsText(file);
@@ -1197,19 +1299,17 @@ export function CommandCenterView({
                           <span>{copiedUrl === asset.url ? 'Kopiert' : 'Pfad'}</span>
                         </button>
 
-                        {isTemp && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setReplacingTempAsset(asset);
-                              replaceTempFileRef.current?.click();
-                            }}
-                            className="inline-flex items-center gap-1 rounded-md border border-[#4AB91E]/40 bg-[#4AB91E]/15 px-2 py-1 text-[10px] font-semibold text-[#5CD62E] hover:bg-[#4AB91E]/25 cursor-pointer"
-                          >
-                            <Upload className="h-3 w-3" />
-                            <span>Temp ersetzen</span>
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReplacingAsset(asset);
+                            replaceAssetFileRef.current?.click();
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md border border-[#4AB91E]/40 bg-[#4AB91E]/15 px-2 py-1 text-[10px] font-semibold text-[#5CD62E] hover:bg-[#4AB91E]/25 cursor-pointer"
+                        >
+                          <Upload className="h-3 w-3" />
+                          <span>{isTemp ? 'Temp ersetzen' : 'Ersetzen'}</span>
+                        </button>
 
                         {!isTemp && (
                           confirmDeleteAsset === asset.id ? (
@@ -2073,29 +2173,70 @@ export function CommandCenterView({
               <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
                 Saga-Karten auf der Startseite ({(siteDraft.sagas || []).length})
               </h3>
-              <button
-                type="button"
-                onClick={() =>
-                  setSiteDraft((p) => ({
-                    ...p,
-                    sagas: [
-                      ...(p.sagas || []),
-                      {
-                        id: uid('saga'),
-                        number: String((p.sagas?.length || 0) + 1).padStart(2, '0'),
-                        title: 'Neue Saga',
-                        subtitle: 'Untertitel',
-                        summary: 'Kurzbeschreibung...',
-                        tags: ['Kanon'],
-                        targetSlug: db.pages[0]?.slug || 'rodriguez-sanchez',
-                      },
-                    ],
-                  }))
-                }
-                className="inline-flex items-center gap-1 rounded-full border border-[#4AB91E]/50 bg-[#4AB91E]/15 px-3 py-1 text-xs font-semibold text-[#5CD62E] cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" /> Saga hinzufügen
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSiteDraft((p) => ({
+                      ...p,
+                      sagasHeadline: DEFAULT_SITE_CONFIG.sagasHeadline,
+                      sagasSubtitle: DEFAULT_SITE_CONFIG.sagasSubtitle,
+                      sagas: structuredClone(DEFAULT_SITE_CONFIG.sagas || []),
+                    }))
+                  }
+                  className="aap-shadow-control inline-flex items-center gap-1 rounded-full bg-[#0A0908] px-3 py-1 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
+                >
+                  <RotateCcw className="h-3 w-3" /> Original-Sagas laden
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSiteDraft((p) => ({
+                      ...p,
+                      sagas: [
+                        ...(p.sagas || []),
+                        {
+                          id: uid('saga'),
+                          number: String((p.sagas?.length || 0) + 1).padStart(2, '0'),
+                          title: 'Neue Saga',
+                          subtitle: 'Untertitel',
+                          summary: 'Kurzbeschreibung...',
+                          tags: ['Kanon'],
+                          targetSlug: db.pages[0]?.slug || 'rodriguez-sanchez',
+                        },
+                      ],
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 rounded-full border border-[#4AB91E]/50 bg-[#4AB91E]/15 px-3 py-1 text-xs font-semibold text-[#5CD62E] cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Saga hinzufügen
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                  Sagas Überschrift
+                </label>
+                <input
+                  type="text"
+                  value={siteDraft.sagasHeadline || ''}
+                  onChange={(e) => setSiteDraft((p) => ({ ...p, sagasHeadline: e.target.value }))}
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                  Sagas Einleitungstext
+                </label>
+                <input
+                  type="text"
+                  value={siteDraft.sagasSubtitle || ''}
+                  onChange={(e) => setSiteDraft((p) => ({ ...p, sagasSubtitle: e.target.value }))}
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -2168,6 +2309,28 @@ export function CommandCenterView({
                     }
                     className="aap-shadow-inset w-full rounded bg-[#131110] px-2.5 py-1 text-xs text-[#F2EDE8]/75"
                   />
+                  <input
+                    type="text"
+                    value={saga.tags.join(', ')}
+                    onChange={(e) =>
+                      setSiteDraft((p) => ({
+                        ...p,
+                        sagas: (p.sagas || []).map((s) =>
+                          s.id === saga.id
+                            ? {
+                                ...s,
+                                tags: e.target.value
+                                  .split(',')
+                                  .map((t) => t.trim())
+                                  .filter(Boolean),
+                              }
+                            : s
+                        ),
+                      }))
+                    }
+                    placeholder="Tags (kommagetrennt)..."
+                    className="aap-shadow-inset w-full rounded bg-[#131110] px-2.5 py-1 text-[11px] text-[#5CD62E]"
+                  />
                   <select
                     value={saga.targetSlug}
                     onChange={(e) =>
@@ -2186,6 +2349,161 @@ export function CommandCenterView({
                       </option>
                     ))}
                   </select>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Official Social Media & Links Editor */}
+          <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 pb-3">
+              <div>
+                <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
+                  Offizielle Profile &amp; Social Media Links ({(siteDraft.officialChannels || []).length})
+                </h3>
+                <p className="text-xs text-[#F2EDE8]/60 mt-0.5">
+                  YouTube, Instagram, Fandom-Ursprungswiki, GitHub oder eigene Links direkt bearbeiten.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSiteDraft((p) => ({
+                      ...p,
+                      channelsKicker: DEFAULT_SITE_CONFIG.channelsKicker,
+                      channelsHeadline: DEFAULT_SITE_CONFIG.channelsHeadline,
+                      channelsSubtitle: DEFAULT_SITE_CONFIG.channelsSubtitle,
+                      officialChannels: structuredClone(DEFAULT_SITE_CONFIG.officialChannels || []),
+                    }))
+                  }
+                  className="aap-shadow-control inline-flex items-center gap-1 rounded-full bg-[#0A0908] px-3 py-1 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
+                >
+                  <RotateCcw className="h-3 w-3" /> Original-Links laden
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSiteDraft((p) => ({
+                      ...p,
+                      officialChannels: [
+                        ...(p.officialChannels || []),
+                        {
+                          id: uid('ch'),
+                          platform: 'Neue Plattform',
+                          handle: '@aap',
+                          description: 'Beschreibung des Links...',
+                          url: 'https://',
+                          accent: 'text-emerald-400 border-emerald-900/40 bg-emerald-950/20',
+                        },
+                      ],
+                    }))
+                  }
+                  className="inline-flex items-center gap-1 rounded-full border border-[#4AB91E]/50 bg-[#4AB91E]/15 px-3 py-1 text-xs font-semibold text-[#5CD62E] cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Link hinzufügen
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                  Block-Überschrift
+                </label>
+                <input
+                  type="text"
+                  value={siteDraft.channelsHeadline || ''}
+                  onChange={(e) => setSiteDraft((p) => ({ ...p, channelsHeadline: e.target.value }))}
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                  Untertitel
+                </label>
+                <input
+                  type="text"
+                  value={siteDraft.channelsSubtitle || ''}
+                  onChange={(e) => setSiteDraft((p) => ({ ...p, channelsSubtitle: e.target.value }))}
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              {(siteDraft.officialChannels || []).map((ch) => (
+                <div key={ch.id} className="aap-shadow-inset rounded-xl bg-[#0A0908] p-3.5 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={ch.platform}
+                      onChange={(e) =>
+                        setSiteDraft((p) => ({
+                          ...p,
+                          officialChannels: (p.officialChannels || []).map((item) =>
+                            item.id === ch.id ? { ...item, platform: e.target.value } : item
+                          ),
+                        }))
+                      }
+                      placeholder="Plattform (z. B. YouTube)"
+                      className="aap-shadow-inset w-36 rounded bg-[#131110] px-2.5 py-1 text-xs font-semibold text-[#F2EDE8]"
+                    />
+                    <input
+                      type="text"
+                      value={ch.handle}
+                      onChange={(e) =>
+                        setSiteDraft((p) => ({
+                          ...p,
+                          officialChannels: (p.officialChannels || []).map((item) =>
+                            item.id === ch.id ? { ...item, handle: e.target.value } : item
+                          ),
+                        }))
+                      }
+                      placeholder="Handle / Anzeigename"
+                      className="aap-shadow-inset flex-1 rounded bg-[#131110] px-2.5 py-1 text-xs text-[#5CD62E]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSiteDraft((p) => ({
+                          ...p,
+                          officialChannels: (p.officialChannels || []).filter((item) => item.id !== ch.id),
+                        }))
+                      }
+                      className="rounded bg-[#131110] p-1 text-[#F0715E] cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={ch.url}
+                    onChange={(e) =>
+                      setSiteDraft((p) => ({
+                        ...p,
+                        officialChannels: (p.officialChannels || []).map((item) =>
+                          item.id === ch.id ? { ...item, url: e.target.value } : item
+                        ),
+                      }))
+                    }
+                    placeholder="https://... oder mailto:..."
+                    className="aap-shadow-inset w-full rounded bg-[#131110] px-2.5 py-1 font-mono text-[11px] text-[#F2EDE8]/90"
+                  />
+                  <input
+                    type="text"
+                    value={ch.description}
+                    onChange={(e) =>
+                      setSiteDraft((p) => ({
+                        ...p,
+                        officialChannels: (p.officialChannels || []).map((item) =>
+                          item.id === ch.id ? { ...item, description: e.target.value } : item
+                        ),
+                      }))
+                    }
+                    placeholder="Kurzbeschreibung..."
+                    className="aap-shadow-inset w-full rounded bg-[#131110] px-2.5 py-1 text-xs text-[#F2EDE8]/70"
+                  />
                 </div>
               ))}
             </div>

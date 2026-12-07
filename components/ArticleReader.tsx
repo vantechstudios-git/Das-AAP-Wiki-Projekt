@@ -7,6 +7,7 @@ import {
   WikiPage,
   WikiPageType,
   WikiRevision,
+  WikiTocPosition,
 } from '@/types/wiki';
 import {
   extractWikiLinksFromText,
@@ -653,7 +654,15 @@ export function ArticleReader({
   const { canEdit } = useWikiAuth();
   const [spoilersRevealed, setSpoilersRevealed] = useState(false);
   const [tocExpanded, setTocExpanded] = useState(true);
-  const [tocPosition, setTocPosition] = useState<'inline' | 'top'>('inline');
+  const [tocOverride, setTocOverride] = useState<{
+    key: string;
+    pos: WikiTocPosition;
+  } | null>(null);
+  const tocKey = `${page.slug}::${page.tocPosition || 'inline'}`;
+  const tocPosition: WikiTocPosition =
+    tocOverride && tocOverride.key === tocKey
+      ? tocOverride.pos
+      : page.tocPosition || 'inline';
   const [copiedSlug, setCopiedSlug] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
 
@@ -716,6 +725,12 @@ export function ArticleReader({
       : (page.blocks[spoilerIdx] as Extract<WikiBlock, { type: 'spoiler' }>);
   const spoilerSection =
     spoilerIdx === -1 ? ([] as WikiBlock[]) : page.blocks.slice(spoilerIdx + 1);
+  const publicHasInfobox = useMemo(
+    () => publicSection.some((b) => b.type === 'infobox'),
+    [publicSection]
+  );
+  const effectiveTocPosition: WikiTocPosition =
+    tocPosition === 'sidebar' && !publicHasInfobox ? 'inline' : tocPosition;
 
   const headings = useMemo(() => {
     return page.blocks
@@ -779,7 +794,7 @@ export function ArticleReader({
     setTimeout(() => setCopiedSlug(false), 1800);
   };
 
-  const renderBlock = (block: WikiBlock) => {
+  const renderBlock = (block: WikiBlock, fullWidth = false) => {
     switch (block.type) {
       case 'heading': {
         if (block.level === 1) {
@@ -848,7 +863,9 @@ export function ArticleReader({
             {block.text.split(/\n{2,}/).map((para, i) => (
               <p
                 key={i}
-                className="max-w-[68ch] text-[15.5px] leading-[1.82] tracking-[0.005em] opacity-90 whitespace-pre-line"
+                className={`${
+                  fullWidth ? 'w-full max-w-none' : 'max-w-[68ch]'
+                } text-[15.5px] leading-[1.82] tracking-[0.005em] opacity-90 whitespace-pre-line`}
               >
                 <InlineWikiText
                   text={para}
@@ -864,7 +881,9 @@ export function ArticleReader({
         return (
           <blockquote
             key={block.id}
-            className="aap-themed-card aap-shadow-panel my-7 clear-both max-w-[64ch] rounded-xl bg-[#0A0908]/90 px-6 py-5"
+            className={`aap-themed-card aap-shadow-panel my-7 clear-both ${
+              fullWidth ? 'w-full max-w-none' : 'max-w-[64ch]'
+            } rounded-xl bg-[#0A0908]/90 px-6 py-5`}
           >
             <p className="font-display text-xl leading-relaxed opacity-95">
               „
@@ -888,7 +907,9 @@ export function ArticleReader({
         return (
           <ListTag
             key={block.id}
-            className={`my-4 max-w-[68ch] space-y-2.5 pl-5 text-[15px] leading-[1.75] opacity-90 ${
+            className={`my-4 ${
+              fullWidth ? 'w-full max-w-none' : 'max-w-[68ch]'
+            } space-y-2.5 pl-5 text-[15px] leading-[1.75] opacity-90 ${
               block.ordered ? 'list-decimal' : 'list-disc marker:text-[#C4170A]'
             }`}
           >
@@ -1152,13 +1173,31 @@ export function ArticleReader({
     }
   };
 
-  const renderToc = () => {
-    if (headings.length <= 1) return null;
+  const cycleTocPosition = () => {
+    const nextPos: WikiTocPosition =
+      tocPosition === 'inline'
+        ? 'top'
+        : tocPosition === 'top' && publicHasInfobox
+        ? 'sidebar'
+        : 'inline';
+    setTocOverride({ key: tocKey, pos: nextPos });
+  };
+
+  const renderToc = (inSidebar = false) => {
+    if (headings.length <= 1 || effectiveTocPosition === 'hidden') return null;
+    const positionLabel =
+      effectiveTocPosition === 'top'
+        ? 'Oben'
+        : effectiveTocPosition === 'sidebar'
+        ? 'Seitenleiste'
+        : 'Im Text';
     return (
       <nav
         id="article-toc"
         aria-label="Inhaltsverzeichnis"
-        className="aap-themed-card aap-shadow-panel my-5 max-w-md rounded-xl bg-[#0A0908]/92 px-4 py-3 scroll-mt-32 border border-black/80"
+        className={`aap-themed-card aap-shadow-panel rounded-xl bg-[#0A0908]/92 px-4 py-3 scroll-mt-32 border border-black/80 ${
+          inSidebar ? 'w-full my-0' : 'my-5 max-w-md'
+        }`}
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
@@ -1168,11 +1207,11 @@ export function ArticleReader({
           <div className="flex items-center gap-2 text-[11px]">
             <button
               type="button"
-              onClick={() => setTocPosition((p) => (p === 'inline' ? 'top' : 'inline'))}
-              title="Position wechseln: Im Text auf Infobox-Höhe oder oben als Leiste"
+              onClick={cycleTocPosition}
+              title="Position des Inhaltsverzeichnisses wechseln"
               className="opacity-65 hover:opacity-100 cursor-pointer"
             >
-              [{tocPosition === 'inline' ? 'Position: Im Text' : 'Position: Oben'}]
+              [{positionLabel}]
             </button>
             <button
               type="button"
@@ -1220,8 +1259,36 @@ export function ArticleReader({
     );
     const bodyBlocks = blocks.filter((b) => b.type !== 'infobox');
 
-    if (infoboxes.length === 0 && !includeRelatedRail) {
-      return <div className="flow-root">{bodyBlocks.map(renderBlock)}</div>;
+    const shouldEmbedTocInline =
+      includeRelatedRail && headings.length > 1 && effectiveTocPosition === 'inline';
+
+    const buildBodyContent = (fullWidth: boolean) => {
+      if (shouldEmbedTocInline) {
+        if (bodyBlocks.length > 0) {
+          const first = bodyBlocks[0];
+          const rest = bodyBlocks.slice(1);
+          return (
+            <>
+              {renderBlock(first, fullWidth)}
+              {renderToc(false)}
+              {rest.map((b) => renderBlock(b, fullWidth))}
+            </>
+          );
+        }
+        return (
+          <>
+            {renderToc(false)}
+            {bodyBlocks.map((b) => renderBlock(b, fullWidth))}
+          </>
+        );
+      }
+      return bodyBlocks.map((b) => renderBlock(b, fullWidth));
+    };
+
+    if (infoboxes.length === 0) {
+      return (
+        <div className="flow-root min-w-0 w-full">{buildBodyContent(true)}</div>
+      );
     }
 
     const maxInfoboxWidth = infoboxes.reduce(
@@ -1229,39 +1296,13 @@ export function ArticleReader({
       320
     );
 
-    const shouldEmbedToc = includeRelatedRail && headings.length > 1 && tocPosition === 'inline';
-
-    let leftColumnContent: React.ReactNode;
-    if (shouldEmbedToc) {
-      if (bodyBlocks.length > 0) {
-        const first = bodyBlocks[0];
-        const rest = bodyBlocks.slice(1);
-        leftColumnContent = (
-          <>
-            {renderBlock(first)}
-            {renderToc()}
-            {rest.map(renderBlock)}
-          </>
-        );
-      } else {
-        leftColumnContent = (
-          <>
-            {renderToc()}
-            {bodyBlocks.map(renderBlock)}
-          </>
-        );
-      }
-    } else {
-      leftColumnContent = bodyBlocks.map(renderBlock);
-    }
-
     return (
       <div
         style={{ '--infobox-col-width': `${maxInfoboxWidth}px` } as React.CSSProperties}
         className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[1fr_var(--infobox-col-width,320px)]"
       >
         <div className="order-2 flow-root min-w-0 lg:order-1">
-          {leftColumnContent}
+          {buildBodyContent(false)}
         </div>
         <aside
           style={{ width: `${maxInfoboxWidth}px`, maxWidth: '100%' }}
@@ -1274,10 +1315,16 @@ export function ArticleReader({
               title={box.title}
               tabs={box.tabs}
               fields={box.fields}
+              imageDisplayMode={box.imageDisplayMode}
               knownSlugs={knownSlugs}
               onNavigatePage={onNavigatePage}
             />
           ))}
+
+          {includeRelatedRail &&
+            headings.length > 1 &&
+            effectiveTocPosition === 'sidebar' &&
+            renderToc(true)}
 
           {includeRelatedRail && relatedPages.length > 0 && (
             <div className="aap-themed-card aap-shadow-panel rounded-xl bg-[#0A0908]/90 p-4">
@@ -1344,13 +1391,15 @@ export function ArticleReader({
           </button>
         )}
 
-        <a
-          href="#article-toc"
-          title="Zum Inhaltsverzeichnis"
-          className="aap-shadow-control flex h-10 w-10 items-center justify-center rounded-xl bg-[#131110]/95 text-[#F2EDE8]/80 transition-colors hover:border-[#4AB91E] hover:text-[#5CD62E]"
-        >
-          <ListTree className="h-4 w-4" />
-        </a>
+        {headings.length > 1 && effectiveTocPosition !== 'hidden' && (
+          <a
+            href="#article-toc"
+            title="Zum Inhaltsverzeichnis"
+            className="aap-shadow-control flex h-10 w-10 items-center justify-center rounded-xl bg-[#131110]/95 text-[#F2EDE8]/80 transition-colors hover:border-[#4AB91E] hover:text-[#5CD62E]"
+          >
+            <ListTree className="h-4 w-4" />
+          </a>
+        )}
 
         <button
           type="button"
@@ -1410,11 +1459,19 @@ export function ArticleReader({
                 )}
               </div>
 
-              <h1 className="headline-balance mt-3 max-w-3xl font-display text-4xl font-semibold tracking-tight sm:text-5xl">
+              <h1
+                className={`headline-balance mt-3 ${
+                  publicHasInfobox ? 'max-w-3xl' : 'max-w-none'
+                } font-display text-4xl font-semibold tracking-tight sm:text-5xl`}
+              >
                 {page.title}
               </h1>
               {page.subtitle && (
-                <p className="mt-2 max-w-2xl text-base opacity-75">
+                <p
+                  className={`mt-2 ${
+                    publicHasInfobox ? 'max-w-2xl' : 'max-w-none'
+                  } text-base opacity-75`}
+                >
                   {page.subtitle}
                 </p>
               )}
@@ -1530,8 +1587,8 @@ export function ArticleReader({
         </header>
 
         {/* Top-aligned Inhaltsverzeichnis (TOC) if chosen over inline */}
-        {headings.length > 1 && tocPosition === 'top' && (
-          <div className="my-6">{renderToc()}</div>
+        {headings.length > 1 && effectiveTocPosition === 'top' && (
+          <div className="my-6">{renderToc(false)}</div>
         )}
 
         {/* Pre-Spoiler Content */}
@@ -1634,6 +1691,35 @@ export function ArticleReader({
             </div>
           </div>
         </section>
+
+        {/* Wichtige Artikel (when no Infobox right rail is active) */}
+        {!publicHasInfobox && relatedPages.length > 0 && (
+          <section className="mt-12 border-t border-black/80 pt-6">
+            <p className="text-[11px] font-semibold tracking-[0.18em] uppercase opacity-55">
+              Wichtige Artikel
+            </p>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {relatedPages.map((rp) => (
+                <button
+                  key={rp.slug}
+                  type="button"
+                  onClick={() => onNavigatePage(rp.slug)}
+                  className="aap-themed-card aap-shadow-control group flex items-center justify-between gap-2 rounded-xl bg-[#0A0908]/90 px-4 py-3 text-left transition-colors hover:border-[#4AB91E]/65 cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <span className="block truncate text-xs font-semibold group-hover:text-[#5CD62E]">
+                      {rp.title}
+                    </span>
+                    <span className="block truncate text-[11px] opacity-55">
+                      {PAGE_TYPE_LABEL[rp.pageType]}
+                    </span>
+                  </div>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#4AB91E] opacity-70 group-hover:opacity-100" />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Backlinks */}
         {backlinks.length > 0 && (

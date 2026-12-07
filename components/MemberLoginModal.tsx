@@ -26,8 +26,10 @@ import {
 interface MemberLoginModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onExportArchive?: () => void;
-  onImportArchive?: (jsonText: string) => boolean;
+  onExportArchive?: () => void | Promise<void>;
+  onImportArchive?: (
+    jsonText: string
+  ) => boolean | { ok: boolean; message?: string } | Promise<boolean | { ok: boolean; message?: string }>;
   onResetArchive?: () => void;
 }
 
@@ -236,14 +238,25 @@ export function MemberLoginModal({
     const file = e.target.files?.[0];
     if (!file || !onImportArchive) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       if (typeof reader.result === 'string') {
-        const ok = onImportArchive(reader.result);
-        setFeedbackMsg(
-          ok
+        setFeedbackMsg('Importiere Backup...');
+        const result = await onImportArchive(reader.result);
+        const ok = typeof result === 'boolean' ? result : result.ok;
+        const msg =
+          typeof result === 'object' && result.message
+            ? result.message
+            : ok
             ? 'Wiki-Archiv erfolgreich importiert.'
-            : 'Ungültige JSON-Archivdatei.'
-        );
+            : 'Ungültige JSON-Archivdatei.';
+        if (ok) {
+          setFeedbackMsg(msg);
+          setErrorMsg(null);
+          await refreshAuthStatus();
+        } else {
+          setFeedbackMsg(null);
+          setErrorMsg(msg);
+        }
       }
     };
     reader.readAsText(file);
@@ -783,14 +796,15 @@ export function MemberLoginModal({
                     {onExportArchive && (
                       <button
                         type="button"
-                        onClick={() => {
-                          onExportArchive();
-                          setFeedbackMsg('JSON-Backup heruntergeladen.');
+                        onClick={async () => {
+                          setFeedbackMsg('Erstelle Backup...');
+                          await onExportArchive();
+                          setFeedbackMsg('Voll-Backup heruntergeladen.');
                         }}
                         className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#0A0908] px-2.5 py-1 text-[11px] font-medium text-[#F2EDE8]/85 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
                       >
                         <Download className="h-3 w-3" />
-                        <span>JSON Export</span>
+                        <span>Voll-Backup Export</span>
                       </button>
                     )}
 

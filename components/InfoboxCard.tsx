@@ -10,6 +10,7 @@ interface InfoboxCardProps {
   title: string;
   tabs: InfoboxTab[];
   fields: InfoboxField[];
+  imageDisplayMode?: 'crop' | 'fit-frame';
   knownSlugs: Map<string, string>;
   onNavigatePage: (slug: string, missingTitle?: string) => void;
 }
@@ -19,12 +20,14 @@ export function InfoboxCard({
   title,
   tabs,
   fields,
+  imageDisplayMode = 'fit-frame',
   knownSlugs,
   onNavigatePage,
 }: InfoboxCardProps) {
   const [activeTabIdx, setActiveTabIdx] = useState(0);
   const safeTabIdx = tabs.length > 0 ? Math.min(activeTabIdx, tabs.length - 1) : 0;
   const activeTab = tabs[safeTabIdx] || tabs[0];
+  const isCropMode = imageDisplayMode === 'crop';
 
   return (
     <aside className="aap-top-accent aap-themed-sheet aap-shadow-panel overflow-hidden rounded-2xl bg-[#131110]">
@@ -74,8 +77,8 @@ export function InfoboxCard({
               src={activeTab.imageUrl}
               alt={`${title} (${activeTab.label})`}
               caption={activeTab.caption}
-              aspectClass="aspect-[3/4]"
-              fitMode="contain"
+              aspectRatio={isCropMode ? '3:4' : 'auto'}
+              fitMode={isCropMode ? 'cover' : 'contain'}
             />
           )}
         </div>

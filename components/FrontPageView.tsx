@@ -844,14 +844,20 @@ export function FrontPageView({
             {siteConfig.sagasKicker || 'Die Welten'}
           </p>
           <h2 className="font-display text-4xl font-semibold text-[#F2EDE8] sm:text-5xl">
-            {siteConfig.sagasHeadline || 'Die Sagas'}
+            {siteConfig.sagasHeadline || 'Drei Erzählstränge. Eine Welt.'}
           </h2>
           {siteConfig.sagasSubtitle && (
-            <p className="mt-2 text-sm text-[#F2EDE8]/65">{siteConfig.sagasSubtitle}</p>
+            <p className="mt-3 max-w-3xl text-sm leading-relaxed text-[#F2EDE8]/70">
+              {siteConfig.sagasSubtitle}
+            </p>
           )}
         </div>
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+        <div
+          className={`grid grid-cols-1 gap-6 ${
+            sagas.length <= 3 ? 'md:grid-cols-3' : 'md:grid-cols-2 lg:grid-cols-4'
+          }`}
+        >
           {sagas.map((saga) => (
             <button
               key={saga.id}
@@ -1081,28 +1087,37 @@ export function FrontPageView({
         </div>
 
         <div className="aap-shadow-panel rounded-2xl bg-[#131110] p-6">
-          <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
+          <p className="text-[10px] font-semibold tracking-[0.2em] uppercase text-[#5CD62E]">
+            {siteConfig.channelsKicker || 'Offizielle Links'}
+          </p>
+          <h3 className="mt-1 font-display text-xl font-semibold text-[#F2EDE8]">
             {siteConfig.channelsHeadline || 'Offizielle Profile & Plattformen'}
           </h3>
+          {siteConfig.channelsSubtitle && (
+            <p className="mt-1 text-xs text-[#F2EDE8]/60">{siteConfig.channelsSubtitle}</p>
+          )}
           <ul className="mt-4 divide-y divide-black/80 text-sm">
-            {officialChannels.map((ch) => (
-              <li key={ch.id} className="py-2.5">
-                <a
-                  href={ch.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group flex items-center justify-between gap-3"
-                >
-                  <div>
-                    <span className="font-medium text-[#F2EDE8] group-hover:text-[#5CD62E]">
-                      {ch.platform} · {ch.handle}
-                    </span>
-                    <p className="text-xs text-[#F2EDE8]/55">{ch.description}</p>
-                  </div>
-                  <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#F2EDE8]/40 group-hover:text-[#5CD62E]" />
-                </a>
-              </li>
-            ))}
+            {officialChannels.map((ch) => {
+              const isExternal = ch.url.startsWith('http://') || ch.url.startsWith('https://');
+              return (
+                <li key={ch.id} className="py-2.5">
+                  <a
+                    href={ch.url}
+                    target={isExternal ? '_blank' : undefined}
+                    rel={isExternal ? 'noopener noreferrer' : undefined}
+                    className="group flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <span className="font-medium text-[#F2EDE8] group-hover:text-[#5CD62E]">
+                        {ch.platform} · {ch.handle}
+                      </span>
+                      <p className="text-xs text-[#F2EDE8]/55">{ch.description}</p>
+                    </div>
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#F2EDE8]/40 group-hover:text-[#5CD62E]" />
+                  </a>
+                </li>
+              );
+            })}
           </ul>
         </div>
       </section>

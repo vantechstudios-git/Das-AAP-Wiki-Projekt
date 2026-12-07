@@ -10,14 +10,14 @@ import {
   WikiUser,
 } from '@/types/auth';
 
-interface StoredCredentialRecord {
+export interface StoredCredentialRecord {
   username: string;
   passwordHash: string; // "<saltHex>:<scryptHex>"
   updatedAt: string;
   updatedBy: string;
 }
 
-interface CredentialStoreFile {
+export interface CredentialStoreFile {
   version: 1;
   credentials: Record<string, StoredCredentialRecord>;
 }
@@ -206,6 +206,58 @@ export function getAuthStatus(): AuthStatusResponse {
     hasEnvPasscode: Boolean(envPasscode),
     accounts,
   };
+}
+
+const SCRYPT_HASH_REGEX = /^[a-f0-9]{32}:[a-f0-9]{128}$/i;
+
+export function exportAuthCredentialsBackup(): CredentialStoreFile {
+  const store = loadStore();
+  return structuredClone(store);
+}
+
+export function importAuthCredentialsBackup(
+  input: unknown
+): { ok: true; count: number } | { ok: false; error: string } {
+  if (!input || typeof input !== 'object') {
+    return { ok: false, error: 'Ungültige Zugangsdaten-Struktur im Backup.' };
+  }
+  const raw = input as { version?: unknown; credentials?: unknown };
+  if (raw.version !== 1 || !raw.credentials || typeof raw.credentials !== 'object' || Array.isArray(raw.credentials)) {
+    return { ok: false, error: 'Nicht unterstützte Version der Zugangsdaten im Backup.' };
+  }
+
+  const nextCredentials: Record<string, StoredCredentialRecord> = {};
+  const entries = Object.entries(raw.credentials as Record<string, unknown>);
+  for (const [key, value] of entries) {
+    const account = findKollektivAccount(key);
+    if (!account) continue;
+    if (!value || typeof value !== 'object') {
+      return { ok: false, error: `Ungültiger Passwort-Eintrag für ${account.username}.` };
+    }
+    const rec = value as Partial<StoredCredentialRecord>;
+    if (typeof rec.passwordHash !== 'string' || !SCRYPT_HASH_REGEX.test(rec.passwordHash.trim())) {
+      return { ok: false, error: `Ungültiges Passwort-Hash-Format für ${account.username}.` };
+    }
+    nextCredentials[account.username] = {
+      username: account.username,
+      passwordHash: rec.passwordHash.trim(),
+      updatedAt:
+        typeof rec.updatedAt === 'string' && rec.updatedAt.trim()
+          ? rec.updatedAt
+          : new Date().toISOString(),
+      updatedBy:
+        typeof rec.updatedBy === 'string' && rec.updatedBy.trim()
+          ? rec.updatedBy
+          : 'Backup-Import',
+    };
+  }
+
+  saveStore({
+    version: 1,
+    credentials: nextCredentials,
+  });
+
+  return { ok: true, count: Object.keys(nextCredentials).length };
 }
 
 export function bootstrapFirstAdminAccount(
