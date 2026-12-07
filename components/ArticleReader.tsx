@@ -1657,7 +1657,7 @@ export function ArticleReader({
                           {rp.title}
                         </span>
                         <span className="block truncate text-[11px] opacity-55">
-                          {PAGE_TYPE_LABEL[rp.pageType]}
+                          {getPageTypeLabel(rp.pageType, pageTypes)}
                         </span>
                       </div>
                       <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#4AB91E] opacity-70 group-hover:opacity-100" />
@@ -2024,7 +2024,7 @@ export function ArticleReader({
                       {rp.title}
                     </span>
                     <span className="block truncate text-[11px] opacity-55">
-                      {PAGE_TYPE_LABEL[rp.pageType]}
+                      {getPageTypeLabel(rp.pageType, pageTypes)}
                     </span>
                   </div>
                   <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#4AB91E] opacity-70 group-hover:opacity-100" />

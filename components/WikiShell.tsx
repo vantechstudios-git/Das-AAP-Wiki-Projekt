@@ -1313,7 +1313,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                           {res.title}
                         </p>
                         <p className="truncate text-[11px] text-[#F2EDE8]/50">
-                          {PAGE_TYPE_LABEL[res.pageType]} · {res.subtitle || res.categories.join(', ')}
+                          {getPageTypeLabel(res.pageType, resolvePageTypes(resolvedSiteConfig))} · {res.subtitle || res.categories.join(', ')}
                         </p>
                       </div>
                       <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#4AB91E]" />
@@ -1699,7 +1699,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                     <div className="aap-shadow-inset flex flex-wrap items-center gap-1 rounded-xl bg-[#0A0908] p-1">
                       {[
                         ['all', 'Alle'] as const,
-                        ...resolvePageTypes(siteConfig).map(
+                        ...resolvePageTypes(resolvedSiteConfig).map(
                           (pt) => [pt.id, pt.pluralLabel || pt.label] as const
                         ),
                       ].map(([key, label]) => (
@@ -1725,7 +1725,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                     const cardImage = getArticleCardImage(page);
                     const typeLabel = getPageTypeLabel(
                       page.pageType,
-                      resolvePageTypes(siteConfig)
+                      resolvePageTypes(resolvedSiteConfig)
                     );
                     return (
                       <button
@@ -1784,7 +1784,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 key={activePage.slug}
                 page={activePage}
                 allPages={visiblePages}
-                pageTypes={resolvePageTypes(siteConfig)}
+                pageTypes={resolvePageTypes(resolvedSiteConfig)}
                 hotspotMaps={db.hotspotMaps}
                 knownSlugs={knownSlugs}
                 activeFlameVoterKey={activeFlameVoterKey}
@@ -1807,7 +1807,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 isNewPage={editingDraft.isNew}
                 allPages={db.pages}
                 categories={db.categories}
-                pageTypes={resolvePageTypes(siteConfig)}
+                pageTypes={resolvePageTypes(resolvedSiteConfig)}
                 templates={db.templates}
                 hotspotMaps={db.hotspotMaps}
                 canDelete={!editingDraft.isNew && db.pages.length > 1}
@@ -1862,7 +1862,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               <div className="aap-shadow-panel aap-themed-sheet rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
                 <LoreGraphView
                   pages={visiblePages}
-                  pageTypes={resolvePageTypes(siteConfig)}
+                  pageTypes={resolvePageTypes(resolvedSiteConfig)}
                   relations={db.relations}
                   onNavigatePage={(slug) => navigateToPage(slug)}
                   onAddRelation={handleAddRelation}
