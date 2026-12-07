@@ -2,10 +2,15 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BackgroundGradientVariant,
+  BackgroundPatternType,
+  CustomGraphEdge,
+  CustomGraphNode,
   GalleryItem,
   HotspotMap,
-  InfoboxField,
-  InfoboxTab,
+  HotspotSpot,
+  ImageAspectRatio,
+  ImageFitMode,
   InfoboxTemplate,
   WikiBlock,
   WikiCategory,
@@ -21,13 +26,17 @@ import { MediaPickerModal } from './MediaPickerModal';
 import { WikitextImportModal } from './WikitextImportModal';
 import { ImportedWikitextResult } from '@/lib/wikitext-importer';
 import { parseAapSourceToPage, serializePageToAapSource } from '@/lib/aap-source';
-import { InlineWikiText } from '@/lib/inline-markup';
+import { InlineWikiText, RichBoxContent } from '@/lib/inline-markup';
 import { InfoboxCard } from './InfoboxCard';
+import { WikiImage } from './WikiImage';
 import {
+  AlertTriangle,
   AlignCenter,
   AlignLeft,
   AlignRight,
   ArrowDown,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   BarChart3,
   Bold,
@@ -39,8 +48,11 @@ import {
   Copy,
   Eye,
   FileCode2,
+  GripVertical,
+  Heading1,
   Heading2,
   Heading3,
+  Heading4,
   Image as ImageIcon,
   Images,
   Italic,
@@ -48,8 +60,10 @@ import {
   LayoutList,
   Link as LinkIcon,
   List,
+  ListOrdered,
   MapPin,
   Maximize2,
+  Network,
   Palette,
   Plus,
   Quote,
@@ -83,6 +97,17 @@ function uid(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+const TEXT_COLOR_SWATCHES = [
+  { name: 'Smaragdgrün', hex: '#4AB91E' },
+  { name: 'Blutrot', hex: '#C4170A' },
+  { name: 'Korallenrot', hex: '#F0715E' },
+  { name: 'Gold', hex: '#F59E0B' },
+  { name: 'Himmelblau', hex: '#38BDF8' },
+  { name: 'Violett', hex: '#A855F7' },
+  { name: 'Rosa', hex: '#EC4899' },
+  { name: 'Weiß', hex: '#FFFFFF' },
+];
+
 const GRADIENT_PRESETS: {
   name: string;
   color: string;
@@ -91,7 +116,24 @@ const GRADIENT_PRESETS: {
   { name: 'Blutrot & Smaragd', color: '#2A0B0A', secondaryColor: '#0E2411' },
   { name: 'Bad Vöslau Tiefe', color: '#0C1814', secondaryColor: '#24140B' },
   { name: 'GP Tower Bernstein', color: '#2B1609', secondaryColor: '#1E0B0B' },
-  { name: 'Voidmirror Obsidianschatten', color: '#1B0D18', secondaryColor: '#0C1B1A' },
+  { name: 'Voidmirror Schatten', color: '#1B0D18', secondaryColor: '#0C1B1A' },
+];
+
+const GRADIENT_VARIANTS: { id: BackgroundGradientVariant; label: string }[] = [
+  { id: 'radial-aura', label: 'Strahlende Aura' },
+  { id: 'diagonal-split', label: 'Diagonal-Schnitt' },
+  { id: 'conic-vortex', label: 'Wirbel-Spektrum' },
+  { id: 'mesh-duo', label: 'Quad-Nebel' },
+  { id: 'aurora-waves', label: 'Aurora-Wellen' },
+  { id: 'duotone-horizon', label: 'Horizont-Split' },
+];
+
+const PATTERN_OPTIONS: { id: BackgroundPatternType; label: string }[] = [
+  { id: 'none', label: 'Kein Muster' },
+  { id: 'dots', label: 'Punkte' },
+  { id: 'grid', label: 'Karo-Netz' },
+  { id: 'diagonal-stripes', label: 'Schrägstreifen' },
+  { id: 'hex', label: 'Kristall-Gitter' },
 ];
 
 const PAGE_COLOR_PRESETS: {
@@ -99,6 +141,10 @@ const PAGE_COLOR_PRESETS: {
   name: string;
   canvasColor: string;
   surfaceColor: string;
+  panelBorderColor: string;
+  textColor: string;
+  linkColor: string;
+  missingLinkColor: string;
   accentPrimary: string;
   accentSecondary: string;
 }[] = [
@@ -107,6 +153,10 @@ const PAGE_COLOR_PRESETS: {
     name: 'Blutrot & Smaragd',
     canvasColor: '#0A0908',
     surfaceColor: '#131110',
+    panelBorderColor: '#1F1B18',
+    textColor: '#F2EDE8',
+    linkColor: '#5CD62E',
+    missingLinkColor: '#F0715E',
     accentPrimary: '#C4170A',
     accentSecondary: '#4AB91E',
   },
@@ -115,6 +165,10 @@ const PAGE_COLOR_PRESETS: {
     name: 'Bad Vöslau Tiefe',
     canvasColor: '#07120E',
     surfaceColor: '#0E1C17',
+    panelBorderColor: '#163329',
+    textColor: '#E9F5EF',
+    linkColor: '#34D399',
+    missingLinkColor: '#FB7185',
     accentPrimary: '#B8321A',
     accentSecondary: '#34D399',
   },
@@ -123,6 +177,10 @@ const PAGE_COLOR_PRESETS: {
     name: 'GP Tower Bernstein',
     canvasColor: '#140B06',
     surfaceColor: '#1E110A',
+    panelBorderColor: '#3B2314',
+    textColor: '#F6EDE2',
+    linkColor: '#FBBF24',
+    missingLinkColor: '#F87171',
     accentPrimary: '#EA580C',
     accentSecondary: '#F59E0B',
   },
@@ -131,6 +189,10 @@ const PAGE_COLOR_PRESETS: {
     name: 'Obsidian & Violett',
     canvasColor: '#0B0812',
     surfaceColor: '#14101F',
+    panelBorderColor: '#291E40',
+    textColor: '#F1ECF9',
+    linkColor: '#C084FC',
+    missingLinkColor: '#F43F5E',
     accentPrimary: '#DC2626',
     accentSecondary: '#A855F7',
   },
@@ -142,7 +204,14 @@ type MediaTarget =
   | { kind: 'image_block'; blockId: string }
   | { kind: 'infobox_tab'; blockId: string; tabId: string }
   | { kind: 'gallery_item'; blockId: string; itemId: string }
+  | { kind: 'custom_map_image'; blockId: string }
   | null;
+
+interface ActiveFieldRef {
+  element: HTMLInputElement | HTMLTextAreaElement;
+  getValue: () => string;
+  setValue: (nextVal: string) => void;
+}
 
 export function BlockEditor({
   initialPage,
@@ -186,6 +255,10 @@ export function BlockEditor({
       presetId: 'blood-emerald',
       canvasColor: '#0A0908',
       surfaceColor: '#131110',
+      panelBorderColor: '#1F1B18',
+      textColor: '#F2EDE8',
+      linkColor: '#5CD62E',
+      missingLinkColor: '#F0715E',
       accentPrimary: '#C4170A',
       accentSecondary: '#4AB91E',
     }
@@ -204,12 +277,27 @@ export function BlockEditor({
   const [sourceSplitPreview, setSourceSplitPreview] = useState(true);
   const sourceTextareaRef = useRef<HTMLTextAreaElement>(null);
 
+  // Selection formatting & UI states
+  const activeFieldRef = useRef<ActiveFieldRef | null>(null);
+  const [customTextColor, setCustomTextColor] = useState('#4AB91E');
+  const [colorPickerOpen, setColorPickerOpen] = useState(false);
+  const [toolbarLinkDropdownOpen, setToolbarLinkDropdownOpen] = useState(false);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+
+  // Drag & Drop gallery item state
+  const [dragGalleryState, setDragGalleryState] = useState<{
+    blockId: string;
+    itemId: string;
+  } | null>(null);
+
+  // Per-page hotspot map pin placement mode
+  const [placingPinBlockId, setPlacingPinBlockId] = useState<string | null>(null);
+
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [mediaTarget, setMediaTarget] = useState<MediaTarget>(null);
   const [wikitextModalOpen, setWikitextModalOpen] = useState(false);
   const [linkHelperBlockId, setLinkHelperBlockId] = useState<string | null>(null);
-  const [toolbarLinkDropdownOpen, setToolbarLinkDropdownOpen] = useState(false);
 
   const knownSlugs = useMemo(() => {
     const map = new Map<string, string>();
@@ -218,6 +306,76 @@ export function BlockEditor({
     }
     return map;
   }, [allPages]);
+
+  const initialSourceSnapshot = useMemo(
+    () => serializePageToAapSource(initialPage),
+    [initialPage]
+  );
+
+  const initialSerializedSnapshot = useMemo(
+    () =>
+      JSON.stringify({
+        title: initialPage.title,
+        subtitle: initialPage.subtitle,
+        summary: initialPage.summary,
+        pageType: initialPage.pageType,
+        status: initialPage.status,
+        categories: initialPage.categories,
+        featuredImage: initialPage.featuredImage || '',
+        background: initialPage.background || { mode: 'default' },
+        colorScheme: initialPage.colorScheme?.enabled ? initialPage.colorScheme : null,
+        blocks: initialPage.blocks,
+      }),
+    [initialPage]
+  );
+
+  const isDirty = useMemo(() => {
+    if (isNewPage) {
+      return Boolean(title.trim() || summary.trim() || blocks.length > 0);
+    }
+    if (mode === 'source') {
+      return sourceText !== initialSourceSnapshot;
+    }
+    const currentSnapshot = JSON.stringify({
+      title,
+      subtitle,
+      summary,
+      pageType,
+      status,
+      categories: selectedCategories,
+      featuredImage,
+      background,
+      colorScheme: colorScheme.enabled ? colorScheme : null,
+      blocks,
+    });
+    return currentSnapshot !== initialSerializedSnapshot;
+  }, [
+    isNewPage,
+    mode,
+    sourceText,
+    initialSourceSnapshot,
+    title,
+    subtitle,
+    summary,
+    pageType,
+    status,
+    selectedCategories,
+    featuredImage,
+    background,
+    colorScheme,
+    blocks,
+    initialSerializedSnapshot,
+  ]);
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
 
   useEffect(() => {
     if (onPreviewBackground) {
@@ -289,6 +447,43 @@ export function BlockEditor({
     setMode(nextMode);
   };
 
+  const registerActiveField = (
+    element: HTMLInputElement | HTMLTextAreaElement,
+    getValue: () => string,
+    setValue: (nextVal: string) => void
+  ) => {
+    activeFieldRef.current = { element, getValue, setValue };
+  };
+
+  const applySelectionTransform = (
+    transform: (selected: string) => string,
+    fallbackToken?: string
+  ) => {
+    const active = activeFieldRef.current;
+    if (active && document.contains(active.element)) {
+      const el = active.element;
+      const val = el.value;
+      const start = el.selectionStart ?? val.length;
+      const end = el.selectionEnd ?? val.length;
+      const selected = val.slice(start, end);
+      const replacement = transform(selected || 'Text');
+      const nextVal = val.slice(0, start) + replacement + val.slice(end);
+      active.setValue(nextVal);
+      requestAnimationFrame(() => {
+        if (document.contains(el)) {
+          el.focus();
+          const cursorPos = start + replacement.length;
+          el.setSelectionRange(start, cursorPos);
+        }
+      });
+      return;
+    }
+
+    if (fallbackToken) {
+      appendInlineTokenToSelectedOrLast(fallbackToken);
+    }
+  };
+
   const toggleCategory = (catName: string) => {
     setSelectedCategories((prev) =>
       prev.includes(catName)
@@ -341,26 +536,35 @@ export function BlockEditor({
   const addBlock = (
     type: WikiBlock['type'],
     options?: {
-      level?: 2 | 3;
+      level?: 1 | 2 | 3 | 4;
       align?: 'left' | 'right' | 'center' | 'wide';
       calloutKind?: 'summary' | 'note' | 'lore';
     }
   ) => {
     let created: WikiBlock;
     switch (type) {
-      case 'heading':
+      case 'heading': {
+        const lvl = options?.level || 2;
         created = {
           id: uid('h'),
           type: 'heading',
-          level: options?.level || 2,
-          text: options?.level === 3 ? 'Unterabschnitt' : 'Neuer Abschnitt',
+          level: lvl,
+          text:
+            lvl === 1
+              ? 'Hauptkapitel'
+              : lvl === 2
+              ? 'Neuer Abschnitt'
+              : lvl === 3
+              ? 'Unterabschnitt'
+              : 'Detail-Unterpunkt',
         };
         break;
+      }
       case 'paragraph':
-        created = { id: uid('p'), type: 'paragraph', text: 'Neuer Absatz…' };
+        created = { id: uid('p'), type: 'paragraph', text: 'Neuer Absatz...' };
         break;
       case 'quote':
-        created = { id: uid('quote'), type: 'quote', text: 'Zitat…', attribution: '' };
+        created = { id: uid('quote'), type: 'quote', text: 'Zitat...', attribution: '' };
         break;
       case 'list':
         created = {
@@ -381,7 +585,8 @@ export function BlockEditor({
               : options?.calloutKind === 'note'
               ? 'Redaktions-Hinweis'
               : 'Kurz-Zusammenfassung',
-          text: 'Kernaussagen dieses Artikels kompakt zusammengefasst…',
+          text: 'Kernaussagen dieses Artikels kompakt zusammengefasst...',
+          collapsedByDefault: options?.calloutKind !== 'note',
         };
         break;
       case 'image':
@@ -394,6 +599,8 @@ export function BlockEditor({
           align: options?.align || 'center',
           widthPx: options?.align === 'wide' ? undefined : 320,
           wrapText: false,
+          fitMode: 'cover',
+          aspectRatio: options?.align === 'wide' ? '16:9' : '4:3',
         };
         break;
       case 'gallery':
@@ -434,6 +641,7 @@ export function BlockEditor({
               value: '',
             })
           ),
+          widthPx: 320,
         };
         break;
       }
@@ -441,7 +649,7 @@ export function BlockEditor({
         created = {
           id: uid('spoiler'),
           type: 'spoiler',
-          title: 'Spoilerwarnung — Weiterführende Lore aufdecken',
+          title: 'Spoilerwarnung: Weiterführende Lore aufdecken',
           warningText:
             'Der folgende Abschnitt enthält tiefgehende Enthüllungen zu Handlung und geheimen Hintergründen.',
         };
@@ -450,8 +658,17 @@ export function BlockEditor({
         created = {
           id: uid('map'),
           type: 'hotspot_map',
-          mapId: hotspotMaps[0]?.id || 'bad-voslau-map',
+          mapId: hotspotMaps[0]?.id || 'oberwelt-map',
+          mapMode: 'global',
           title: hotspotMaps[0]?.title || 'Interaktive Schauplatz-Karte',
+          customMap: {
+            id: uid('cmap'),
+            title: 'Seiten-Karte',
+            description: 'Eigene interaktive Karte für diesen Artikel',
+            imageUrl: '/temp/temp-map-voslau.svg',
+            spots: [],
+            updatedAt: new Date().toISOString(),
+          },
         };
         break;
       case 'stats':
@@ -470,12 +687,14 @@ export function BlockEditor({
           id: uid('tl'),
           type: 'timeline',
           title: 'Chronik & Wendepunkte',
+          layout: 'vertical',
           entries: [
             {
               id: uid('tle'),
               era: 'Phase I',
               title: 'Schlüsselereignis',
-              detail: 'Beschreibung dieses Ereignisses…',
+              detail: 'Beschreibung dieses Ereignisses...',
+              accentColor: '#4AB91E',
             },
           ],
         };
@@ -490,20 +709,44 @@ export function BlockEditor({
               id: uid('tb'),
               label: 'Erste Ära',
               heading: 'Hintergrund',
-              body: 'Inhalt für den ersten Reiter…',
+              body: 'Inhalt für den ersten Reiter...',
             },
             {
               id: uid('tb'),
               label: 'Gegenwart',
               heading: 'Aktueller Stand',
-              body: 'Inhalt für den zweiten Reiter…',
+              body: 'Inhalt für den zweiten Reiter...',
             },
           ],
         };
         break;
+      case 'lore_graph': {
+        const n1 = uid('gn');
+        const n2 = uid('gn');
+        created = {
+          id: uid('lg'),
+          type: 'lore_graph',
+          title: 'Beziehungs-Graph',
+          heightPx: 360,
+          nodes: [
+            { id: n1, label: title || 'Fokus', color: '#C4170A', x: 30, y: 50 },
+            { id: n2, label: 'Verbündeter', color: '#4AB91E', x: 70, y: 50 },
+          ],
+          edges: [
+            {
+              id: uid('ge'),
+              sourceId: n1,
+              targetId: n2,
+              label: 'Verbindung',
+              color: '#5CD62E',
+              dashed: false,
+            },
+          ],
+        };
+        break;
+      }
     }
 
-    // Insert right after currently selected block if one is active, else append
     setBlocks((prev) => {
       if (selectedBlockId) {
         const idx = prev.findIndex((b) => b.id === selectedBlockId);
@@ -522,7 +765,9 @@ export function BlockEditor({
   const appendInlineTokenToSelectedOrLast = (token: string) => {
     const targetBlock =
       blocks.find(
-        (b) => b.id === selectedBlockId && (b.type === 'paragraph' || b.type === 'quote' || b.type === 'callout')
+        (b) =>
+          b.id === selectedBlockId &&
+          (b.type === 'paragraph' || b.type === 'quote' || b.type === 'callout' || b.type === 'heading')
       ) ||
       [...blocks]
         .reverse()
@@ -537,7 +782,12 @@ export function BlockEditor({
     }
 
     updateBlock(targetBlock.id, (b) => {
-      if (b.type === 'paragraph' || b.type === 'quote' || b.type === 'callout') {
+      if (
+        b.type === 'paragraph' ||
+        b.type === 'quote' ||
+        b.type === 'callout' ||
+        b.type === 'heading'
+      ) {
         const spacer = b.text && !b.text.endsWith(' ') && !b.text.endsWith('\n') ? ' ' : '';
         return { ...b, text: `${b.text}${spacer}${token}` };
       }
@@ -604,6 +854,27 @@ export function BlockEditor({
               items: b.items.map((it) =>
                 it.id === mediaTarget.itemId ? { ...it, url: asset.url } : it
               ),
+            }
+          : b
+      );
+    } else if (mediaTarget.kind === 'custom_map_image') {
+      updateBlock(mediaTarget.blockId, (b) =>
+        b.type === 'hotspot_map'
+          ? {
+              ...b,
+              mapMode: 'custom',
+              customMap: {
+                ...(b.customMap || {
+                  id: uid('cmap'),
+                  title: b.title || 'Seiten-Karte',
+                  description: '',
+                  imageUrl: asset.url,
+                  spots: [],
+                  updatedAt: new Date().toISOString(),
+                }),
+                imageUrl: asset.url,
+                updatedAt: new Date().toISOString(),
+              },
             }
           : b
       );
@@ -750,6 +1021,53 @@ export function BlockEditor({
     onSave(updatedPage, finalNote);
   };
 
+  const handleRequestCancel = () => {
+    if (isDirty) {
+      setConfirmDiscardOpen(true);
+    } else {
+      onCancel();
+    }
+  };
+
+  // Edge-drag horizontal resize helper for Infoboxes and Images
+  const startEdgeResize = (
+    e: React.PointerEvent<HTMLDivElement>,
+    initialWidth: number,
+    minW: number,
+    maxW: number,
+    invertDelta: boolean,
+    onUpdateWidth: (w: number) => void
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const handleMove = (moveEvent: PointerEvent) => {
+      const dx = moveEvent.clientX - startX;
+      const next = Math.round(
+        Math.max(minW, Math.min(maxW, initialWidth + (invertDelta ? -dx : dx)))
+      );
+      onUpdateWidth(next);
+    };
+    const handleUp = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+    };
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+  };
+
+  // Gallery item reordering helper
+  const reorderGalleryItems = (blockId: string, fromIdx: number, toIdx: number) => {
+    if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0) return;
+    updateBlock(blockId, (b) => {
+      if (b.type !== 'gallery' || toIdx >= b.items.length) return b;
+      const nextItems = [...b.items];
+      const [moved] = nextItems.splice(fromIdx, 1);
+      nextItems.splice(toIdx, 0, moved);
+      return { ...b, items: nextItems };
+    });
+  };
+
   // Derived preview blocks when in source split mode
   const parsedSourcePreview = useMemo(() => {
     if (mode !== 'source') return null;
@@ -778,6 +1096,10 @@ export function BlockEditor({
     (b): b is Extract<WikiBlock, { type: 'infobox' }> => b.type === 'infobox'
   );
   const bodyBlocks = blocks.filter((b) => b.type !== 'infobox');
+  const maxInfoboxWidth = infoboxBlocks.reduce(
+    (max, b) => Math.max(max, b.widthPx || 320),
+    320
+  );
 
   const moveInfoboxField = (boxId: string, fIdx: number, delta: -1 | 1) => {
     updateBlock(boxId, (b) => {
@@ -815,7 +1137,7 @@ export function BlockEditor({
               b.type === 'infobox' ? { ...b, title: e.target.value } : b
             )
           }
-          placeholder="Infobox-Titel…"
+          placeholder="Infobox-Titel..."
           className="aap-shadow-inset w-full rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
         />
         <input
@@ -826,18 +1148,19 @@ export function BlockEditor({
               b.type === 'infobox' ? { ...b, templateName: e.target.value } : b
             )
           }
-          placeholder="Vorlagen-Name…"
+          placeholder="Vorlagen-Name..."
           className="aap-shadow-inset w-full rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]/80"
         />
       </div>
 
       <label className="block text-[#F2EDE8]/70">
-        Infobox-Breite: <span className="font-mono text-[#5CD62E]">{box.widthPx || 320}px</span>
+        Infobox-Breite (auch links am Rand ziehbar):{' '}
+        <span className="font-mono text-[#5CD62E]">{box.widthPx || 320}px</span>
         <input
           type="range"
           min={260}
-          max={480}
-          step={20}
+          max={520}
+          step={10}
           value={box.widthPx || 320}
           onChange={(e) =>
             updateBlock(box.id, (b) =>
@@ -876,7 +1199,7 @@ export function BlockEditor({
             }
             className="aap-shadow-control rounded-lg bg-[#131110] px-2.5 py-1 text-[11px] font-semibold text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
           >
-            + Bild-Tab hinzufügen
+            + Bild-Tab
           </button>
         </div>
 
@@ -908,7 +1231,7 @@ export function BlockEditor({
                         : b
                     )
                   }
-                  placeholder="Tab-Name…"
+                  placeholder="Tab-Name..."
                   className="aap-shadow-inset min-w-0 flex-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#F2EDE8]"
                 />
                 <button
@@ -954,7 +1277,7 @@ export function BlockEditor({
                       : b
                   )
                 }
-                placeholder="Bild-Unterschrift (optional)…"
+                placeholder="Bild-Unterschrift (optional)..."
                 className="aap-shadow-inset w-full rounded bg-[#0A0908] px-2 py-1 text-[10px] text-[#F2EDE8]/75"
               />
             </div>
@@ -962,11 +1285,11 @@ export function BlockEditor({
         </div>
       </div>
 
-      {/* Custom Fields */}
+      {/* Custom Fields & Section Dividers */}
       <div className="border-t border-black/80 pt-2.5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] font-semibold text-[#F2EDE8]/80">
-            Eigene Felder ({box.fields.length})
+            Felder &amp; Trenner ({box.fields.length})
           </span>
           {templates.length > 0 && (
             <button
@@ -990,52 +1313,40 @@ export function BlockEditor({
           )}
         </div>
 
-        <div className="space-y-1.5">
-          {box.fields.map((fld, fIdx) => (
-            <div key={fld.id} className="grid grid-cols-[1fr_1.2fr_auto] items-center gap-1">
-              <input
-                type="text"
-                value={fld.key}
-                onChange={(e) =>
-                  updateBlock(box.id, (b) =>
-                    b.type === 'infobox'
-                      ? {
-                          ...b,
-                          fields: b.fields.map((f) =>
-                            f.id === fld.id ? { ...f, key: e.target.value } : f
-                          ),
-                        }
-                      : b
-                  )
-                }
-                placeholder="Feldname…"
-                className="aap-shadow-inset min-w-0 rounded bg-[#131110] px-2 py-1 text-[11px] font-medium text-[#F2EDE8]"
-              />
-              <input
-                type="text"
-                value={fld.value}
-                onChange={(e) =>
-                  updateBlock(box.id, (b) =>
-                    b.type === 'infobox'
-                      ? {
-                          ...b,
-                          fields: b.fields.map((f) =>
-                            f.id === fld.id ? { ...f, value: e.target.value } : f
-                          ),
-                        }
-                      : b
-                  )
-                }
-                placeholder="Wert / [[Link]]…"
-                className="aap-shadow-inset min-w-0 rounded bg-[#131110] px-2 py-1 text-[11px] text-[#F2EDE8]"
-              />
-              <div className="flex items-center">
+        <div className="space-y-2">
+          {box.fields.map((fld, fIdx) =>
+            fld.isDivider ? (
+              <div
+                key={fld.id}
+                className="flex items-center gap-1.5 rounded-lg border border-[#4AB91E]/35 bg-[#4AB91E]/10 px-2 py-1.5"
+              >
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#5CD62E] shrink-0">
+                  Trenner
+                </span>
+                <input
+                  type="text"
+                  value={fld.key}
+                  onChange={(e) =>
+                    updateBlock(box.id, (b) =>
+                      b.type === 'infobox'
+                        ? {
+                            ...b,
+                            fields: b.fields.map((f) =>
+                              f.id === fld.id ? { ...f, key: e.target.value } : f
+                            ),
+                          }
+                        : b
+                    )
+                  }
+                  placeholder="z. B. Allgemein / Körperliches..."
+                  className="aap-shadow-inset min-w-0 flex-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-semibold text-[#5CD62E]"
+                />
                 <button
                   type="button"
                   disabled={fIdx === 0}
                   onClick={() => moveInfoboxField(box.id, fIdx, -1)}
                   className="p-0.5 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
-                  aria-label="Feld hoch"
+                  aria-label="Hoch"
                 >
                   <ArrowUp className="h-3 w-3" />
                 </button>
@@ -1044,7 +1355,7 @@ export function BlockEditor({
                   disabled={fIdx === box.fields.length - 1}
                   onClick={() => moveInfoboxField(box.id, fIdx, 1)}
                   className="p-0.5 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
-                  aria-label="Feld runter"
+                  aria-label="Runter"
                 >
                   <ArrowDown className="h-3 w-3" />
                 </button>
@@ -1058,37 +1369,1435 @@ export function BlockEditor({
                     )
                   }
                   className="p-0.5 text-[#F0715E] hover:text-white cursor-pointer"
-                  aria-label="Feld entfernen"
+                  aria-label="Trenner entfernen"
                 >
                   <X className="h-3 w-3" />
                 </button>
               </div>
-            </div>
-          ))}
+            ) : (
+              <div
+                key={fld.id}
+                className="grid grid-cols-[95px_1fr_auto] items-start gap-1"
+              >
+                <input
+                  type="text"
+                  value={fld.key}
+                  onChange={(e) =>
+                    updateBlock(box.id, (b) =>
+                      b.type === 'infobox'
+                        ? {
+                            ...b,
+                            fields: b.fields.map((f) =>
+                              f.id === fld.id ? { ...f, key: e.target.value } : f
+                            ),
+                          }
+                        : b
+                    )
+                  }
+                  placeholder="Feldname..."
+                  className="aap-shadow-inset min-w-0 rounded bg-[#131110] px-2 py-1.5 text-[11px] font-medium text-[#F2EDE8]"
+                />
+                <textarea
+                  rows={Math.max(1, Math.min(4, fld.value.split('\n').length))}
+                  value={fld.value}
+                  onFocus={(e) =>
+                    registerActiveField(
+                      e.currentTarget,
+                      () => fld.value,
+                      (nextVal) =>
+                        updateBlock(box.id, (b) =>
+                          b.type === 'infobox'
+                            ? {
+                                ...b,
+                                fields: b.fields.map((f) =>
+                                  f.id === fld.id ? { ...f, value: nextVal } : f
+                                ),
+                              }
+                            : b
+                        )
+                    )
+                  }
+                  onChange={(e) =>
+                    updateBlock(box.id, (b) =>
+                      b.type === 'infobox'
+                        ? {
+                            ...b,
+                            fields: b.fields.map((f) =>
+                              f.id === fld.id ? { ...f, value: e.target.value } : f
+                            ),
+                          }
+                        : b
+                    )
+                  }
+                  placeholder="Wert (mehrzeilig möglich)..."
+                  className="aap-shadow-inset min-w-0 rounded bg-[#131110] px-2 py-1 text-[11px] text-[#F2EDE8] resize-y"
+                />
+                <div className="flex items-center pt-1">
+                  <button
+                    type="button"
+                    disabled={fIdx === 0}
+                    onClick={() => moveInfoboxField(box.id, fIdx, -1)}
+                    className="p-0.5 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
+                    aria-label="Feld hoch"
+                  >
+                    <ArrowUp className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={fIdx === box.fields.length - 1}
+                    onClick={() => moveInfoboxField(box.id, fIdx, 1)}
+                    className="p-0.5 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
+                    aria-label="Feld runter"
+                  >
+                    <ArrowDown className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateBlock(box.id, (b) =>
+                        b.type === 'infobox'
+                          ? { ...b, fields: b.fields.filter((f) => f.id !== fld.id) }
+                          : b
+                      )
+                    }
+                    className="p-0.5 text-[#F0715E] hover:text-white cursor-pointer"
+                    aria-label="Feld entfernen"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+            )
+          )}
         </div>
+
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              updateBlock(box.id, (b) =>
+                b.type === 'infobox'
+                  ? {
+                      ...b,
+                      fields: [
+                        ...b.fields,
+                        { id: uid('fld'), key: 'Eigenes Feld', value: '' },
+                      ],
+                    }
+                  : b
+              )
+            }
+            className="aap-shadow-control rounded-lg bg-[#131110] py-1.5 text-[11px] font-semibold text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
+          >
+            + Eigenes Feld
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              updateBlock(box.id, (b) =>
+                b.type === 'infobox'
+                  ? {
+                      ...b,
+                      fields: [
+                        ...b.fields,
+                        { id: uid('div'), key: 'Kategorie-Trenner', value: '', isDivider: true },
+                      ],
+                    }
+                  : b
+              )
+            }
+            className="aap-shadow-control rounded-lg bg-[#131110] py-1.5 text-[11px] font-semibold text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
+          >
+            + Trenner
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderImageDisplayControls = (
+    block: Extract<WikiBlock, { type: 'image' }>
+  ) => (
+    <div className="mt-2.5 space-y-2 border-t border-black/80 pt-2.5 text-[11px]">
+      <div className="grid grid-cols-4 gap-1">
+        {(
+          [
+            ['left', AlignLeft, 'Links'],
+            ['center', AlignCenter, 'Mitte'],
+            ['right', AlignRight, 'Rechts'],
+            ['wide', Maximize2, 'Breit'],
+          ] as const
+        ).map(([pos, Icon, lbl]) => (
+          <button
+            key={pos}
+            type="button"
+            onClick={() =>
+              updateBlock(block.id, (b) =>
+                b.type === 'image' ? { ...b, align: pos } : b
+              )
+            }
+            className={`aap-shadow-control inline-flex items-center justify-center gap-1 rounded py-1 font-medium cursor-pointer ${
+              block.align === pos
+                ? 'aap-gradient-bg text-white'
+                : 'bg-[#131110] text-[#F2EDE8]/70 hover:text-white'
+            }`}
+          >
+            <Icon className="h-3 w-3" />
+            <span>{lbl}</span>
+          </button>
+        ))}
+      </div>
+
+      {block.align !== 'wide' && (
+        <div className="grid grid-cols-2 gap-1">
+          <button
+            type="button"
+            onClick={() =>
+              updateBlock(block.id, (b) =>
+                b.type === 'image' ? { ...b, wrapText: false } : b
+              )
+            }
+            className={`aap-shadow-control rounded py-1 font-medium cursor-pointer ${
+              block.wrapText !== true
+                ? 'border-[#4AB91E] bg-[#4AB91E]/20 text-[#5CD62E]'
+                : 'bg-[#131110] text-[#F2EDE8]/65'
+            }`}
+          >
+            Zwischen Text
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              updateBlock(block.id, (b) =>
+                b.type === 'image' ? { ...b, wrapText: true } : b
+              )
+            }
+            className={`aap-shadow-control rounded py-1 font-medium cursor-pointer ${
+              block.wrapText === true
+                ? 'border-[#4AB91E] bg-[#4AB91E]/20 text-[#5CD62E]'
+                : 'bg-[#131110] text-[#F2EDE8]/65'
+            }`}
+          >
+            Textumfluss
+          </button>
+        </div>
+      )}
+
+      {/* Darstellung: Ganz vs Ausgefüllt, Hintergrundlos, Bildname ausblenden */}
+      <div className="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          onClick={() =>
+            updateBlock(block.id, (b) =>
+              b.type === 'image'
+                ? { ...b, fitMode: b.fitMode === 'contain' ? 'cover' : 'contain' }
+                : b
+            )
+          }
+          className={`aap-shadow-control rounded px-2 py-1 font-medium cursor-pointer ${
+            block.fitMode === 'contain'
+              ? 'border-[#4AB91E] bg-[#4AB91E]/20 text-[#5CD62E]'
+              : 'bg-[#131110] text-[#F2EDE8]/70'
+          }`}
+        >
+          {block.fitMode === 'contain' ? '✓ Ganz darstellen' : 'Zugeschnitten (Cover)'}
+        </button>
 
         <button
           type="button"
           onClick={() =>
-            updateBlock(box.id, (b) =>
-              b.type === 'infobox'
+            updateBlock(block.id, (b) =>
+              b.type === 'image' ? { ...b, noBackground: !b.noBackground } : b
+            )
+          }
+          className={`aap-shadow-control rounded px-2 py-1 font-medium cursor-pointer ${
+            block.noBackground
+              ? 'border-[#4AB91E] bg-[#4AB91E]/20 text-[#5CD62E]'
+              : 'bg-[#131110] text-[#F2EDE8]/70'
+          }`}
+        >
+          {block.noBackground ? '✓ Hintergrundlos' : 'Mit Rahmenbox'}
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            updateBlock(block.id, (b) =>
+              b.type === 'image' ? { ...b, hideCaption: !b.hideCaption } : b
+            )
+          }
+          className={`aap-shadow-control rounded px-2 py-1 font-medium cursor-pointer ${
+            block.hideCaption
+              ? 'border-[#4AB91E] bg-[#4AB91E]/20 text-[#5CD62E]'
+              : 'bg-[#131110] text-[#F2EDE8]/70'
+          }`}
+        >
+          {block.hideCaption ? '✓ Bildname ausgeblendet' : 'Bildname anzeigen'}
+        </button>
+      </div>
+
+      {/* Format & Custom Dimensions */}
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-[#F2EDE8]/70">
+          Format / Verhältnis
+          <select
+            value={block.aspectRatio || (block.align === 'wide' ? '16:9' : '4:3')}
+            onChange={(e) =>
+              updateBlock(block.id, (b) =>
+                b.type === 'image'
+                  ? { ...b, aspectRatio: e.target.value as ImageAspectRatio }
+                  : b
+              )
+            }
+            className="aap-shadow-inset mt-1 w-full rounded bg-[#131110] px-2 py-1 text-[#F2EDE8]"
+          >
+            <option value="auto">Original (Unbeschnitten)</option>
+            <option value="1:1">1:1 Quadrat</option>
+            <option value="4:3">4:3 Klassisch</option>
+            <option value="16:9">16:9 Breitbild</option>
+            <option value="3:4">3:4 Portrait</option>
+            <option value="custom">Eigene Höhe (px)</option>
+          </select>
+        </label>
+
+        {block.aspectRatio === 'custom' ? (
+          <label className="text-[#F2EDE8]/70">
+            Höhe (px)
+            <input
+              type="number"
+              min={80}
+              max={900}
+              step={10}
+              value={block.customHeightPx || 320}
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'image'
+                    ? { ...b, customHeightPx: Number(e.target.value) }
+                    : b
+                )
+              }
+              className="aap-shadow-inset mt-1 w-full rounded bg-[#131110] px-2 py-1 font-mono text-[#5CD62E]"
+            />
+          </label>
+        ) : block.align !== 'wide' ? (
+          <label className="text-[#F2EDE8]/70">
+            Breite (px)
+            <input
+              type="number"
+              min={120}
+              max={820}
+              step={10}
+              value={block.widthPx || 320}
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'image' ? { ...b, widthPx: Number(e.target.value) } : b
+                )
+              }
+              className="aap-shadow-inset mt-1 w-full rounded bg-[#131110] px-2 py-1 font-mono text-[#5CD62E]"
+            />
+          </label>
+        ) : (
+          <div />
+        )}
+      </div>
+
+      {!block.hideCaption && (
+        <input
+          type="text"
+          value={block.caption || ''}
+          onChange={(e) =>
+            updateBlock(block.id, (b) =>
+              b.type === 'image' ? { ...b, caption: e.target.value } : b
+            )
+          }
+          placeholder="Bildunterschrift..."
+          className="aap-shadow-inset w-full rounded bg-[#131110] px-2 py-1 text-[11px] text-[#F2EDE8]"
+        />
+      )}
+    </div>
+  );
+
+  const renderGalleryEditor = (block: Extract<WikiBlock, { type: 'gallery' }>) => (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            value={block.title || ''}
+            onChange={(e) =>
+              updateBlock(block.id, (b) =>
+                b.type === 'gallery' ? { ...b, title: e.target.value } : b
+              )
+            }
+            placeholder="Galerie-Titel..."
+            className="aap-shadow-inset rounded-lg bg-[#131110] px-3 py-1.5 text-sm font-semibold text-[#F2EDE8]"
+          />
+          <select
+            value={block.mode}
+            onChange={(e) =>
+              updateBlock(block.id, (b) =>
+                b.type === 'gallery'
+                  ? {
+                      ...b,
+                      mode: e.target.value as 'grid' | 'slideshow' | 'ring',
+                    }
+                  : b
+              )
+            }
+            className="aap-shadow-inset rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
+          >
+            <option value="grid">Raster</option>
+            <option value="slideshow">Diashow</option>
+            <option value="ring">3D-Rotationsgalerie</option>
+          </select>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            updateBlock(block.id, (b) =>
+              b.type === 'gallery'
                 ? {
                     ...b,
-                    fields: [
-                      ...b.fields,
-                      { id: uid('fld'), key: 'Eigenes Feld', value: '' },
+                    items: [
+                      ...b.items,
+                      {
+                        id: uid('gi'),
+                        url: '/temp/temp-aap-hero.svg',
+                        label: `Bild ${b.items.length + 1}`,
+                      },
                     ],
                   }
                 : b
             )
           }
-          className="aap-shadow-control w-full rounded-lg bg-[#131110] py-1.5 text-[11px] font-semibold text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
+          className="aap-shadow-control rounded-lg bg-[#131110] px-3 py-1.5 text-[11px] font-semibold text-[#5CD62E] cursor-pointer"
         >
-          + Eigenes Feld hinzufügen
+          + Bild hinzufügen
         </button>
+      </div>
+      <p className="text-[11px] text-[#F2EDE8]/55">
+        Bilder per Ziehen (Drag &amp; Drop) oder über die Pfeiltasten neu anordnen.
+      </p>
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+        {block.items.map((item: GalleryItem, itemIdx) => (
+          <div
+            key={item.id}
+            draggable
+            onDragStart={() => setDragGalleryState({ blockId: block.id, itemId: item.id })}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (!dragGalleryState || dragGalleryState.blockId !== block.id) return;
+              const fromIdx = block.items.findIndex(
+                (it) => it.id === dragGalleryState.itemId
+              );
+              reorderGalleryItems(block.id, fromIdx, itemIdx);
+              setDragGalleryState(null);
+            }}
+            onDragEnd={() => setDragGalleryState(null)}
+            className={`aap-shadow-inset rounded-lg bg-[#131110] p-2 space-y-1.5 cursor-grab active:cursor-grabbing ${
+              dragGalleryState?.itemId === item.id ? 'opacity-50 ring-1 ring-[#4AB91E]' : ''
+            }`}
+          >
+            <div className="flex items-center justify-between text-[10px] text-[#F2EDE8]/55">
+              <span className="inline-flex items-center gap-1">
+                <GripVertical className="h-3 w-3" /> #{itemIdx + 1}
+              </span>
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  disabled={itemIdx === 0}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    reorderGalleryItems(block.id, itemIdx, itemIdx - 1);
+                  }}
+                  className="p-0.5 hover:text-white disabled:opacity-25 cursor-pointer"
+                  aria-label="Nach links"
+                >
+                  <ArrowLeft className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  disabled={itemIdx === block.items.length - 1}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    reorderGalleryItems(block.id, itemIdx, itemIdx + 1);
+                  }}
+                  className="p-0.5 hover:text-white disabled:opacity-25 cursor-pointer"
+                  aria-label="Nach rechts"
+                >
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    updateBlock(block.id, (b) =>
+                      b.type === 'gallery'
+                        ? { ...b, items: b.items.filter((it) => it.id !== item.id) }
+                        : b
+                    );
+                  }}
+                  aria-label="Entfernen"
+                  className="p-0.5 text-[#F0715E] hover:text-white cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              onClick={(e) => {
+                e.stopPropagation();
+                setMediaTarget({
+                  kind: 'gallery_item',
+                  blockId: block.id,
+                  itemId: item.id,
+                });
+              }}
+              className="relative aspect-[4/3] overflow-hidden rounded cursor-pointer"
+            >
+              <img
+                src={withBasePath(item.url)}
+                alt={item.label}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
+            </div>
+            <input
+              type="text"
+              value={item.label}
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'gallery'
+                    ? {
+                        ...b,
+                        items: b.items.map((it) =>
+                          it.id === item.id ? { ...it, label: e.target.value } : it
+                        ),
+                      }
+                    : b
+                )
+              }
+              placeholder="Titel..."
+              className="aap-shadow-inset w-full rounded bg-[#0A0908] px-1.5 py-0.5 text-[10px] text-[#F2EDE8]"
+            />
+            <input
+              type="text"
+              value={item.linkSlug || ''}
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'gallery'
+                    ? {
+                        ...b,
+                        items: b.items.map((it) =>
+                          it.id === item.id ? { ...it, linkSlug: e.target.value } : it
+                        ),
+                      }
+                    : b
+                )
+              }
+              placeholder="Seiten-Slug (optional)..."
+              className="aap-shadow-inset w-full rounded bg-[#0A0908] px-1.5 py-0.5 text-[10px] text-[#5CD62E]"
+            />
+          </div>
+        ))}
       </div>
     </div>
   );
+
+  const renderTimelineEditor = (block: Extract<WikiBlock, { type: 'timeline' }>) => (
+    <div className="space-y-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            value={block.title || ''}
+            onChange={(e) =>
+              updateBlock(block.id, (b) =>
+                b.type === 'timeline' ? { ...b, title: e.target.value } : b
+              )
+            }
+            placeholder="Chronik-Titel..."
+            className="aap-shadow-inset rounded-lg bg-[#131110] px-3 py-1.5 font-semibold text-[#F2EDE8]"
+          />
+          <select
+            value={block.layout || 'vertical'}
+            onChange={(e) =>
+              updateBlock(block.id, (b) =>
+                b.type === 'timeline'
+                  ? { ...b, layout: e.target.value as 'vertical' | 'compact' }
+                  : b
+              )
+            }
+            className="aap-shadow-inset rounded-lg bg-[#131110] px-2.5 py-1.5 text-[#F2EDE8]"
+          >
+            <option value="vertical">Vertikal-Chronik</option>
+            <option value="compact">Kompakt-Karten (2-spaltig)</option>
+          </select>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            updateBlock(block.id, (b) =>
+              b.type === 'timeline'
+                ? {
+                    ...b,
+                    entries: [
+                      ...b.entries,
+                      {
+                        id: uid('tle'),
+                        era: 'Phase / Datum',
+                        title: 'Neues Ereignis',
+                        detail: '',
+                        accentColor: '#4AB91E',
+                      },
+                    ],
+                  }
+                : b
+            )
+          }
+          className="aap-shadow-control rounded-lg bg-[#131110] px-2.5 py-1 font-semibold text-[#5CD62E] cursor-pointer"
+        >
+          + Eintrag
+        </button>
+      </div>
+      <div className="space-y-2">
+        {block.entries.map((entry, idx) => (
+          <div
+            key={entry.id}
+            className="aap-shadow-inset rounded-lg bg-[#131110] p-2.5 space-y-1.5"
+          >
+            <div className="flex flex-wrap items-center gap-1.5">
+              <input
+                type="color"
+                value={entry.accentColor || '#4AB91E'}
+                onChange={(e) =>
+                  updateBlock(block.id, (b) =>
+                    b.type === 'timeline'
+                      ? {
+                          ...b,
+                          entries: b.entries.map((en) =>
+                            en.id === entry.id ? { ...en, accentColor: e.target.value } : en
+                          ),
+                        }
+                      : b
+                  )
+                }
+                title="Marker-Farbe"
+                className="h-6 w-6 cursor-pointer rounded border-0 bg-transparent p-0"
+              />
+              <input
+                type="text"
+                value={entry.era}
+                onChange={(e) =>
+                  updateBlock(block.id, (b) =>
+                    b.type === 'timeline'
+                      ? {
+                          ...b,
+                          entries: b.entries.map((en) =>
+                            en.id === entry.id ? { ...en, era: e.target.value } : en
+                          ),
+                        }
+                      : b
+                  )
+                }
+                placeholder="Jahr / Ära..."
+                className="aap-shadow-inset w-32 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-semibold text-[#5CD62E]"
+              />
+              <input
+                type="text"
+                value={entry.title}
+                onChange={(e) =>
+                  updateBlock(block.id, (b) =>
+                    b.type === 'timeline'
+                      ? {
+                          ...b,
+                          entries: b.entries.map((en) =>
+                            en.id === entry.id ? { ...en, title: e.target.value } : en
+                          ),
+                        }
+                      : b
+                  )
+                }
+                placeholder="Ereignistitel..."
+                className="aap-shadow-inset min-w-[140px] flex-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-semibold text-[#F2EDE8]"
+              />
+              <select
+                value={entry.linkSlug || ''}
+                onChange={(e) =>
+                  updateBlock(block.id, (b) =>
+                    b.type === 'timeline'
+                      ? {
+                          ...b,
+                          entries: b.entries.map((en) =>
+                            en.id === entry.id
+                              ? { ...en, linkSlug: e.target.value || undefined }
+                              : en
+                          ),
+                        }
+                      : b
+                  )
+                }
+                className="aap-shadow-inset max-w-[140px] rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#5CD62E]"
+              >
+                <option value="">Kein Artikellink</option>
+                {allPages.map((p) => (
+                  <option key={p.slug} value={p.slug}>
+                    {p.title}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={idx === 0}
+                onClick={() =>
+                  updateBlock(block.id, (b) => {
+                    if (b.type !== 'timeline' || idx === 0) return b;
+                    const copy = [...b.entries];
+                    const [m] = copy.splice(idx, 1);
+                    copy.splice(idx - 1, 0, m);
+                    return { ...b, entries: copy };
+                  })
+                }
+                className="p-1 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
+              >
+                <ArrowUp className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                disabled={idx === block.entries.length - 1}
+                onClick={() =>
+                  updateBlock(block.id, (b) => {
+                    if (b.type !== 'timeline' || idx >= b.entries.length - 1) return b;
+                    const copy = [...b.entries];
+                    const [m] = copy.splice(idx, 1);
+                    copy.splice(idx + 1, 0, m);
+                    return { ...b, entries: copy };
+                  })
+                }
+                className="p-1 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
+              >
+                <ArrowDown className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  updateBlock(block.id, (b) =>
+                    b.type === 'timeline'
+                      ? {
+                          ...b,
+                          entries: b.entries.filter((en) => en.id !== entry.id),
+                        }
+                      : b
+                  )
+                }
+                className="p-1 text-[#F0715E] cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <textarea
+              rows={2}
+              value={entry.detail}
+              onFocus={(e) =>
+                registerActiveField(
+                  e.currentTarget,
+                  () => entry.detail,
+                  (nextVal) =>
+                    updateBlock(block.id, (b) =>
+                      b.type === 'timeline'
+                        ? {
+                            ...b,
+                            entries: b.entries.map((en) =>
+                              en.id === entry.id ? { ...en, detail: nextVal } : en
+                            ),
+                          }
+                        : b
+                    )
+                )
+              }
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'timeline'
+                    ? {
+                        ...b,
+                        entries: b.entries.map((en) =>
+                          en.id === entry.id ? { ...en, detail: e.target.value } : en
+                        ),
+                      }
+                    : b
+                )
+              }
+              placeholder="Beschreibung..."
+              className="aap-shadow-inset w-full rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#F2EDE8]/85"
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  const renderCustomLoreGraphEditor = (
+    block: Extract<WikiBlock, { type: 'lore_graph' }>
+  ) => (
+    <div className="space-y-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Network className="h-4 w-4 text-[#5CD62E]" />
+          <input
+            type="text"
+            value={block.title || ''}
+            onChange={(e) =>
+              updateBlock(block.id, (b) =>
+                b.type === 'lore_graph' ? { ...b, title: e.target.value } : b
+              )
+            }
+            placeholder="Graph-Titel..."
+            className="aap-shadow-inset rounded-lg bg-[#131110] px-3 py-1.5 font-semibold text-[#F2EDE8]"
+          />
+          <label className="flex items-center gap-1.5 text-[11px] text-[#F2EDE8]/70">
+            Höhe:
+            <input
+              type="number"
+              min={240}
+              max={640}
+              step={20}
+              value={block.heightPx || 360}
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'lore_graph'
+                    ? { ...b, heightPx: Number(e.target.value) }
+                    : b
+                )
+              }
+              className="aap-shadow-inset w-20 rounded bg-[#131110] px-2 py-1 font-mono text-[#5CD62E]"
+            />
+          </label>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              const newNode: CustomGraphNode = {
+                id: uid('gn'),
+                label: `Knoten ${block.nodes.length + 1}`,
+                color: '#4AB91E',
+                x: 20 + ((block.nodes.length * 19) % 60),
+                y: 25 + ((block.nodes.length * 23) % 50),
+              };
+              updateBlock(block.id, (b) =>
+                b.type === 'lore_graph'
+                  ? { ...b, nodes: [...b.nodes, newNode] }
+                  : b
+              );
+            }}
+            className="aap-shadow-control rounded-lg bg-[#131110] px-2.5 py-1 font-semibold text-[#5CD62E] cursor-pointer"
+          >
+            + Knoten
+          </button>
+          <button
+            type="button"
+            disabled={block.nodes.length < 2}
+            onClick={() => {
+              if (block.nodes.length < 2) return;
+              const newEdge: CustomGraphEdge = {
+                id: uid('ge'),
+                sourceId: block.nodes[0].id,
+                targetId: block.nodes[block.nodes.length - 1].id,
+                label: 'Beziehung',
+                color: '#5CD62E',
+                dashed: false,
+              };
+              updateBlock(block.id, (b) =>
+                b.type === 'lore_graph'
+                  ? { ...b, edges: [...b.edges, newEdge] }
+                  : b
+              );
+            }}
+            className="aap-shadow-control rounded-lg bg-[#131110] px-2.5 py-1 font-semibold text-[#F0715E] disabled:opacity-40 cursor-pointer"
+          >
+            + Verbindung
+          </button>
+        </div>
+      </div>
+
+      {/* Live Preview Canvas */}
+      <div className="aap-shadow-inset relative h-52 w-full overflow-hidden rounded-xl bg-[#070605]">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full">
+          {block.edges.map((edge) => {
+            const from = block.nodes.find((n) => n.id === edge.sourceId);
+            const to = block.nodes.find((n) => n.id === edge.targetId);
+            if (!from || !to) return null;
+            const fx = from.x ?? 50;
+            const fy = from.y ?? 50;
+            const tx = to.x ?? 50;
+            const ty = to.y ?? 50;
+            return (
+              <g key={edge.id}>
+                <line
+                  x1={fx}
+                  y1={fy}
+                  x2={tx}
+                  y2={ty}
+                  stroke={edge.color || '#5CD62E'}
+                  strokeWidth="0.7"
+                  strokeDasharray={edge.dashed ? '2 1.2' : undefined}
+                />
+                {edge.label && (
+                  <text
+                    x={(fx + tx) / 2}
+                    y={(fy + ty) / 2 - 1}
+                    textAnchor="middle"
+                    fill="#F2EDE8"
+                    fontSize="3.2"
+                  >
+                    {edge.label}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+        {block.nodes.map((node) => (
+          <div
+            key={node.id}
+            style={{
+              left: `${node.x ?? 50}%`,
+              top: `${node.y ?? 50}%`,
+              borderColor: node.color,
+            }}
+            className="aap-shadow-control absolute -translate-x-1/2 -translate-y-1/2 rounded-lg border-2 bg-[#131110] px-2.5 py-1 text-[11px] font-semibold text-[#F2EDE8]"
+          >
+            {node.label}
+          </div>
+        ))}
+      </div>
+
+      {/* Nodes List */}
+      <div className="space-y-1.5">
+        <p className="text-[11px] font-semibold text-[#F2EDE8]/70">
+          Knoten ({block.nodes.length})
+        </p>
+        {block.nodes.map((node) => (
+          <div
+            key={node.id}
+            className="aap-shadow-inset grid grid-cols-1 gap-1.5 rounded-lg bg-[#131110] p-2 sm:grid-cols-[auto_1fr_1fr_64px_64px_auto]"
+          >
+            <input
+              type="color"
+              value={node.color}
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'lore_graph'
+                    ? {
+                        ...b,
+                        nodes: b.nodes.map((n) =>
+                          n.id === node.id ? { ...n, color: e.target.value } : n
+                        ),
+                      }
+                    : b
+                )
+              }
+              className="h-7 w-7 cursor-pointer rounded border-0 bg-transparent p-0"
+            />
+            <input
+              type="text"
+              value={node.label}
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'lore_graph'
+                    ? {
+                        ...b,
+                        nodes: b.nodes.map((n) =>
+                          n.id === node.id ? { ...n, label: e.target.value } : n
+                        ),
+                      }
+                    : b
+                )
+              }
+              placeholder="Knotenname..."
+              className="aap-shadow-inset rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#F2EDE8]"
+            />
+            <select
+              value={node.linkSlug || ''}
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'lore_graph'
+                    ? {
+                        ...b,
+                        nodes: b.nodes.map((n) =>
+                          n.id === node.id
+                            ? { ...n, linkSlug: e.target.value || undefined }
+                            : n
+                        ),
+                      }
+                    : b
+                )
+              }
+              className="aap-shadow-inset rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#5CD62E]"
+            >
+              <option value="">Kein Wiki-Link</option>
+              {allPages.map((p) => (
+                <option key={p.slug} value={p.slug}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+            <input
+              type="number"
+              min={5}
+              max={95}
+              value={Math.round(node.x ?? 50)}
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'lore_graph'
+                    ? {
+                        ...b,
+                        nodes: b.nodes.map((n) =>
+                          n.id === node.id ? { ...n, x: Number(e.target.value) } : n
+                        ),
+                      }
+                    : b
+                )
+              }
+              title="X (%)"
+              className="aap-shadow-inset rounded bg-[#0A0908] px-1.5 py-1 font-mono text-[11px] text-[#F2EDE8]"
+            />
+            <input
+              type="number"
+              min={8}
+              max={92}
+              value={Math.round(node.y ?? 50)}
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'lore_graph'
+                    ? {
+                        ...b,
+                        nodes: b.nodes.map((n) =>
+                          n.id === node.id ? { ...n, y: Number(e.target.value) } : n
+                        ),
+                      }
+                    : b
+                )
+              }
+              title="Y (%)"
+              className="aap-shadow-inset rounded bg-[#0A0908] px-1.5 py-1 font-mono text-[11px] text-[#F2EDE8]"
+            />
+            <button
+              type="button"
+              onClick={() =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'lore_graph'
+                    ? {
+                        ...b,
+                        nodes: b.nodes.filter((n) => n.id !== node.id),
+                        edges: b.edges.filter(
+                          (ed) => ed.sourceId !== node.id && ed.targetId !== node.id
+                        ),
+                      }
+                    : b
+                )
+              }
+              className="px-1 text-[#F0715E] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {/* Edges List */}
+      <div className="space-y-1.5">
+        <p className="text-[11px] font-semibold text-[#F2EDE8]/70">
+          Verbindungen ({block.edges.length})
+        </p>
+        {block.edges.map((edge) => (
+          <div
+            key={edge.id}
+            className="aap-shadow-inset grid grid-cols-1 gap-1.5 rounded-lg bg-[#131110] p-2 sm:grid-cols-[1fr_1fr_1.2fr_auto_auto_auto]"
+          >
+            <select
+              value={edge.sourceId}
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'lore_graph'
+                    ? {
+                        ...b,
+                        edges: b.edges.map((ed) =>
+                          ed.id === edge.id ? { ...ed, sourceId: e.target.value } : ed
+                        ),
+                      }
+                    : b
+                )
+              }
+              className="aap-shadow-inset rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#F2EDE8]"
+            >
+              {block.nodes.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.label}
+                </option>
+              ))}
+            </select>
+            <select
+              value={edge.targetId}
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'lore_graph'
+                    ? {
+                        ...b,
+                        edges: b.edges.map((ed) =>
+                          ed.id === edge.id ? { ...ed, targetId: e.target.value } : ed
+                        ),
+                      }
+                    : b
+                )
+              }
+              className="aap-shadow-inset rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#F2EDE8]"
+            >
+              {block.nodes.map((n) => (
+                <option key={n.id} value={n.id}>
+                  {n.label}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={edge.label}
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'lore_graph'
+                    ? {
+                        ...b,
+                        edges: b.edges.map((ed) =>
+                          ed.id === edge.id ? { ...ed, label: e.target.value } : ed
+                        ),
+                      }
+                    : b
+                )
+              }
+              placeholder="Beschriftung..."
+              className="aap-shadow-inset rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#F2EDE8]"
+            />
+            <input
+              type="color"
+              value={edge.color || '#5CD62E'}
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'lore_graph'
+                    ? {
+                        ...b,
+                        edges: b.edges.map((ed) =>
+                          ed.id === edge.id ? { ...ed, color: e.target.value } : ed
+                        ),
+                      }
+                    : b
+                )
+              }
+              className="h-7 w-7 cursor-pointer rounded border-0 bg-transparent p-0"
+            />
+            <button
+              type="button"
+              onClick={() =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'lore_graph'
+                    ? {
+                        ...b,
+                        edges: b.edges.map((ed) =>
+                          ed.id === edge.id ? { ...ed, dashed: !ed.dashed } : ed
+                        ),
+                      }
+                    : b
+                )
+              }
+              className={`rounded px-2 py-1 text-[10px] font-semibold cursor-pointer ${
+                edge.dashed
+                  ? 'bg-[#C4170A]/25 text-[#F0715E]'
+                  : 'bg-[#0A0908] text-[#F2EDE8]/70'
+              }`}
+            >
+              {edge.dashed ? 'Gestrichelt' : 'Durchgezogen'}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'lore_graph'
+                    ? { ...b, edges: b.edges.filter((ed) => ed.id !== edge.id) }
+                    : b
+                )
+              }
+              className="px-1 text-[#F0715E] cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
+  const renderHotspotMapBlockEditor = (
+    block: Extract<WikiBlock, { type: 'hotspot_map' }>
+  ) => {
+    const customMap = block.customMap || {
+      id: uid('cmap'),
+      title: block.title || 'Eigene Karte',
+      description: '',
+      imageUrl: '/temp/temp-map-voslau.svg',
+      spots: [],
+      updatedAt: new Date().toISOString(),
+    };
+    const isCustom = block.mapMode === 'custom';
+    const isPlacing = placingPinBlockId === block.id;
+
+    return (
+      <div className="space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[#5CD62E]">
+            <MapPin className="h-3.5 w-3.5" /> Interaktive Karte
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'hotspot_map' ? { ...b, mapMode: 'global' } : b
+                )
+              }
+              className={`aap-shadow-control rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                !isCustom ? 'aap-gradient-bg text-white' : 'bg-[#131110] text-[#F2EDE8]/70'
+              }`}
+            >
+              Weltkarte wählen
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'hotspot_map'
+                    ? { ...b, mapMode: 'custom', customMap }
+                    : b
+                )
+              }
+              className={`aap-shadow-control rounded-lg px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                isCustom ? 'aap-gradient-bg text-white' : 'bg-[#131110] text-[#F2EDE8]/70'
+              }`}
+            >
+              Eigenes Bild mit Pins
+            </button>
+          </div>
+        </div>
+
+        {!isCustom ? (
+          <select
+            value={block.mapId}
+            onChange={(e) =>
+              updateBlock(block.id, (b) =>
+                b.type === 'hotspot_map' ? { ...b, mapId: e.target.value } : b
+              )
+            }
+            className="aap-shadow-inset w-full rounded-lg bg-[#131110] px-3 py-2 text-xs text-[#F2EDE8]"
+          >
+            {hotspotMaps.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.title} ({m.realm === 'underworld' ? 'Unterwelt' : 'Oberwelt'})
+              </option>
+            ))}
+          </select>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={customMap.title}
+                onChange={(e) =>
+                  updateBlock(block.id, (b) =>
+                    b.type === 'hotspot_map'
+                      ? {
+                          ...b,
+                          customMap: { ...customMap, title: e.target.value },
+                        }
+                      : b
+                  )
+                }
+                placeholder="Kartentitel..."
+                className="aap-shadow-inset flex-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setMediaTarget({ kind: 'custom_map_image', blockId: block.id })
+                }
+                className="aap-shadow-control rounded-lg bg-[#131110] px-3 py-1.5 text-[11px] font-semibold text-[#5CD62E] cursor-pointer"
+              >
+                Kartenbild wählen
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setPlacingPinBlockId(isPlacing ? null : block.id)
+                }
+                className={`aap-shadow-control rounded-lg px-3 py-1.5 text-[11px] font-semibold cursor-pointer ${
+                  isPlacing
+                    ? 'aap-gradient-bg text-white'
+                    : 'bg-[#131110] text-[#F0715E]'
+                }`}
+              >
+                {isPlacing ? 'Auf Bild klicken zum Pin setzen...' : '+ Pin auf Bild setzen'}
+              </button>
+            </div>
+
+            <div
+              onClick={(e) => {
+                if (!isPlacing) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
+                const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
+                const newSpot: HotspotSpot = {
+                  id: uid('spot'),
+                  x: Math.max(4, Math.min(96, x)),
+                  y: Math.max(4, Math.min(96, y)),
+                  label: `Pin ${customMap.spots.length + 1}`,
+                  summary: '',
+                  targetSlug: '',
+                  kind: 'Ort',
+                };
+                updateBlock(block.id, (b) =>
+                  b.type === 'hotspot_map'
+                    ? {
+                        ...b,
+                        customMap: {
+                          ...customMap,
+                          spots: [...customMap.spots, newSpot],
+                        },
+                      }
+                    : b
+                );
+                setPlacingPinBlockId(null);
+              }}
+              className={`aap-shadow-inset relative aspect-[16/9] w-full overflow-hidden rounded-xl bg-[#070605] ${
+                isPlacing ? 'cursor-crosshair ring-2 ring-[#4AB91E]' : ''
+              }`}
+            >
+              <img
+                src={withBasePath(customMap.imageUrl)}
+                alt={customMap.title}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
+              {customMap.spots.map((sp) => (
+                <div
+                  key={sp.id}
+                  style={{ left: `${sp.x}%`, top: `${sp.y}%` }}
+                  className="absolute -translate-x-1/2 -translate-y-1/2"
+                >
+                  <div className="aap-gradient-bg aap-shadow-control flex h-7 w-7 items-center justify-center rounded-full text-white">
+                    <MapPin className="h-3.5 w-3.5" />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {customMap.spots.map((sp) => (
+              <div
+                key={sp.id}
+                className="aap-shadow-inset grid grid-cols-1 gap-1.5 rounded-lg bg-[#131110] p-2 sm:grid-cols-[1fr_1fr_1fr_auto]"
+              >
+                <input
+                  type="text"
+                  value={sp.label}
+                  onChange={(e) =>
+                    updateBlock(block.id, (b) =>
+                      b.type === 'hotspot_map'
+                        ? {
+                            ...b,
+                            customMap: {
+                              ...customMap,
+                              spots: customMap.spots.map((s) =>
+                                s.id === sp.id ? { ...s, label: e.target.value } : s
+                              ),
+                            },
+                          }
+                        : b
+                    )
+                  }
+                  placeholder="Pin-Name..."
+                  className="aap-shadow-inset rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#F2EDE8]"
+                />
+                <input
+                  type="text"
+                  value={sp.summary}
+                  onChange={(e) =>
+                    updateBlock(block.id, (b) =>
+                      b.type === 'hotspot_map'
+                        ? {
+                            ...b,
+                            customMap: {
+                              ...customMap,
+                              spots: customMap.spots.map((s) =>
+                                s.id === sp.id ? { ...s, summary: e.target.value } : s
+                              ),
+                            },
+                          }
+                        : b
+                    )
+                  }
+                  placeholder="Kurzbeschreibung..."
+                  className="aap-shadow-inset rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#F2EDE8]"
+                />
+                <select
+                  value={sp.targetSlug}
+                  onChange={(e) =>
+                    updateBlock(block.id, (b) =>
+                      b.type === 'hotspot_map'
+                        ? {
+                            ...b,
+                            customMap: {
+                              ...customMap,
+                              spots: customMap.spots.map((s) =>
+                                s.id === sp.id ? { ...s, targetSlug: e.target.value } : s
+                              ),
+                            },
+                          }
+                        : b
+                    )
+                  }
+                  className="aap-shadow-inset rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#5CD62E]"
+                >
+                  <option value="">Kein Artikel-Ziel</option>
+                  {allPages.map((p) => (
+                    <option key={p.slug} value={p.slug}>
+                      {p.title}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateBlock(block.id, (b) =>
+                      b.type === 'hotspot_map'
+                        ? {
+                            ...b,
+                            customMap: {
+                              ...customMap,
+                              spots: customMap.spots.filter((s) => s.id !== sp.id),
+                            },
+                          }
+                        : b
+                    )
+                  }
+                  className="px-1 text-[#F0715E] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-4 pb-20">
@@ -1096,10 +2805,18 @@ export function BlockEditor({
       <div className="aap-shadow-panel sticky top-[54px] z-30 rounded-2xl bg-[#131110]/96 backdrop-blur-md overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-black/80">
           <div className="min-w-0">
-            <p className="text-[10px] font-semibold tracking-[0.2em] uppercase text-[#F0715E]">
-              {isNewPage ? 'Neue Seite erstellen' : 'Seite bearbeiten'}
-            </p>
-            <h2 className="truncate font-display italic text-xl font-semibold text-[#F2EDE8]">
+            <div className="flex items-center gap-2">
+              <p className="text-[10px] font-semibold tracking-[0.2em] uppercase text-[#F0715E]">
+                {isNewPage ? 'Neue Seite erstellen' : 'Seite bearbeiten'}
+              </p>
+              {isDirty && (
+                <span className="inline-flex items-center gap-1 rounded bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300 border border-amber-400/35">
+                  <AlertTriangle className="h-3 w-3" />
+                  Ungespeicherte Änderungen
+                </span>
+              )}
+            </div>
+            <h2 className="truncate font-display text-xl font-semibold text-[#F2EDE8]">
               {title.trim() || 'Unbenannte Seite'}
             </h2>
           </div>
@@ -1204,7 +2921,7 @@ export function BlockEditor({
 
             <button
               type="button"
-              onClick={onCancel}
+              onClick={handleRequestCancel}
               className="aap-shadow-control inline-flex items-center gap-1 rounded-xl bg-[#0A0908] px-3.5 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:text-white whitespace-nowrap cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
@@ -1222,181 +2939,351 @@ export function BlockEditor({
           </div>
         </div>
 
-        {/* FANDOM-STYLE VISUAL RIBBON TOOLBAR (Active in Visual Live Mode) */}
+        {/* SORTED & LABELED VISUAL RIBBON TOOLBAR (Active in Visual Live Mode) */}
         {mode === 'visual' && (
-          <div className="flex flex-wrap items-center gap-1.5 bg-[#0A0908]/95 px-4 py-2 text-xs">
-            <button
-              type="button"
-              onClick={() => addBlock('heading', { level: 2 })}
-              title="Abschnitts-Überschrift (H2)"
-              className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
-            >
-              <Heading2 className="h-3.5 w-3.5 text-[#5CD62E]" />
-              <span>Überschrift</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlock('heading', { level: 3 })}
-              title="Unterabschnitt (H3)"
-              className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
-            >
-              <Heading3 className="h-3.5 w-3.5 text-[#5CD62E]" />
-              <span>H3</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlock('paragraph')}
-              title="Neuer Textabsatz"
-              className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
-            >
-              <Plus className="h-3 w-3 text-[#5CD62E]" />
-              <span>Absatz</span>
-            </button>
-
-            <span className="mx-1 h-5 w-px bg-black/90" />
-
-            <button
-              type="button"
-              onClick={() => appendInlineTokenToSelectedOrLast('**Fett**')}
-              title="Fett einfügen"
-              className="aap-shadow-control inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#131110] text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
-            >
-              <Bold className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => appendInlineTokenToSelectedOrLast('*Kursiv*')}
-              title="Kursiv einfügen"
-              className="aap-shadow-control inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#131110] text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
-            >
-              <Italic className="h-3.5 w-3.5" />
-            </button>
-
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setToolbarLinkDropdownOpen((v) => !v)}
-                className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
-              >
-                <LinkIcon className="h-3 w-3" />
-                <span>Wiki-Link</span>
-              </button>
-              {toolbarLinkDropdownOpen && (
-                <div className="aap-top-accent aap-shadow-panel absolute top-full left-0 z-50 mt-1.5 max-h-56 w-60 overflow-y-auto rounded-xl bg-[#131110] p-1.5">
-                  {allPages.map((p) => (
-                    <button
-                      key={p.slug}
-                      type="button"
-                      onClick={() => {
-                        appendInlineTokenToSelectedOrLast(`[[${p.title}]]`);
-                        setToolbarLinkDropdownOpen(false);
-                      }}
-                      className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[11px] text-[#F2EDE8] hover:bg-white/[0.06] cursor-pointer"
-                    >
-                      <span className="truncate">{p.title}</span>
-                      <Plus className="h-3 w-3 shrink-0 text-[#4AB91E]" />
-                    </button>
-                  ))}
-                </div>
-              )}
+          <div className="flex flex-wrap items-center gap-2 bg-[#0A0908]/95 px-4 py-2 text-xs">
+            {/* Gruppe 1: Überschriften */}
+            <div className="flex items-center gap-1 rounded-lg bg-[#131110]/70 px-1.5 py-1">
+              <span className="px-1 text-[9px] font-bold uppercase tracking-wider text-[#F2EDE8]/45">
+                Titel
+              </span>
+              {(
+                [
+                  [1, Heading1, 'H1'],
+                  [2, Heading2, 'H2'],
+                  [3, Heading3, 'H3'],
+                  [4, Heading4, 'H4'],
+                ] as const
+              ).map(([lvl, Icon, lbl]) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => addBlock('heading', { level: lvl })}
+                  title={`Überschrift ${lbl}`}
+                  className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+                >
+                  <Icon className="h-3 w-3 text-[#5CD62E]" />
+                  <span>{lbl}</span>
+                </button>
+              ))}
             </div>
 
-            <span className="mx-1 h-5 w-px bg-black/90" />
+            {/* Gruppe 2: Text & Markierung (auch für Header & Boxen) */}
+            <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#131110]/70 px-1.5 py-1">
+              <span className="px-1 text-[9px] font-bold uppercase tracking-wider text-[#F2EDE8]/45">
+                Text
+              </span>
+              <button
+                type="button"
+                onClick={() => addBlock('paragraph')}
+                title="Neuer Textabsatz"
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <Plus className="h-3 w-3 text-[#5CD62E]" />
+                <span>Absatz</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                const created = addBlock('image', { align: 'center' });
-                setMediaTarget({ kind: 'image_block', blockId: created.id });
-              }}
-              className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
-            >
-              <ImageIcon className="h-3.5 w-3.5 text-[#F0715E]" />
-              <span>Bild + Position</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlock('callout', { calloutKind: 'summary' })}
-              className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
-            >
-              <BookOpen className="h-3.5 w-3.5 text-[#5CD62E]" />
-              <span>Zusammenfassung</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlock('hotspot_map')}
-              className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
-            >
-              <MapPin className="h-3.5 w-3.5 text-[#F0715E]" />
-              <span>Karte</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlock('gallery')}
-              className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
-            >
-              <Images className="h-3.5 w-3.5 text-[#F0715E]" />
-              <span>Galerie / 3D</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlock('stats')}
-              className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
-            >
-              <BarChart3 className="h-3.5 w-3.5 text-[#5CD62E]" />
-              <span>Werte</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlock('timeline')}
-              className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
-            >
-              <Clock className="h-3.5 w-3.5 text-[#F0715E]" />
-              <span>Chronik</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlock('tabs')}
-              className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
-            >
-              <Layers className="h-3.5 w-3.5 text-[#5CD62E]" />
-              <span>Reiter</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlock('list')}
-              className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
-            >
-              <List className="h-3.5 w-3.5 text-[#5CD62E]" />
-              <span>Liste</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlock('quote')}
-              className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
-            >
-              <Quote className="h-3.5 w-3.5 text-[#5CD62E]" />
-              <span>Zitat</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlock('spoiler')}
-              className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
-            >
-              <ShieldAlert className="h-3.5 w-3.5" />
-              <span>Spoiler</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => addBlock('infobox')}
-              className="aap-shadow-control inline-flex items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] font-medium text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
-            >
-              <LayoutList className="h-3.5 w-3.5" />
-              <span>Infobox</span>
-            </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() =>
+                  applySelectionTransform((sel) => `**${sel}**`, '**Fett**')
+                }
+                title="Markierten Text fett formatieren"
+                className="aap-shadow-control inline-flex h-6 w-6 items-center justify-center rounded bg-[#0A0908] text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <Bold className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() =>
+                  applySelectionTransform((sel) => `*${sel}*`, '*Kursiv*')
+                }
+                title="Markierten Text kursiv formatieren"
+                className="aap-shadow-control inline-flex h-6 w-6 items-center justify-center rounded bg-[#0A0908] text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <Italic className="h-3 w-3" />
+              </button>
+
+              {/* Auswahl einfärben */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setColorPickerOpen((v) => !v)}
+                  title="Markierten Text (auch Header oder Box-Text) einfärben"
+                  className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+                >
+                  <span
+                    className="h-2.5 w-2.5 rounded-full border border-white/40"
+                    style={{ backgroundColor: customTextColor }}
+                  />
+                  <span>Textfarbe</span>
+                </button>
+                {colorPickerOpen && (
+                  <div
+                    onMouseDown={(e) => e.preventDefault()}
+                    className="aap-top-accent aap-shadow-panel absolute top-full left-0 z-50 mt-1.5 w-60 rounded-xl bg-[#131110] p-3 space-y-2.5"
+                  >
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#F2EDE8]/60">
+                      Auswahl färben (inkl. Header &amp; Boxen)
+                    </p>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {TEXT_COLOR_SWATCHES.map((sw) => (
+                        <button
+                          key={sw.hex}
+                          type="button"
+                          title={sw.name}
+                          onClick={() => {
+                            setCustomTextColor(sw.hex);
+                            applySelectionTransform(
+                              (sel) => `{{farbe:${sw.hex}|${sel}}}`,
+                              `{{farbe:${sw.hex}|Farbiger Text}}`
+                            );
+                            setColorPickerOpen(false);
+                          }}
+                          style={{ backgroundColor: sw.hex }}
+                          className="h-6 rounded border border-black/80 transition-transform hover:scale-105 cursor-pointer"
+                        />
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2 border-t border-black/80 pt-2">
+                      <input
+                        type="color"
+                        value={customTextColor}
+                        onChange={(e) => setCustomTextColor(e.target.value)}
+                        className="h-7 w-8 cursor-pointer rounded border-0 bg-transparent p-0"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          applySelectionTransform(
+                            (sel) => `{{farbe:${customTextColor}|${sel}}}`,
+                            `{{farbe:${customTextColor}|Farbiger Text}}`
+                          );
+                          setColorPickerOpen(false);
+                        }}
+                        className="aap-gradient-bg flex-1 rounded-lg py-1 text-[11px] font-semibold text-white cursor-pointer"
+                      >
+                        Anwenden
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Box-Formatierung auf Auswahl */}
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() =>
+                  applySelectionTransform((sel) => `## ${sel}`, '## Zwischenüberschrift')
+                }
+                title="Auswahl als Überschrift (in Boxen/Text) setzen"
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-1.5 py-1 text-[10px] font-semibold text-[#F2EDE8]/85 hover:border-[#4AB91E] cursor-pointer"
+              >
+                <span>##</span>
+              </button>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() =>
+                  applySelectionTransform(
+                    (sel) =>
+                      sel
+                        .split('\n')
+                        .map((line) => (line.startsWith('- ') ? line : `- ${line}`))
+                        .join('\n'),
+                    '- Listenpunkt'
+                  )
+                }
+                title="Auswahl als Aufzählung formatieren (auch innerhalb von Boxen)"
+                className="aap-shadow-control inline-flex h-6 w-6 items-center justify-center rounded bg-[#0A0908] text-[#F2EDE8]/85 hover:border-[#4AB91E] cursor-pointer"
+              >
+                <ListOrdered className="h-3 w-3" />
+              </button>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setToolbarLinkDropdownOpen((v) => !v)}
+                  className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
+                >
+                  <LinkIcon className="h-3 w-3" />
+                  <span>Wiki-Link</span>
+                </button>
+                {toolbarLinkDropdownOpen && (
+                  <div className="aap-top-accent aap-shadow-panel absolute top-full left-0 z-50 mt-1.5 max-h-56 w-60 overflow-y-auto rounded-xl bg-[#131110] p-1.5">
+                    {allPages.map((p) => (
+                      <button
+                        key={p.slug}
+                        type="button"
+                        onClick={() => {
+                          applySelectionTransform(
+                            (sel) =>
+                              sel && sel !== 'Text'
+                                ? `[[${p.title}|${sel}]]`
+                                : `[[${p.title}]]`,
+                            `[[${p.title}]]`
+                          );
+                          setToolbarLinkDropdownOpen(false);
+                        }}
+                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[11px] text-[#F2EDE8] hover:bg-white/[0.06] cursor-pointer"
+                      >
+                        <span className="truncate">{p.title}</span>
+                        <Plus className="h-3 w-3 shrink-0 text-[#4AB91E]" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Gruppe 3: Boxen & Struktur */}
+            <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#131110]/70 px-1.5 py-1">
+              <span className="px-1 text-[9px] font-bold uppercase tracking-wider text-[#F2EDE8]/45">
+                Boxen
+              </span>
+              <button
+                type="button"
+                onClick={() => addBlock('callout', { calloutKind: 'summary' })}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <BookOpen className="h-3 w-3 text-[#5CD62E]" />
+                <span>Zusammenfassung</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => addBlock('list')}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <List className="h-3 w-3 text-[#5CD62E]" />
+                <span>Liste</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => addBlock('quote')}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <Quote className="h-3 w-3 text-[#5CD62E]" />
+                <span>Zitat</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => addBlock('tabs')}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <Layers className="h-3 w-3 text-[#5CD62E]" />
+                <span>Reiter</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => addBlock('infobox')}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <LayoutList className="h-3 w-3" />
+                <span>Infobox</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => addBlock('spoiler')}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
+              >
+                <ShieldAlert className="h-3 w-3" />
+                <span>Spoiler</span>
+              </button>
+            </div>
+
+            {/* Gruppe 4: Medien & Daten */}
+            <div className="flex flex-wrap items-center gap-1 rounded-lg bg-[#131110]/70 px-1.5 py-1">
+              <span className="px-1 text-[9px] font-bold uppercase tracking-wider text-[#F2EDE8]/45">
+                Medien
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const created = addBlock('image', { align: 'center' });
+                  setMediaTarget({ kind: 'image_block', blockId: created.id });
+                }}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <ImageIcon className="h-3 w-3 text-[#F0715E]" />
+                <span>Bild</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => addBlock('gallery')}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <Images className="h-3 w-3 text-[#F0715E]" />
+                <span>Galerie</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => addBlock('stats')}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <BarChart3 className="h-3 w-3 text-[#5CD62E]" />
+                <span>Werte</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => addBlock('timeline')}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <Clock className="h-3 w-3 text-[#F0715E]" />
+                <span>Chronik</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => addBlock('lore_graph')}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <Network className="h-3 w-3 text-[#5CD62E]" />
+                <span>Graph</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => addBlock('hotspot_map')}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <MapPin className="h-3 w-3 text-[#F0715E]" />
+                <span>Karte</span>
+              </button>
+            </div>
           </div>
         )}
       </div>
+
+      {/* Discard Changes Confirmation Banner */}
+      {confirmDiscardOpen && (
+        <div className="aap-top-accent aap-shadow-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/50 bg-[#1A130B] px-5 py-3.5 text-xs">
+          <div className="flex items-center gap-2.5 text-amber-200">
+            <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
+            <span>
+              Du hast ungespeicherte Änderungen an dieser Seite. Wirklich abbrechen und verwerfen?
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmDiscardOpen(false)}
+              className="aap-shadow-control rounded-lg bg-[#0A0908] px-3 py-1.5 font-medium text-[#F2EDE8] cursor-pointer"
+            >
+              Weiter bearbeiten
+            </button>
+            <button
+              type="button"
+              onClick={onCancel}
+              className="rounded-lg bg-[#C4170A] px-3.5 py-1.5 font-semibold text-white cursor-pointer"
+            >
+              Änderungen verwerfen
+            </button>
+          </div>
+        </div>
+      )}
 
       {validationError && (
         <div className="rounded-xl border border-[#C4170A]/60 bg-[#C4170A]/15 px-4 py-3 text-xs font-medium text-[#F0715E]">
@@ -1404,7 +3291,7 @@ export function BlockEditor({
         </div>
       )}
 
-      {/* COLLAPSIBLE METADATA, CATEGORIES, CUSTOM BACKGROUND & PAGE COLOR SCHEME */}
+      {/* COLLAPSIBLE METADATA, CATEGORIES, CUSTOM BACKGROUND & SPLIT PAGE COLOR SCHEME */}
       {settingsOpen && (
         <section className="aap-top-accent aap-shadow-panel rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md space-y-6">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -1521,7 +3408,7 @@ export function BlockEditor({
                           addCustomCategory();
                         }
                       }}
-                      placeholder="Neue Kategorie…"
+                      placeholder="Neue Kategorie..."
                       className="aap-shadow-inset w-36 rounded-xl bg-[#0A0908] px-3 py-1 text-xs text-[#F2EDE8]"
                     />
                     <button
@@ -1535,16 +3422,16 @@ export function BlockEditor({
                 </div>
               </div>
 
-              {/* Per-Page Color Scheme */}
+              {/* Split Per-Page Color Scheme */}
               <div className="aap-shadow-panel rounded-xl bg-[#0A0908] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F2EDE8]">
                       <Palette className="h-3.5 w-3.5 text-[#5CD62E]" />
-                      <span>Eigenes Seiten-Farbschema (unter den 2 Headern)</span>
+                      <span>Split-Farbschema (Panels, Rahmen, Text &amp; Links getrennt)</span>
                     </div>
                     <p className="text-[11px] text-[#F2EDE8]/55">
-                      Färbt Artikelblatt, Infobox, Akzentstreifen &amp; Blöcke unter den Headerleisten ein.
+                      Trenne den Seiten-Hintergrund sauber von Panels (Inhaltsverzeichnis, Zusammenfassung, Karten), Text- und Linkfarben.
                     </p>
                   </div>
                   <button
@@ -1575,6 +3462,10 @@ export function BlockEditor({
                               presetId: preset.id,
                               canvasColor: preset.canvasColor,
                               surfaceColor: preset.surfaceColor,
+                              panelBorderColor: preset.panelBorderColor,
+                              textColor: preset.textColor,
+                              linkColor: preset.linkColor,
+                              missingLinkColor: preset.missingLinkColor,
                               accentPrimary: preset.accentPrimary,
                               accentSecondary: preset.accentSecondary,
                             })
@@ -1599,43 +3490,50 @@ export function BlockEditor({
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 text-[11px]">
                       {(
                         [
-                          ['canvasColor', 'Leinwand'],
-                          ['surfaceColor', 'Kartenfläche'],
-                          ['accentPrimary', 'Akzent 1'],
-                          ['accentSecondary', 'Akzent 2'],
+                          ['canvasColor', 'Hintergrund', '#0A0908'],
+                          ['surfaceColor', 'Panels & TOC', '#131110'],
+                          ['panelBorderColor', 'Panel-Rahmen', '#1F1B18'],
+                          ['textColor', 'Textfarbe', '#F2EDE8'],
+                          ['linkColor', 'Link-Farbe', '#5CD62E'],
+                          ['missingLinkColor', 'Fehl-Links', '#F0715E'],
+                          ['accentPrimary', 'Akzent 1', '#C4170A'],
+                          ['accentSecondary', 'Akzent 2', '#4AB91E'],
                         ] as const
-                      ).map(([field, lbl]) => (
-                        <label
-                          key={field}
-                          className="aap-shadow-inset flex items-center gap-2 rounded-lg bg-[#131110] px-2.5 py-1.5"
-                        >
-                          <input
-                            type="color"
-                            value={colorScheme[field]}
-                            onChange={(e) =>
-                              setColorScheme((prev) => ({
-                                ...prev,
-                                presetId: 'custom',
-                                [field]: e.target.value,
-                              }))
-                            }
-                            className="h-5 w-6 shrink-0 cursor-pointer rounded bg-transparent border-0 p-0"
-                          />
-                          <div className="min-w-0">
-                            <span className="block text-[10px] text-[#F2EDE8]/60">{lbl}</span>
-                            <span className="block font-mono text-[10px] text-[#F2EDE8]">
-                              {colorScheme[field].toUpperCase()}
-                            </span>
-                          </div>
-                        </label>
-                      ))}
+                      ).map(([field, lbl, fallbackHex]) => {
+                        const val = colorScheme[field] || fallbackHex;
+                        return (
+                          <label
+                            key={field}
+                            className="aap-shadow-inset flex items-center gap-2 rounded-lg bg-[#131110] px-2.5 py-1.5"
+                          >
+                            <input
+                              type="color"
+                              value={val}
+                              onChange={(e) =>
+                                setColorScheme((prev) => ({
+                                  ...prev,
+                                  presetId: 'custom',
+                                  [field]: e.target.value,
+                                }))
+                              }
+                              className="h-5 w-6 shrink-0 cursor-pointer rounded bg-transparent border-0 p-0"
+                            />
+                            <div className="min-w-0">
+                              <span className="block text-[10px] text-[#F2EDE8]/60">{lbl}</span>
+                              <span className="block font-mono text-[10px] text-[#F2EDE8]">
+                                {val.toUpperCase()}
+                              </span>
+                            </div>
+                          </label>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Featured Card Image + Custom Page Background */}
+            {/* Featured Card Image + Custom Page Background & Pattern */}
             <div className="aap-shadow-panel space-y-4 rounded-xl bg-[#0A0908] p-4">
               <div>
                 <span className="text-xs font-semibold text-[#F2EDE8]/80 block mb-2">
@@ -1663,7 +3561,7 @@ export function BlockEditor({
               <div className="border-t border-black/80 pt-3 space-y-3">
                 <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F2EDE8]">
                   <Palette className="h-3.5 w-3.5 text-[#5CD62E]" />
-                  <span>Seiten-Hintergrund</span>
+                  <span>Seiten-Hintergrund &amp; Muster</span>
                 </div>
 
                 <div className="aap-shadow-inset grid grid-cols-3 gap-1 rounded-lg bg-[#131110] p-1 text-[11px]">
@@ -1683,6 +3581,7 @@ export function BlockEditor({
                           mode: m,
                           color: prev.color || '#2A0B0A',
                           secondaryColor: prev.secondaryColor || '#0E2411',
+                          gradientVariant: prev.gradientVariant || 'radial-aura',
                           overlayOpacity: prev.overlayOpacity ?? 0.68,
                         }))
                       }
@@ -1696,18 +3595,67 @@ export function BlockEditor({
                 </div>
 
                 {background.mode === 'gradient' && (
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
+                    <div className="grid grid-cols-2 gap-2 text-[11px]">
+                      <label className="aap-shadow-inset flex items-center gap-2 rounded bg-[#131110] px-2 py-1">
+                        <input
+                          type="color"
+                          value={background.color || '#2A0B0A'}
+                          onChange={(e) =>
+                            setBackground((prev) => ({ ...prev, color: e.target.value }))
+                          }
+                          className="h-5 w-5 border-0 bg-transparent p-0 cursor-pointer"
+                        />
+                        <span>Farbe 1</span>
+                      </label>
+                      <label className="aap-shadow-inset flex items-center gap-2 rounded bg-[#131110] px-2 py-1">
+                        <input
+                          type="color"
+                          value={background.secondaryColor || '#0E2411'}
+                          onChange={(e) =>
+                            setBackground((prev) => ({
+                              ...prev,
+                              secondaryColor: e.target.value,
+                            }))
+                          }
+                          className="h-5 w-5 border-0 bg-transparent p-0 cursor-pointer"
+                        />
+                        <span>Farbe 2</span>
+                      </label>
+                    </div>
+
+                    <label className="block text-[11px] text-[#F2EDE8]/70">
+                      Verlaufs-Effekt
+                      <select
+                        value={background.gradientVariant || 'radial-aura'}
+                        onChange={(e) =>
+                          setBackground((prev) => ({
+                            ...prev,
+                            gradientVariant: e.target.value as BackgroundGradientVariant,
+                          }))
+                        }
+                        className="aap-shadow-inset mt-1 w-full rounded bg-[#131110] px-2 py-1.5 text-xs text-[#F2EDE8]"
+                      >
+                        {GRADIENT_VARIANTS.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
                     <div className="grid grid-cols-2 gap-1.5">
                       {GRADIENT_PRESETS.map((p) => (
                         <button
                           key={p.name}
                           type="button"
                           onClick={() =>
-                            setBackground({
+                            setBackground((prev) => ({
+                              ...prev,
                               mode: 'gradient',
                               color: p.color,
                               secondaryColor: p.secondaryColor,
-                            })
+                            }))
                           }
                           className="aap-shadow-control rounded bg-[#131110] px-2 py-1 text-[10px] text-left text-[#F2EDE8]/85 hover:border-[#4AB91E] cursor-pointer"
                         >
@@ -1746,6 +3694,49 @@ export function BlockEditor({
                     </label>
                   </div>
                 )}
+
+                {/* Background Pattern Overlay */}
+                <div className="border-t border-black/80 pt-2.5 space-y-2 text-[11px]">
+                  <label className="block text-[#F2EDE8]/70">
+                    Muster-Overlay
+                    <select
+                      value={background.pattern || 'none'}
+                      onChange={(e) =>
+                        setBackground((prev) => ({
+                          ...prev,
+                          pattern: e.target.value as BackgroundPatternType,
+                          patternOpacity: prev.patternOpacity ?? 0.14,
+                        }))
+                      }
+                      className="aap-shadow-inset mt-1 w-full rounded bg-[#131110] px-2 py-1 text-xs text-[#F2EDE8]"
+                    >
+                      {PATTERN_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {background.pattern && background.pattern !== 'none' && (
+                    <label className="block text-[#F2EDE8]/65">
+                      Muster-Deckkraft: {Math.round((background.patternOpacity ?? 0.14) * 100)}%
+                      <input
+                        type="range"
+                        min={0.04}
+                        max={0.4}
+                        step={0.02}
+                        value={background.patternOpacity ?? 0.14}
+                        onChange={(e) =>
+                          setBackground((prev) => ({
+                            ...prev,
+                            patternOpacity: Number(e.target.value),
+                          }))
+                        }
+                        className="mt-1 w-full accent-[#4AB91E]"
+                      />
+                    </label>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -1757,26 +3748,27 @@ export function BlockEditor({
       {/* ===================================================================== */}
       {mode === 'visual' && (
         <article className="aap-top-accent aap-themed-sheet aap-shadow-panel rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
-          {/* Editable Title & Subtitle directly inside the live sheet */}
           <header className="border-b border-black/80 pb-5 mb-8">
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Seitentitel eingeben…"
-              className="w-full bg-transparent font-display italic text-4xl font-semibold leading-tight text-[#F2EDE8] sm:text-5xl focus:outline-none focus:ring-1 focus:ring-[#4AB91E]/50 rounded px-1 -mx-1"
+              placeholder="Seitentitel eingeben..."
+              className="w-full bg-transparent font-display text-4xl font-semibold leading-tight text-[#F2EDE8] sm:text-5xl focus:outline-none focus:ring-1 focus:ring-[#4AB91E]/50 rounded px-1 -mx-1"
             />
             <input
               type="text"
               value={subtitle}
               onChange={(e) => setSubtitle(e.target.value)}
-              placeholder="Untertitel / Beschreibung direkt eingeben…"
+              placeholder="Untertitel / Beschreibung direkt eingeben..."
               className="mt-2 w-full bg-transparent text-base text-[#F2EDE8]/70 focus:outline-none focus:ring-1 focus:ring-[#4AB91E]/40 rounded px-1 -mx-1"
             />
           </header>
 
-          {/* Live Two-Column Layout matching ArticleReader (Main flow-root left + Sticky Infobox right) */}
-          <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[1fr_320px]">
+          <div
+            style={{ '--infobox-col-width': `${maxInfoboxWidth}px` } as React.CSSProperties}
+            className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[1fr_var(--infobox-col-width,320px)]"
+          >
             {/* Left / Main Flow-Root Canvas */}
             <div className="flow-root min-w-0">
               {bodyBlocks.map((block) => {
@@ -1787,9 +3779,9 @@ export function BlockEditor({
                   <div className="aap-shadow-control mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border-[#4AB91E]/45 bg-[#0A0908]/95 px-2.5 py-1 text-[11px]">
                     <span className="font-semibold text-[#5CD62E] uppercase tracking-wider text-[10px]">
                       {block.type === 'image'
-                        ? 'Bild-Positionierung'
+                        ? 'Bild-Optionen'
                         : block.type === 'callout'
-                        ? 'Zusammenfassung'
+                        ? 'Box / Zusammenfassung'
                         : block.type === 'hotspot_map'
                         ? 'Interaktive Karte'
                         : block.type === 'stats'
@@ -1798,6 +3790,8 @@ export function BlockEditor({
                         ? 'Chronik'
                         : block.type === 'tabs'
                         ? 'Reiter / Tabs'
+                        : block.type === 'lore_graph'
+                        ? 'Custom Graph'
                         : block.type}
                     </span>
                     <div className="flex items-center gap-1">
@@ -1862,6 +3856,8 @@ export function BlockEditor({
                       ? `${block.widthPx ? '' : 'max-w-md'} clear-both ml-auto`
                       : `${block.widthPx ? 'mx-auto' : 'mx-auto max-w-md'} clear-both`;
 
+                  const currentWidth = block.widthPx || 320;
+
                   return (
                     <div
                       key={block.id}
@@ -1871,21 +3867,25 @@ export function BlockEditor({
                           ? { width: `${block.widthPx}px`, maxWidth: '100%' }
                           : undefined
                       }
-                      className={`my-4 rounded-xl p-2 transition-all cursor-pointer ${posClass} ${
+                      className={`relative my-4 rounded-xl p-2 transition-all cursor-pointer ${posClass} ${
                         isSelected
                           ? 'ring-2 ring-[#4AB91E] bg-[#0A0908]/90'
                           : 'hover:ring-1 hover:ring-black'
                       }`}
                     >
                       {blockControls}
-                      <div className="aap-shadow-panel relative overflow-hidden rounded-lg bg-[#0A0908]">
-                        <img
-                          src={withBasePath(block.url)}
-                          alt={block.alt}
-                          referrerPolicy="no-referrer"
-                          className={`w-full object-cover ${
-                            block.align === 'wide' ? 'aspect-[16/9]' : 'aspect-[4/3]'
-                          }`}
+                      <div className="relative">
+                        <WikiImage
+                          src={block.url}
+                          alt={block.alt || title}
+                          caption={block.caption}
+                          aspectClass={block.align === 'wide' ? 'aspect-[16/9]' : 'aspect-[4/3]'}
+                          aspectRatio={block.aspectRatio}
+                          customHeightPx={block.customHeightPx}
+                          fitMode={block.fitMode}
+                          noBackground={block.noBackground}
+                          hideCaption={block.hideCaption}
+                          enableLightbox={false}
                         />
                         <button
                           type="button"
@@ -1897,116 +3897,34 @@ export function BlockEditor({
                         >
                           Bild ändern
                         </button>
-                      </div>
 
-                      {block.caption && !isSelected && (
-                        <p className="mt-1.5 font-display italic text-xs text-[#F2EDE8]/65">
-                          {block.caption}
-                        </p>
-                      )}
-
-                      {isSelected && (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="mt-2.5 space-y-2 border-t border-black/80 pt-2 text-[11px]"
-                        >
-                          {/* Exact Positioning Controls */}
-                          <div className="grid grid-cols-4 gap-1">
-                            {(
-                              [
-                                ['left', AlignLeft, 'Links'],
-                                ['center', AlignCenter, 'Mitte'],
-                                ['right', AlignRight, 'Rechts'],
-                                ['wide', Maximize2, 'Breit'],
-                              ] as const
-                            ).map(([pos, Icon, lbl]) => (
-                              <button
-                                key={pos}
-                                type="button"
-                                onClick={() =>
+                        {/* Edge-Drag Horizontal Resize Handle */}
+                        {block.align !== 'wide' && (
+                          <div
+                            title="Am Rand ziehen, um Breite anzupassen"
+                            onPointerDown={(e) =>
+                              startEdgeResize(
+                                e,
+                                currentWidth,
+                                120,
+                                780,
+                                block.align === 'right',
+                                (nextW) =>
                                   updateBlock(block.id, (b) =>
-                                    b.type === 'image' ? { ...b, align: pos } : b
+                                    b.type === 'image' ? { ...b, widthPx: nextW } : b
                                   )
-                                }
-                                className={`aap-shadow-control inline-flex items-center justify-center gap-1 rounded py-1 font-medium cursor-pointer ${
-                                  block.align === pos
-                                    ? 'aap-gradient-bg text-white'
-                                    : 'bg-[#131110] text-[#F2EDE8]/70 hover:text-white'
-                                }`}
-                              >
-                                <Icon className="h-3 w-3" />
-                                <span>{lbl}</span>
-                              </button>
-                            ))}
-                          </div>
-
-                          {block.align !== 'wide' && (
-                            <div className="grid grid-cols-2 gap-1">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updateBlock(block.id, (b) =>
-                                    b.type === 'image' ? { ...b, wrapText: false } : b
-                                  )
-                                }
-                                className={`aap-shadow-control rounded py-1 font-medium cursor-pointer ${
-                                  block.wrapText !== true
-                                    ? 'border-[#4AB91E] bg-[#4AB91E]/20 text-[#5CD62E]'
-                                    : 'bg-[#131110] text-[#F2EDE8]/65'
-                                }`}
-                              >
-                                Zwischen Text
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updateBlock(block.id, (b) =>
-                                    b.type === 'image' ? { ...b, wrapText: true } : b
-                                  )
-                                }
-                                className={`aap-shadow-control rounded py-1 font-medium cursor-pointer ${
-                                  block.wrapText === true
-                                    ? 'border-[#4AB91E] bg-[#4AB91E]/20 text-[#5CD62E]'
-                                    : 'bg-[#131110] text-[#F2EDE8]/65'
-                                }`}
-                              >
-                                Textumfluss
-                              </button>
-                            </div>
-                          )}
-
-                          {block.align !== 'wide' && (
-                            <label className="block text-[#F2EDE8]/70">
-                              Breite: <span className="font-mono text-[#5CD62E]">{block.widthPx || 320}px</span>
-                              <input
-                                type="range"
-                                min={160}
-                                max={620}
-                                step={20}
-                                value={block.widthPx || 320}
-                                onChange={(e) =>
-                                  updateBlock(block.id, (b) =>
-                                    b.type === 'image'
-                                      ? { ...b, widthPx: Number(e.target.value) }
-                                      : b
-                                  )
-                                }
-                                className="mt-1 w-full accent-[#4AB91E]"
-                              />
-                            </label>
-                          )}
-
-                          <input
-                            type="text"
-                            value={block.caption || ''}
-                            onChange={(e) =>
-                              updateBlock(block.id, (b) =>
-                                b.type === 'image' ? { ...b, caption: e.target.value } : b
                               )
                             }
-                            placeholder="Bildunterschrift…"
-                            className="aap-shadow-inset w-full rounded bg-[#131110] px-2 py-1 text-[11px] text-[#F2EDE8]"
+                            className={`absolute top-2 bottom-2 w-2.5 rounded-full bg-[#4AB91E]/35 opacity-0 hover:opacity-100 transition-opacity cursor-ew-resize ${
+                              block.align === 'right' ? 'left-0' : 'right-0'
+                            } ${isSelected ? 'opacity-80' : ''}`}
                           />
+                        )}
+                      </div>
+
+                      {isSelected && (
+                        <div onClick={(e) => e.stopPropagation()}>
+                          {renderImageDisplayControls(block)}
                         </div>
                       )}
                     </div>
@@ -2014,6 +3932,15 @@ export function BlockEditor({
                 }
 
                 if (block.type === 'heading') {
+                  const sizeCls =
+                    block.level === 1
+                      ? 'border-b-2 border-black/85 pb-2 text-4xl font-bold'
+                      : block.level === 2
+                      ? 'border-b border-black/80 pb-1.5 text-3xl font-semibold'
+                      : block.level === 4
+                      ? 'text-lg font-semibold uppercase tracking-wide'
+                      : 'text-2xl font-semibold';
+
                   return (
                     <div
                       key={block.id}
@@ -2023,20 +3950,46 @@ export function BlockEditor({
                       }`}
                     >
                       {blockControls}
-                      <input
-                        type="text"
-                        value={block.text}
-                        onChange={(e) =>
-                          updateBlock(block.id, (b) =>
-                            b.type === 'heading' ? { ...b, text: e.target.value } : b
-                          )
-                        }
-                        className={`w-full bg-transparent font-display italic font-semibold text-[#F2EDE8] focus:outline-none ${
-                          block.level === 2
-                            ? 'border-b border-black/80 pb-1.5 text-3xl'
-                            : 'text-2xl'
-                        }`}
-                      />
+                      <div className="flex items-center gap-2">
+                        {isSelected && (
+                          <select
+                            value={block.level}
+                            onChange={(e) =>
+                              updateBlock(block.id, (b) =>
+                                b.type === 'heading'
+                                  ? { ...b, level: Number(e.target.value) as 1 | 2 | 3 | 4 }
+                                  : b
+                              )
+                            }
+                            className="aap-shadow-inset rounded bg-[#0A0908] px-2 py-1 text-xs font-semibold text-[#5CD62E]"
+                          >
+                            <option value={1}>H1</option>
+                            <option value={2}>H2</option>
+                            <option value={3}>H3</option>
+                            <option value={4}>H4</option>
+                          </select>
+                        )}
+                        <input
+                          type="text"
+                          value={block.text}
+                          onFocus={(e) =>
+                            registerActiveField(
+                              e.currentTarget,
+                              () => block.text,
+                              (nextVal) =>
+                                updateBlock(block.id, (b) =>
+                                  b.type === 'heading' ? { ...b, text: nextVal } : b
+                                )
+                            )
+                          }
+                          onChange={(e) =>
+                            updateBlock(block.id, (b) =>
+                              b.type === 'heading' ? { ...b, text: e.target.value } : b
+                            )
+                          }
+                          className={`w-full bg-transparent font-display text-[#F2EDE8] focus:outline-none ${sizeCls}`}
+                        />
+                      </div>
                     </div>
                   );
                 }
@@ -2056,12 +4009,22 @@ export function BlockEditor({
                           <textarea
                             rows={Math.max(3, Math.ceil(block.text.length / 80))}
                             value={block.text}
+                            onFocus={(e) =>
+                              registerActiveField(
+                                e.currentTarget,
+                                () => block.text,
+                                (nextVal) =>
+                                  updateBlock(block.id, (b) =>
+                                    b.type === 'paragraph' ? { ...b, text: nextVal } : b
+                                  )
+                              )
+                            }
                             onChange={(e) =>
                               updateBlock(block.id, (b) =>
                                 b.type === 'paragraph' ? { ...b, text: e.target.value } : b
                               )
                             }
-                            placeholder="Text schreiben (nutze **fett**, *kursiv*, [[Seitenname]])…"
+                            placeholder="Text schreiben (markieren und oben Farbe/Fett/Link klicken)..."
                             className="aap-shadow-inset w-full rounded-lg bg-[#0A0908] p-3 text-[15px] leading-relaxed text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
                           />
                           <div className="text-[11px] text-[#F2EDE8]/55">
@@ -2076,7 +4039,7 @@ export function BlockEditor({
                           </div>
                         </div>
                       ) : (
-                        <p className="text-[15.5px] leading-[1.82] text-[#F2EDE8]/85 cursor-text">
+                        <p className="text-[15.5px] leading-[1.82] text-[#F2EDE8]/85 cursor-text whitespace-pre-line">
                           {block.text ? (
                             <InlineWikiText
                               text={block.text}
@@ -2084,8 +4047,8 @@ export function BlockEditor({
                               onNavigatePage={() => {}}
                             />
                           ) : (
-                            <span className="italic text-[#F2EDE8]/35">
-                              Klicken, um Absatz zu schreiben…
+                            <span className="text-[#F2EDE8]/35">
+                              Klicken, um Absatz zu schreiben...
                             </span>
                           )}
                         </p>
@@ -2104,7 +4067,7 @@ export function BlockEditor({
                       }`}
                     >
                       {blockControls}
-                      <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                         <select
                           value={block.kind}
                           onChange={(e) =>
@@ -2123,27 +4086,77 @@ export function BlockEditor({
                           <option value="lore">Lore-Kontext</option>
                           <option value="note">Hinweis</option>
                         </select>
+                        <label className="inline-flex items-center gap-1.5 text-[11px] text-[#F2EDE8]/75 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={
+                              block.kind === 'summary'
+                                ? block.collapsedByDefault ?? true
+                                : Boolean(block.collapsedByDefault)
+                            }
+                            onChange={(e) =>
+                              updateBlock(block.id, (b) =>
+                                b.type === 'callout'
+                                  ? { ...b, collapsedByDefault: e.target.checked }
+                                  : b
+                              )
+                            }
+                            className="accent-[#4AB91E]"
+                          />
+                          Standardmäßig eingeklappt
+                        </label>
                       </div>
                       <input
                         type="text"
                         value={block.title}
+                        onFocus={(e) =>
+                          registerActiveField(
+                            e.currentTarget,
+                            () => block.title,
+                            (nextVal) =>
+                              updateBlock(block.id, (b) =>
+                                b.type === 'callout' ? { ...b, title: nextVal } : b
+                              )
+                          )
+                        }
                         onChange={(e) =>
                           updateBlock(block.id, (b) =>
                             b.type === 'callout' ? { ...b, title: e.target.value } : b
                           )
                         }
-                        className="w-full bg-transparent font-display italic text-xl font-semibold text-[#F2EDE8] focus:outline-none"
+                        className="w-full bg-transparent font-display text-xl font-semibold text-[#F2EDE8] focus:outline-none"
                       />
                       <textarea
-                        rows={2}
+                        rows={4}
                         value={block.text}
+                        onFocus={(e) =>
+                          registerActiveField(
+                            e.currentTarget,
+                            () => block.text,
+                            (nextVal) =>
+                              updateBlock(block.id, (b) =>
+                                b.type === 'callout' ? { ...b, text: nextVal } : b
+                              )
+                          )
+                        }
                         onChange={(e) =>
                           updateBlock(block.id, (b) =>
                             b.type === 'callout' ? { ...b, text: e.target.value } : b
                           )
                         }
-                        className="aap-shadow-inset mt-1.5 w-full rounded-lg bg-[#0A0908]/60 p-2 text-xs text-[#F2EDE8]/85 focus:outline-none"
+                        placeholder="Unterstützt ## Überschriften, - Listen, Farben, [[Links]]..."
+                        className="aap-shadow-inset mt-1.5 w-full rounded-lg bg-[#0A0908]/75 p-2.5 text-xs text-[#F2EDE8]/90 focus:outline-none"
                       />
+                      {isSelected && block.text && (
+                        <div className="mt-2 rounded-lg border border-black/75 bg-black/25 p-2.5 text-xs opacity-85">
+                          <RichBoxContent
+                            text={block.text}
+                            knownSlugs={knownSlugs}
+                            onNavigatePage={() => {}}
+                            textClassName="text-xs leading-relaxed"
+                          />
+                        </div>
+                      )}
                     </div>
                   );
                 }
@@ -2161,12 +4174,22 @@ export function BlockEditor({
                       <textarea
                         rows={2}
                         value={block.text}
+                        onFocus={(e) =>
+                          registerActiveField(
+                            e.currentTarget,
+                            () => block.text,
+                            (nextVal) =>
+                              updateBlock(block.id, (b) =>
+                                b.type === 'quote' ? { ...b, text: nextVal } : b
+                              )
+                          )
+                        }
                         onChange={(e) =>
                           updateBlock(block.id, (b) =>
                             b.type === 'quote' ? { ...b, text: e.target.value } : b
                           )
                         }
-                        className="w-full bg-transparent font-display italic text-xl text-[#F2EDE8] focus:outline-none"
+                        className="w-full bg-transparent font-display text-xl text-[#F2EDE8] focus:outline-none"
                       />
                       <input
                         type="text"
@@ -2176,7 +4199,7 @@ export function BlockEditor({
                             b.type === 'quote' ? { ...b, attribution: e.target.value } : b
                           )
                         }
-                        placeholder="— Sprecher / Quelle"
+                        placeholder="Sprecher / Quelle..."
                         className="mt-1 w-full bg-transparent text-xs text-[#F2EDE8]/60 focus:outline-none"
                       />
                     </blockquote>
@@ -2247,26 +4270,22 @@ export function BlockEditor({
                       }`}
                     >
                       {blockControls}
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5CD62E]">
-                          <MapPin className="h-3.5 w-3.5" /> Interaktive Karte eingebettet
-                        </span>
-                        <select
-                          value={block.mapId}
-                          onChange={(e) =>
-                            updateBlock(block.id, (b) =>
-                              b.type === 'hotspot_map' ? { ...b, mapId: e.target.value } : b
-                            )
-                          }
-                          className="aap-shadow-inset rounded-lg bg-[#131110] px-2.5 py-1 text-xs text-[#F2EDE8]"
-                        >
-                          {hotspotMaps.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.title}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                      {renderHotspotMapBlockEditor(block)}
+                    </div>
+                  );
+                }
+
+                if (block.type === 'lore_graph') {
+                  return (
+                    <div
+                      key={block.id}
+                      onClick={() => setSelectedBlockId(block.id)}
+                      className={`aap-shadow-panel my-6 clear-both rounded-xl bg-[#0A0908] p-4 ${
+                        isSelected ? 'ring-2 ring-[#4AB91E]' : ''
+                      }`}
+                    >
+                      {blockControls}
+                      {renderCustomLoreGraphEditor(block)}
                     </div>
                   );
                 }
@@ -2276,149 +4295,12 @@ export function BlockEditor({
                     <div
                       key={block.id}
                       onClick={() => setSelectedBlockId(block.id)}
-                      className={`aap-shadow-panel aap-themed-card my-6 clear-both rounded-xl bg-[#0A0908] p-4 space-y-3 ${
+                      className={`aap-shadow-panel aap-themed-card my-6 clear-both rounded-xl bg-[#0A0908] p-4 ${
                         isSelected ? 'ring-2 ring-[#4AB91E]' : ''
                       }`}
                     >
                       {blockControls}
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <input
-                          type="text"
-                          value={block.title || ''}
-                          onChange={(e) =>
-                            updateBlock(block.id, (b) =>
-                              b.type === 'gallery' ? { ...b, title: e.target.value } : b
-                            )
-                          }
-                          placeholder="Galerie-Titel…"
-                          className="bg-transparent font-display italic text-lg font-semibold text-[#F2EDE8] focus:outline-none"
-                        />
-                        <div className="flex items-center gap-1.5">
-                          <select
-                            value={block.mode}
-                            onChange={(e) =>
-                              updateBlock(block.id, (b) =>
-                                b.type === 'gallery'
-                                  ? {
-                                      ...b,
-                                      mode: e.target.value as 'grid' | 'slideshow' | 'ring',
-                                    }
-                                  : b
-                              )
-                            }
-                            className="aap-shadow-inset rounded-lg bg-[#131110] px-2 py-1 text-[11px] text-[#F2EDE8]"
-                          >
-                            <option value="grid">Raster</option>
-                            <option value="slideshow">Diashow</option>
-                            <option value="ring">3D-Rotationsgalerie</option>
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateBlock(block.id, (b) =>
-                                b.type === 'gallery'
-                                  ? {
-                                      ...b,
-                                      items: [
-                                        ...b.items,
-                                        {
-                                          id: uid('gi'),
-                                          url: '/temp/temp-aap-hero.svg',
-                                          label: 'Neues Bild',
-                                        },
-                                      ],
-                                    }
-                                  : b
-                              )
-                            }
-                            className="aap-shadow-control rounded-lg bg-[#131110] px-2.5 py-1 text-[11px] font-semibold text-[#5CD62E] cursor-pointer"
-                          >
-                            + Bild
-                          </button>
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-                        {block.items.map((item) => (
-                          <div
-                            key={item.id}
-                            className="aap-shadow-inset rounded-lg bg-[#131110] p-2 space-y-1.5"
-                          >
-                            <div
-                              onClick={() =>
-                                setMediaTarget({
-                                  kind: 'gallery_item',
-                                  blockId: block.id,
-                                  itemId: item.id,
-                                })
-                              }
-                              className="relative aspect-[4/3] overflow-hidden rounded cursor-pointer"
-                            >
-                              <img
-                                src={withBasePath(item.url)}
-                                alt={item.label}
-                                referrerPolicy="no-referrer"
-                                className="h-full w-full object-cover"
-                              />
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  updateBlock(block.id, (b) =>
-                                    b.type === 'gallery'
-                                      ? {
-                                          ...b,
-                                          items: b.items.filter((it) => it.id !== item.id),
-                                        }
-                                      : b
-                                  );
-                                }}
-                                aria-label="Galerie-Bild entfernen"
-                                className="absolute top-1 right-1 rounded bg-black/80 p-0.5 text-[#F0715E] hover:text-white cursor-pointer"
-                              >
-                                <X className="h-3 w-3" />
-                              </button>
-                            </div>
-                            <input
-                              type="text"
-                              value={item.label}
-                              onChange={(e) =>
-                                updateBlock(block.id, (b) =>
-                                  b.type === 'gallery'
-                                    ? {
-                                        ...b,
-                                        items: b.items.map((it) =>
-                                          it.id === item.id ? { ...it, label: e.target.value } : it
-                                        ),
-                                      }
-                                    : b
-                                )
-                              }
-                              placeholder="Titel…"
-                              className="aap-shadow-inset w-full rounded bg-[#0A0908] px-1.5 py-0.5 text-[10px] text-[#F2EDE8]"
-                            />
-                            <input
-                              type="text"
-                              value={item.linkSlug || ''}
-                              onChange={(e) =>
-                                updateBlock(block.id, (b) =>
-                                  b.type === 'gallery'
-                                    ? {
-                                        ...b,
-                                        items: b.items.map((it) =>
-                                          it.id === item.id
-                                            ? { ...it, linkSlug: e.target.value }
-                                            : it
-                                        ),
-                                      }
-                                    : b
-                                )
-                              }
-                              placeholder="Seiten-Slug (optional)…"
-                              className="aap-shadow-inset w-full rounded bg-[#0A0908] px-1.5 py-0.5 text-[10px] text-[#5CD62E]"
-                            />
-                          </div>
-                        ))}
-                      </div>
+                      {renderGalleryEditor(block)}
                     </div>
                   );
                 }
@@ -2442,8 +4324,8 @@ export function BlockEditor({
                               b.type === 'stats' ? { ...b, title: e.target.value } : b
                             )
                           }
-                          placeholder="Werte-Titel…"
-                          className="bg-transparent font-display italic text-lg font-semibold text-[#F2EDE8] focus:outline-none"
+                          placeholder="Werte-Titel..."
+                          className="bg-transparent font-display text-lg font-semibold text-[#F2EDE8] focus:outline-none"
                         />
                         <button
                           type="button"
@@ -2558,135 +4440,12 @@ export function BlockEditor({
                     <div
                       key={block.id}
                       onClick={() => setSelectedBlockId(block.id)}
-                      className={`aap-shadow-panel aap-themed-card my-6 clear-both rounded-xl bg-[#0A0908] p-4 space-y-3 ${
+                      className={`aap-shadow-panel aap-themed-card my-6 clear-both rounded-xl bg-[#0A0908] p-4 ${
                         isSelected ? 'ring-2 ring-[#4AB91E]' : ''
                       }`}
                     >
                       {blockControls}
-                      <div className="flex items-center justify-between gap-2">
-                        <input
-                          type="text"
-                          value={block.title || ''}
-                          onChange={(e) =>
-                            updateBlock(block.id, (b) =>
-                              b.type === 'timeline' ? { ...b, title: e.target.value } : b
-                            )
-                          }
-                          placeholder="Chronik-Titel…"
-                          className="bg-transparent font-display italic text-lg font-semibold text-[#F2EDE8] focus:outline-none"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateBlock(block.id, (b) =>
-                              b.type === 'timeline'
-                                ? {
-                                    ...b,
-                                    entries: [
-                                      ...b.entries,
-                                      {
-                                        id: uid('tle'),
-                                        era: 'Neuer Abschnitt',
-                                        title: 'Ereignis',
-                                        detail: '',
-                                      },
-                                    ],
-                                  }
-                                : b
-                            )
-                          }
-                          className="aap-shadow-control rounded-lg bg-[#131110] px-2.5 py-1 text-[11px] font-semibold text-[#5CD62E] cursor-pointer"
-                        >
-                          + Eintrag
-                        </button>
-                      </div>
-                      <div className="space-y-2 text-xs">
-                        {block.entries.map((entry) => (
-                          <div
-                            key={entry.id}
-                            className="aap-shadow-inset rounded-lg bg-[#131110] p-2.5 space-y-1.5"
-                          >
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="text"
-                                value={entry.era}
-                                onChange={(e) =>
-                                  updateBlock(block.id, (b) =>
-                                    b.type === 'timeline'
-                                      ? {
-                                          ...b,
-                                          entries: b.entries.map((en) =>
-                                            en.id === entry.id
-                                              ? { ...en, era: e.target.value }
-                                              : en
-                                          ),
-                                        }
-                                      : b
-                                  )
-                                }
-                                placeholder="Jahr / Ära…"
-                                className="aap-shadow-inset w-32 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-semibold text-[#5CD62E]"
-                              />
-                              <input
-                                type="text"
-                                value={entry.title}
-                                onChange={(e) =>
-                                  updateBlock(block.id, (b) =>
-                                    b.type === 'timeline'
-                                      ? {
-                                          ...b,
-                                          entries: b.entries.map((en) =>
-                                            en.id === entry.id
-                                              ? { ...en, title: e.target.value }
-                                              : en
-                                          ),
-                                        }
-                                      : b
-                                  )
-                                }
-                                placeholder="Ereignistitel…"
-                                className="aap-shadow-inset flex-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-semibold text-[#F2EDE8]"
-                              />
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updateBlock(block.id, (b) =>
-                                    b.type === 'timeline'
-                                      ? {
-                                          ...b,
-                                          entries: b.entries.filter((en) => en.id !== entry.id),
-                                        }
-                                      : b
-                                  )
-                                }
-                                className="p-1 text-[#F0715E] cursor-pointer"
-                              >
-                                <X className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
-                            <textarea
-                              rows={2}
-                              value={entry.detail}
-                              onChange={(e) =>
-                                updateBlock(block.id, (b) =>
-                                  b.type === 'timeline'
-                                    ? {
-                                        ...b,
-                                        entries: b.entries.map((en) =>
-                                          en.id === entry.id
-                                            ? { ...en, detail: e.target.value }
-                                            : en
-                                        ),
-                                      }
-                                    : b
-                                )
-                              }
-                              placeholder="Beschreibung…"
-                              className="aap-shadow-inset w-full rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#F2EDE8]/85"
-                            />
-                          </div>
-                        ))}
-                      </div>
+                      {renderTimelineEditor(block)}
                     </div>
                   );
                 }
@@ -2710,8 +4469,8 @@ export function BlockEditor({
                               b.type === 'tabs' ? { ...b, title: e.target.value } : b
                             )
                           }
-                          placeholder="Reiter-Block Titel…"
-                          className="bg-transparent font-display italic text-lg font-semibold text-[#F2EDE8] focus:outline-none"
+                          placeholder="Reiter-Block Titel..."
+                          className="bg-transparent font-display text-lg font-semibold text-[#F2EDE8] focus:outline-none"
                         />
                         <button
                           type="button"
@@ -2759,12 +4518,29 @@ export function BlockEditor({
                                       : b
                                   )
                                 }
-                                placeholder="Tab-Label…"
+                                placeholder="Tab-Label..."
                                 className="aap-shadow-inset w-36 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-semibold text-[#5CD62E]"
                               />
                               <input
                                 type="text"
                                 value={tab.heading || ''}
+                                onFocus={(e) =>
+                                  registerActiveField(
+                                    e.currentTarget,
+                                    () => tab.heading || '',
+                                    (nextVal) =>
+                                      updateBlock(block.id, (b) =>
+                                        b.type === 'tabs'
+                                          ? {
+                                              ...b,
+                                              tabs: b.tabs.map((t) =>
+                                                t.id === tab.id ? { ...t, heading: nextVal } : t
+                                              ),
+                                            }
+                                          : b
+                                      )
+                                  )
+                                }
                                 onChange={(e) =>
                                   updateBlock(block.id, (b) =>
                                     b.type === 'tabs'
@@ -2777,7 +4553,7 @@ export function BlockEditor({
                                       : b
                                   )
                                 }
-                                placeholder="Überschrift (optional)…"
+                                placeholder="Überschrift (optional)..."
                                 className="aap-shadow-inset flex-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#F2EDE8]"
                               />
                               <button
@@ -2800,6 +4576,23 @@ export function BlockEditor({
                             <textarea
                               rows={2}
                               value={tab.body}
+                              onFocus={(e) =>
+                                registerActiveField(
+                                  e.currentTarget,
+                                  () => tab.body,
+                                  (nextVal) =>
+                                    updateBlock(block.id, (b) =>
+                                      b.type === 'tabs'
+                                        ? {
+                                            ...b,
+                                            tabs: b.tabs.map((t) =>
+                                              t.id === tab.id ? { ...t, body: nextVal } : t
+                                            ),
+                                          }
+                                        : b
+                                    )
+                                )
+                              }
                               onChange={(e) =>
                                 updateBlock(block.id, (b) =>
                                   b.type === 'tabs'
@@ -2812,7 +4605,7 @@ export function BlockEditor({
                                     : b
                                 )
                               }
-                              placeholder="Text für diesen Reiter (unterstützt [[WikiLinks]])…"
+                              placeholder="Text für diesen Reiter (unterstützt ##, Listen, Farben, [[WikiLinks]])..."
                               className="aap-shadow-inset w-full rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#F2EDE8]/85"
                             />
                           </div>
@@ -2826,7 +4619,7 @@ export function BlockEditor({
               })}
             </div>
 
-            {/* Right Sticky Infobox Column (Live Preview + Shared Tab & Field Editor) */}
+            {/* Right Sticky Infobox Column with Left-Edge Drag Resize */}
             <aside className="space-y-4 lg:sticky lg:top-36">
               {infoboxBlocks.length === 0 ? (
                 <div className="aap-shadow-panel rounded-xl border border-dashed border-black bg-[#0A0908]/65 p-5 text-center space-y-3">
@@ -2844,7 +4637,25 @@ export function BlockEditor({
                 </div>
               ) : (
                 infoboxBlocks.map((box) => (
-                  <div key={box.id} className="space-y-3">
+                  <div key={box.id} className="relative space-y-3">
+                    {/* Edge-drag horizontal resize handle on left border */}
+                    <div
+                      title="Am linken Rand ziehen, um Infobox-Breite zu skalieren"
+                      onPointerDown={(e) =>
+                        startEdgeResize(
+                          e,
+                          box.widthPx || 320,
+                          260,
+                          520,
+                          true,
+                          (nextW) =>
+                            updateBlock(box.id, (b) =>
+                              b.type === 'infobox' ? { ...b, widthPx: nextW } : b
+                            )
+                        )
+                      }
+                      className="hidden lg:block absolute top-3 -left-2.5 bottom-3 z-20 w-2 rounded-full bg-[#4AB91E]/35 opacity-45 hover:opacity-100 transition-opacity cursor-ew-resize"
+                    />
                     <InfoboxCard
                       templateName={box.templateName}
                       title={box.title}
@@ -2868,7 +4679,7 @@ export function BlockEditor({
       {mode === 'blocks' && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-            <h3 className="font-display italic text-2xl font-semibold text-[#F2EDE8]">
+            <h3 className="font-display text-2xl font-semibold text-[#F2EDE8]">
               Baukasten-Blöcke ({blocks.length})
             </h3>
             <div className="flex flex-wrap gap-1.5">
@@ -2883,6 +4694,7 @@ export function BlockEditor({
                   ['stats', 'Werte'],
                   ['timeline', 'Chronik'],
                   ['tabs', 'Reiter'],
+                  ['lore_graph', 'Graph'],
                   ['quote', 'Zitat'],
                   ['list', 'Liste'],
                   ['spoiler', 'Spoiler'],
@@ -2951,14 +4763,16 @@ export function BlockEditor({
                     onChange={(e) =>
                       updateBlock(block.id, (b) =>
                         b.type === 'heading'
-                          ? { ...b, level: Number(e.target.value) as 2 | 3 }
+                          ? { ...b, level: Number(e.target.value) as 1 | 2 | 3 | 4 }
                           : b
                       )
                     }
                     className="aap-shadow-inset rounded-lg bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
                   >
+                    <option value={1}>H1</option>
                     <option value={2}>H2</option>
                     <option value={3}>H3</option>
+                    <option value={4}>H4</option>
                   </select>
                   <input
                     type="text"
@@ -3075,12 +4889,12 @@ export function BlockEditor({
                           b.type === 'callout' ? { ...b, title: e.target.value } : b
                         )
                       }
-                      placeholder="Box-Titel…"
+                      placeholder="Box-Titel..."
                       className="aap-shadow-inset sm:col-span-2 rounded-lg bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
                     />
                   </div>
                   <textarea
-                    rows={3}
+                    rows={4}
                     value={block.text}
                     onChange={(e) =>
                       updateBlock(block.id, (b) =>
@@ -3093,97 +4907,29 @@ export function BlockEditor({
               )}
 
               {block.type === 'image' && (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-[140px_1fr]">
-                  <div className="aap-shadow-panel aspect-[4/3] overflow-hidden rounded-lg bg-[#0A0908]">
-                    <img
-                      src={withBasePath(block.url)}
-                      alt={block.alt}
-                      referrerPolicy="no-referrer"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                  <div className="space-y-2.5 text-xs">
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setMediaTarget({ kind: 'image_block', blockId: block.id })
-                        }
-                        className="aap-gradient-bg aap-shadow-control rounded-lg px-3 py-1.5 font-semibold text-white cursor-pointer"
-                      >
-                        Bild aus Mediathek
-                      </button>
-                      <select
-                        value={block.align}
-                        onChange={(e) =>
-                          updateBlock(block.id, (b) =>
-                            b.type === 'image'
-                              ? {
-                                  ...b,
-                                  align: e.target.value as
-                                    | 'left'
-                                    | 'right'
-                                    | 'center'
-                                    | 'wide',
-                                }
-                              : b
-                          )
-                        }
-                        className="aap-shadow-inset rounded-lg bg-[#0A0908] px-3 py-1.5 text-[#F2EDE8]"
-                      >
-                        <option value="left">Links</option>
-                        <option value="center">Zentriert</option>
-                        <option value="right">Rechts</option>
-                        <option value="wide">Volle Breite</option>
-                      </select>
-                      {block.align !== 'wide' && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateBlock(block.id, (b) =>
-                                b.type === 'image' ? { ...b, wrapText: !b.wrapText } : b
-                              )
-                            }
-                            className={`aap-shadow-control rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer ${
-                              block.wrapText
-                                ? 'border-[#4AB91E] bg-[#4AB91E]/20 text-[#5CD62E]'
-                                : 'bg-[#0A0908] text-[#F2EDE8]/75'
-                            }`}
-                          >
-                            {block.wrapText ? 'Textumfluss aktiv' : 'Zwischen Text (kein Spalten)'}
-                          </button>
-                          <input
-                            type="number"
-                            min={140}
-                            max={800}
-                            step={10}
-                            value={block.widthPx || 320}
-                            onChange={(e) =>
-                              updateBlock(block.id, (b) =>
-                                b.type === 'image'
-                                  ? { ...b, widthPx: Number(e.target.value) }
-                                  : b
-                              )
-                            }
-                            className="aap-shadow-inset w-24 rounded-lg bg-[#0A0908] px-2.5 py-1.5 font-mono text-[#F2EDE8]"
-                            title="Breite in Pixel"
-                          />
-                        </>
-                      )}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-[160px_1fr]">
+                  <div className="space-y-2">
+                    <div className="aap-shadow-panel aspect-[4/3] overflow-hidden rounded-lg bg-[#0A0908]">
+                      <img
+                        src={withBasePath(block.url)}
+                        alt={block.alt}
+                        referrerPolicy="no-referrer"
+                        className={`h-full w-full ${
+                          block.fitMode === 'contain' ? 'object-contain' : 'object-cover'
+                        }`}
+                      />
                     </div>
-                    <input
-                      type="text"
-                      value={block.caption || ''}
-                      onChange={(e) =>
-                        updateBlock(block.id, (b) =>
-                          b.type === 'image' ? { ...b, caption: e.target.value } : b
-                        )
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMediaTarget({ kind: 'image_block', blockId: block.id })
                       }
-                      placeholder="Bildunterschrift…"
-                      className="aap-shadow-inset w-full rounded-lg bg-[#0A0908] px-3 py-1.5 text-[#F2EDE8]"
-                    />
+                      className="aap-gradient-bg aap-shadow-control w-full rounded-lg px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      Bild aus Mediathek
+                    </button>
                   </div>
+                  <div>{renderImageDisplayControls(block)}</div>
                 </div>
               )}
 
@@ -3207,7 +4953,7 @@ export function BlockEditor({
                         b.type === 'quote' ? { ...b, attribution: e.target.value } : b
                       )
                     }
-                    placeholder="Autor / Quelle…"
+                    placeholder="Autor / Quelle..."
                     className="aap-shadow-inset w-full rounded-lg bg-[#0A0908] px-3 py-1.5 text-xs text-[#F2EDE8]"
                   />
                 </div>
@@ -3226,23 +4972,9 @@ export function BlockEditor({
                 />
               )}
 
-              {block.type === 'hotspot_map' && (
-                <select
-                  value={block.mapId}
-                  onChange={(e) =>
-                    updateBlock(block.id, (b) =>
-                      b.type === 'hotspot_map' ? { ...b, mapId: e.target.value } : b
-                    )
-                  }
-                  className="aap-shadow-inset rounded-lg bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
-                >
-                  {hotspotMaps.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.title}
-                    </option>
-                  ))}
-                </select>
-              )}
+              {block.type === 'hotspot_map' && renderHotspotMapBlockEditor(block)}
+
+              {block.type === 'lore_graph' && renderCustomLoreGraphEditor(block)}
 
               {block.type === 'spoiler' && (
                 <div className="space-y-2">
@@ -3271,141 +5003,7 @@ export function BlockEditor({
 
               {block.type === 'infobox' && renderInfoboxEditorControls(block)}
 
-              {block.type === 'gallery' && (
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={block.title || ''}
-                        onChange={(e) =>
-                          updateBlock(block.id, (b) =>
-                            b.type === 'gallery' ? { ...b, title: e.target.value } : b
-                          )
-                        }
-                        placeholder="Galerie-Titel…"
-                        className="aap-shadow-inset rounded-lg bg-[#0A0908] px-3 py-1.5 text-xs text-[#F2EDE8]"
-                      />
-                      <select
-                        value={block.mode}
-                        onChange={(e) =>
-                          updateBlock(block.id, (b) =>
-                            b.type === 'gallery'
-                              ? {
-                                  ...b,
-                                  mode: e.target.value as 'grid' | 'slideshow' | 'ring',
-                                }
-                              : b
-                          )
-                        }
-                        className="aap-shadow-inset rounded-lg bg-[#0A0908] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
-                      >
-                        <option value="grid">Raster</option>
-                        <option value="slideshow">Diashow</option>
-                        <option value="ring">3D-Rotationsgalerie</option>
-                      </select>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateBlock(block.id, (b) =>
-                          b.type === 'gallery'
-                            ? {
-                                ...b,
-                                items: [
-                                  ...b.items,
-                                  {
-                                    id: uid('gi'),
-                                    url: '/temp/temp-aap-hero.svg',
-                                    label: 'Neues Bild',
-                                  },
-                                ],
-                              }
-                            : b
-                        )
-                      }
-                      className="aap-shadow-control rounded-lg bg-[#0A0908] px-3 py-1.5 font-semibold text-[#5CD62E] cursor-pointer"
-                    >
-                      + Bild hinzufügen
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                    {block.items.map((item: GalleryItem) => (
-                      <div key={item.id} className="aap-shadow-inset rounded-lg bg-[#0A0908] p-2 space-y-1.5">
-                        <div className="relative">
-                          <img
-                            src={withBasePath(item.url)}
-                            alt={item.label}
-                            referrerPolicy="no-referrer"
-                            onClick={() =>
-                              setMediaTarget({
-                                kind: 'gallery_item',
-                                blockId: block.id,
-                                itemId: item.id,
-                              })
-                            }
-                            className="aspect-[4/3] w-full rounded object-cover cursor-pointer"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateBlock(block.id, (b) =>
-                                b.type === 'gallery'
-                                  ? {
-                                      ...b,
-                                      items: b.items.filter((it) => it.id !== item.id),
-                                    }
-                                  : b
-                              )
-                            }
-                            aria-label="Entfernen"
-                            className="absolute top-1 right-1 rounded bg-black/80 p-0.5 text-[#F0715E] cursor-pointer"
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        </div>
-                        <input
-                          type="text"
-                          value={item.label}
-                          onChange={(e) =>
-                            updateBlock(block.id, (b) =>
-                              b.type === 'gallery'
-                                ? {
-                                    ...b,
-                                    items: b.items.map((it) =>
-                                      it.id === item.id ? { ...it, label: e.target.value } : it
-                                    ),
-                                  }
-                                : b
-                            )
-                          }
-                          className="aap-shadow-inset w-full rounded bg-[#131110] px-1.5 py-0.5 text-[11px] text-[#F2EDE8]"
-                        />
-                        <input
-                          type="text"
-                          value={item.linkSlug || ''}
-                          onChange={(e) =>
-                            updateBlock(block.id, (b) =>
-                              b.type === 'gallery'
-                                ? {
-                                    ...b,
-                                    items: b.items.map((it) =>
-                                      it.id === item.id
-                                        ? { ...it, linkSlug: e.target.value }
-                                        : it
-                                    ),
-                                  }
-                                : b
-                            )
-                          }
-                          placeholder="Seiten-Slug…"
-                          className="aap-shadow-inset w-full rounded bg-[#131110] px-1.5 py-0.5 text-[10px] text-[#5CD62E]"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+              {block.type === 'gallery' && renderGalleryEditor(block)}
 
               {block.type === 'stats' && (
                 <div className="space-y-2 text-xs">
@@ -3418,7 +5016,7 @@ export function BlockEditor({
                           b.type === 'stats' ? { ...b, title: e.target.value } : b
                         )
                       }
-                      placeholder="Titel…"
+                      placeholder="Titel..."
                       className="aap-shadow-inset rounded-lg bg-[#0A0908] px-3 py-1.5 text-[#F2EDE8]"
                     />
                     <button
@@ -3516,115 +5114,7 @@ export function BlockEditor({
                 </div>
               )}
 
-              {block.type === 'timeline' && (
-                <div className="space-y-2 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <input
-                      type="text"
-                      value={block.title || ''}
-                      onChange={(e) =>
-                        updateBlock(block.id, (b) =>
-                          b.type === 'timeline' ? { ...b, title: e.target.value } : b
-                        )
-                      }
-                      placeholder="Chronik-Titel…"
-                      className="aap-shadow-inset rounded-lg bg-[#0A0908] px-3 py-1.5 text-[#F2EDE8]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateBlock(block.id, (b) =>
-                          b.type === 'timeline'
-                            ? {
-                                ...b,
-                                entries: [
-                                  ...b.entries,
-                                  { id: uid('tle'), era: 'Phase', title: 'Ereignis', detail: '' },
-                                ],
-                              }
-                            : b
-                        )
-                      }
-                      className="aap-shadow-control rounded-lg bg-[#0A0908] px-2.5 py-1 text-[#5CD62E] cursor-pointer"
-                    >
-                      + Ereignis
-                    </button>
-                  </div>
-                  {block.entries.map((entry) => (
-                    <div key={entry.id} className="aap-shadow-inset rounded-lg bg-[#0A0908] p-2 space-y-1.5">
-                      <div className="flex gap-1.5">
-                        <input
-                          type="text"
-                          value={entry.era}
-                          onChange={(e) =>
-                            updateBlock(block.id, (b) =>
-                              b.type === 'timeline'
-                                ? {
-                                    ...b,
-                                    entries: b.entries.map((en) =>
-                                      en.id === entry.id ? { ...en, era: e.target.value } : en
-                                    ),
-                                  }
-                                : b
-                            )
-                          }
-                          className="aap-shadow-inset w-32 rounded bg-[#131110] px-2 py-1 text-[#5CD62E]"
-                        />
-                        <input
-                          type="text"
-                          value={entry.title}
-                          onChange={(e) =>
-                            updateBlock(block.id, (b) =>
-                              b.type === 'timeline'
-                                ? {
-                                    ...b,
-                                    entries: b.entries.map((en) =>
-                                      en.id === entry.id ? { ...en, title: e.target.value } : en
-                                    ),
-                                  }
-                                : b
-                            )
-                          }
-                          className="aap-shadow-inset flex-1 rounded bg-[#131110] px-2 py-1 text-[#F2EDE8]"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateBlock(block.id, (b) =>
-                              b.type === 'timeline'
-                                ? {
-                                    ...b,
-                                    entries: b.entries.filter((en) => en.id !== entry.id),
-                                  }
-                                : b
-                            )
-                          }
-                          className="px-1 text-[#F0715E] cursor-pointer"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <textarea
-                        rows={2}
-                        value={entry.detail}
-                        onChange={(e) =>
-                          updateBlock(block.id, (b) =>
-                            b.type === 'timeline'
-                              ? {
-                                  ...b,
-                                  entries: b.entries.map((en) =>
-                                    en.id === entry.id ? { ...en, detail: e.target.value } : en
-                                  ),
-                                }
-                              : b
-                          )
-                        }
-                        className="aap-shadow-inset w-full rounded bg-[#131110] px-2 py-1 text-[#F2EDE8]"
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
+              {block.type === 'timeline' && renderTimelineEditor(block)}
 
               {block.type === 'tabs' && (
                 <div className="space-y-2 text-xs">
@@ -3637,7 +5127,7 @@ export function BlockEditor({
                           b.type === 'tabs' ? { ...b, title: e.target.value } : b
                         )
                       }
-                      placeholder="Reiter-Block Titel…"
+                      placeholder="Reiter-Block Titel..."
                       className="aap-shadow-inset rounded-lg bg-[#0A0908] px-3 py-1.5 text-[#F2EDE8]"
                     />
                     <button
@@ -3695,7 +5185,7 @@ export function BlockEditor({
                                 : b
                             )
                           }
-                          placeholder="Überschrift…"
+                          placeholder="Überschrift..."
                           className="aap-shadow-inset flex-1 rounded bg-[#131110] px-2 py-1 text-[#F2EDE8]"
                         />
                         <button
@@ -3746,11 +5236,11 @@ export function BlockEditor({
           <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
+                <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
                   AAP Quellcode-Editor (Einfache Klartext-Syntax ohne HTML)
                 </h3>
                 <p className="text-[11px] text-[#F2EDE8]/55">
-                  Nutze direkt Kurzbefehle für Zusammenfassungen, Rotationsgalerien, Werte, Chroniken, Tabs, Farbschema &amp; Karten.
+                  Nutze direkt Kurzbefehle für Überschriften (H1-H4), Zusammenfassungen, Graphen, Werte, Chroniken, Farbschema &amp; Karten.
                 </p>
               </div>
               <button
@@ -3763,7 +5253,6 @@ export function BlockEditor({
               </button>
             </div>
 
-            {/* Quick Snippet Buttons */}
             <div className="flex flex-wrap gap-1.5 border-t border-black/80 pt-3">
               <button
                 type="button"
@@ -3780,7 +5269,7 @@ export function BlockEditor({
                 type="button"
                 onClick={() =>
                   insertSnippetInSource(
-                    `[[karte: ${hotspotMaps[0]?.id || 'bad-voslau-map'} | Titel: Schauplatz-Karte]]`
+                    `[[karte: ${hotspotMaps[0]?.id || 'oberwelt-map'} | Titel: Schauplatz-Karte]]`
                   )
                 }
                 className="aap-shadow-control rounded-lg bg-[#0A0908] px-2.5 py-1 text-[11px] font-medium text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
@@ -3796,7 +5285,7 @@ export function BlockEditor({
                 }
                 className="aap-shadow-control rounded-lg bg-[#0A0908] px-2.5 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
               >
-                + Bild (Zwischen Text)
+                + Bild
               </button>
               <button
                 type="button"
@@ -3819,7 +5308,7 @@ export function BlockEditor({
                 }
                 className="aap-shadow-control rounded-lg bg-[#0A0908] px-2.5 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
               >
-                + Werte / Balken
+                + Werte
               </button>
               <button
                 type="button"
@@ -3841,7 +5330,7 @@ export function BlockEditor({
                 }
                 className="aap-shadow-control rounded-lg bg-[#0A0908] px-2.5 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
               >
-                + Reiter / Tabs
+                + Reiter
               </button>
               <button
                 type="button"
@@ -3872,13 +5361,6 @@ export function BlockEditor({
               >
                 + Farbschema
               </button>
-              <button
-                type="button"
-                onClick={() => insertSnippetInSource('[[Anderson|Anderson]]')}
-                className="aap-shadow-control rounded-lg bg-[#0A0908] px-2.5 py-1 text-[11px] font-medium text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
-              >
-                + Wiki-Link
-              </button>
             </div>
           </div>
 
@@ -3902,7 +5384,7 @@ export function BlockEditor({
                   <span className="text-[10px] font-semibold uppercase tracking-widest text-[#5CD62E]">
                     Live-Vorschau · {parsedSourcePreview.blocks.length} erkannte Blöcke
                   </span>
-                  <h3 className="mt-1 font-display italic text-2xl font-semibold text-[#F2EDE8]">
+                  <h3 className="mt-1 font-display text-2xl font-semibold text-[#F2EDE8]">
                     {parsedSourcePreview.title || 'Unbenannte Seite'}
                   </h3>
                 </div>
@@ -3910,7 +5392,7 @@ export function BlockEditor({
                   {parsedSourcePreview.blocks.map((b) => {
                     if (b.type === 'heading') {
                       return (
-                        <p key={b.id} className="font-display italic text-lg font-semibold text-[#F2EDE8] pt-2">
+                        <p key={b.id} className="font-display text-lg font-semibold text-[#F2EDE8] pt-2">
                           {b.text}
                         </p>
                       );
@@ -3963,56 +5445,8 @@ export function BlockEditor({
                         </div>
                       );
                     }
-                    if (b.type === 'stats') {
-                      return (
-                        <div key={b.id} className="aap-shadow-panel clear-both rounded-lg bg-[#0A0908] p-3">
-                          <p className="font-semibold text-[#5CD62E]">Werte: {b.title || 'Attribute'}</p>
-                          <p className="text-[11px] text-[#F2EDE8]/65">{b.items.length} Balken</p>
-                        </div>
-                      );
-                    }
-                    if (b.type === 'timeline') {
-                      return (
-                        <div key={b.id} className="aap-shadow-panel clear-both rounded-lg bg-[#0A0908] p-3">
-                          <p className="font-semibold text-[#F0715E]">Chronik: {b.title || 'Ereignisse'}</p>
-                          <p className="text-[11px] text-[#F2EDE8]/65">{b.entries.length} Einträge</p>
-                        </div>
-                      );
-                    }
-                    if (b.type === 'tabs') {
-                      return (
-                        <div key={b.id} className="aap-shadow-panel clear-both rounded-lg bg-[#0A0908] p-3">
-                          <p className="font-semibold text-[#5CD62E]">Reiter: {b.title || 'Tabber'}</p>
-                          <p className="text-[11px] text-[#F2EDE8]/65">{b.tabs.length} Reiter</p>
-                        </div>
-                      );
-                    }
-                    if (b.type === 'hotspot_map') {
-                      return (
-                        <div key={b.id} className="clear-both rounded-lg border border-[#F0715E]/40 bg-[#C4170A]/10 p-3 text-[#F0715E]">
-                          Karte: {b.title || b.mapId}
-                        </div>
-                      );
-                    }
-                    if (b.type === 'spoiler') {
-                      return (
-                        <div key={b.id} className="clear-both rounded-lg border border-[#C4170A]/40 bg-[#C4170A]/10 p-3 text-[#F0715E]">
-                          Spoiler-Gate: {b.title}
-                        </div>
-                      );
-                    }
-                    if (b.type === 'infobox') {
-                      return (
-                        <div key={b.id} className="aap-shadow-panel clear-both rounded-lg bg-[#0A0908] p-3">
-                          <p className="font-semibold text-[#5CD62E]">Infobox: {b.title}</p>
-                          <p className="text-[11px] text-[#F2EDE8]/55">
-                            {b.tabs.length} Bild-Tabs · {b.fields.length} Felder
-                          </p>
-                        </div>
-                      );
-                    }
                     return (
-                      <div key={b.id} className="aap-shadow-panel rounded p-2 text-[#F2EDE8]/60">
+                      <div key={b.id} className="aap-shadow-panel rounded p-2 text-[#F2EDE8]/70">
                         [{b.type}]
                       </div>
                     );

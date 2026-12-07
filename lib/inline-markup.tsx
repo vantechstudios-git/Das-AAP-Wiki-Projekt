@@ -46,6 +46,21 @@ function resolveSafeColor(input: string): string {
 }
 
 /**
+ * Strips inline AAP markup into plain readable text (e.g. for TOC entries).
+ */
+export function stripInlineMarkup(text: string): string {
+  return text
+    .replace(/\{\{(?:farbe|color):[^|}]+(?:\|([^}]*))?\}\}/gi, '$1')
+    .replace(/\[\[[^\]|]+\|([^\]]+)\]\]/g, '$1')
+    .replace(/\[\[([^\]]+)\]\]/g, '$1')
+    .replace(/\[https?:\/\/[^\s\]]+\s+([^\]]+)\]/g, '$1')
+    .replace(/\[https?:\/\/[^\s\]]+\]/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .trim();
+}
+
+/**
  * Safely renders inline wiki markup (**bold**, *italic*, [[Target|Label]], [https://url Label], {{farbe:Color|Text}})
  * into React nodes without ever using innerHTML or raw HTML injection.
  */
@@ -99,13 +114,13 @@ export function InlineWikiText({ text, knownSlugs, onNavigatePage }: InlineMarku
               onClick={() => onNavigatePage(targetSlug, exists ? undefined : targetRaw)}
               title={
                 exists
-                  ? `Zur Seite „${knownSlugs.get(targetSlug)}“`
-                  : `Entwurf anlegen: „${targetRaw}“`
+                  ? `Zur Seite "${knownSlugs.get(targetSlug)}"`
+                  : `Entwurf anlegen: "${targetRaw}"`
               }
               className={
                 exists
-                  ? 'inline font-medium text-[#5CD62E] underline decoration-[#4AB91E]/45 underline-offset-3 transition-colors hover:text-[#F2EDE8] hover:decoration-[#C4170A] cursor-pointer'
-                  : 'inline font-medium text-[#F0715E] underline decoration-dotted decoration-[#C4170A]/75 underline-offset-3 transition-colors hover:text-[#F2EDE8] cursor-pointer'
+                  ? 'aap-wiki-link inline font-medium text-[var(--page-link,#5CD62E)] underline decoration-[#4AB91E]/45 underline-offset-3 transition-colors hover:text-[#F2EDE8] hover:decoration-[#C4170A] cursor-pointer'
+                  : 'aap-wiki-link-missing inline font-medium text-[var(--page-missing-link,#F0715E)] underline decoration-dotted decoration-[#C4170A]/75 underline-offset-3 transition-colors hover:text-[#F2EDE8] cursor-pointer'
               }
             >
               {label}
@@ -125,7 +140,7 @@ export function InlineWikiText({ text, knownSlugs, onNavigatePage }: InlineMarku
               href={url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline font-medium text-[#5CD62E] underline decoration-[#4AB91E]/45 underline-offset-3 hover:text-[#F2EDE8]"
+              className="aap-wiki-link inline font-medium text-[var(--page-link,#5CD62E)] underline decoration-[#4AB91E]/45 underline-offset-3 hover:text-[#F2EDE8]"
             >
               {label}
             </a>
@@ -135,7 +150,7 @@ export function InlineWikiText({ text, knownSlugs, onNavigatePage }: InlineMarku
         // **bold**
         if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
           return (
-            <strong key={idx} className="font-semibold text-[#F2EDE8]">
+            <strong key={idx} className="font-semibold">
               <InlineWikiText
                 text={part.slice(2, -2)}
                 knownSlugs={knownSlugs}
@@ -148,7 +163,7 @@ export function InlineWikiText({ text, knownSlugs, onNavigatePage }: InlineMarku
         // *italic*
         if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
           return (
-            <em key={idx} className="italic text-[#F2EDE8]/95">
+            <em key={idx} className="italic opacity-95">
               <InlineWikiText
                 text={part.slice(1, -1)}
                 knownSlugs={knownSlugs}
@@ -162,4 +177,134 @@ export function InlineWikiText({ text, knownSlugs, onNavigatePage }: InlineMarku
       })}
     </>
   );
+}
+
+/**
+ * Renders structured multiline text inside Summary/Callout/Spoiler boxes:
+ * supports # H1, ## H2, ### H3, #### H4 headings, bullet/numbered lists, and paragraphs with inline markup.
+ */
+export function RichBoxContent({
+  text,
+  knownSlugs,
+  onNavigatePage,
+  textClassName = 'text-sm leading-relaxed',
+}: InlineMarkupProps & { textClassName?: string }) {
+  if (!text) return null;
+
+  const lines = text.split(/\r?\n/);
+  const elements: React.ReactNode[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const rawLine = lines[i];
+    const trimmed = rawLine.trim();
+
+    if (!trimmed) {
+      i++;
+      continue;
+    }
+
+    // Markdown headings inside boxes (# .. ####)
+    const headingMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      const content = headingMatch[2].trim();
+      const cls =
+        level === 1
+          ? 'mt-3 mb-1.5 font-display text-2xl font-bold'
+          : level === 2
+          ? 'mt-3 mb-1.5 font-display text-xl font-semibold'
+          : level === 3
+          ? 'mt-2.5 mb-1 font-display text-lg font-semibold'
+          : 'mt-2 mb-1 font-display text-base font-semibold uppercase tracking-wide opacity-90';
+      elements.push(
+        <div key={`h-${i}`} className={cls}>
+          <InlineWikiText
+            text={content}
+            knownSlugs={knownSlugs}
+            onNavigatePage={onNavigatePage}
+          />
+        </div>
+      );
+      i++;
+      continue;
+    }
+
+    // Unordered list (* item or - item)
+    if (/^[-*]\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^[-*]\s+/, ''));
+        i++;
+      }
+      elements.push(
+        <ul
+          key={`ul-${i}`}
+          className={`my-2 list-disc space-y-1.5 pl-5 marker:text-[#C4170A] ${textClassName}`}
+        >
+          {items.map((item, idx) => (
+            <li key={idx}>
+              <InlineWikiText
+                text={item}
+                knownSlugs={knownSlugs}
+                onNavigatePage={onNavigatePage}
+              />
+            </li>
+          ))}
+        </ul>
+      );
+      continue;
+    }
+
+    // Ordered list (1. item)
+    if (/^\d+\.\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+        items.push(lines[i].trim().replace(/^\d+\.\s+/, ''));
+        i++;
+      }
+      elements.push(
+        <ol
+          key={`ol-${i}`}
+          className={`my-2 list-decimal space-y-1.5 pl-5 ${textClassName}`}
+        >
+          {items.map((item, idx) => (
+            <li key={idx}>
+              <InlineWikiText
+                text={item}
+                knownSlugs={knownSlugs}
+                onNavigatePage={onNavigatePage}
+              />
+            </li>
+          ))}
+        </ol>
+      );
+      continue;
+    }
+
+    // Collect contiguous paragraph lines until blank line, heading, or list
+    const paraLines: string[] = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() !== '' &&
+      !/^(#{1,4})\s+/.test(lines[i].trim()) &&
+      !/^[-*]\s+/.test(lines[i].trim()) &&
+      !/^\d+\.\s+/.test(lines[i].trim())
+    ) {
+      paraLines.push(lines[i]);
+      i++;
+    }
+
+    elements.push(
+      <p key={`p-${i}`} className={`${textClassName} whitespace-pre-line`}>
+        <InlineWikiText
+          text={paraLines.join('\n')}
+          knownSlugs={knownSlugs}
+          onNavigatePage={onNavigatePage}
+        />
+      </p>
+    );
+  }
+
+  return <div className="space-y-2.5">{elements}</div>;
 }

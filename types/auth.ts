@@ -177,6 +177,42 @@ export const KOLLEKTIV_ACCOUNTS: WikiUser[] = [
     avatarUrl: '/temp/temp-aap-hero.svg',
     joinedAt: '2023-09-18T00:00:00Z',
   },
+  {
+    id: 'user-nixime',
+    username: 'Nixime',
+    displayName: 'Nixime',
+    title: 'Kollektiv-Admin & Kreativ-Mitglied',
+    role: 'admin',
+    avatarUrl: '/temp/temp-falling-worlds.svg',
+    joinedAt: '2024-01-12T00:00:00Z',
+  },
+  {
+    id: 'user-dr-stones',
+    username: 'Dr. Stones',
+    displayName: 'Dr. Stones',
+    title: 'Kollektiv-Admin & Wissenschafts-Lore',
+    role: 'admin',
+    avatarUrl: '/temp/temp-overload.svg',
+    joinedAt: '2024-02-04T00:00:00Z',
+  },
+  {
+    id: 'user-disayakiller',
+    username: 'Disayakiller',
+    displayName: 'Disayakiller',
+    title: 'Kollektiv-Admin & Story-Archiv',
+    role: 'admin',
+    avatarUrl: '/temp/temp-raceways.svg',
+    joinedAt: '2024-03-19T00:00:00Z',
+  },
+  {
+    id: 'user-gothserk',
+    username: 'Gothserk',
+    displayName: 'Gothserk',
+    title: 'Kollektiv-Admin & Weltenbau',
+    role: 'admin',
+    avatarUrl: '/temp/temp-schwitzerreich.svg',
+    joinedAt: '2024-04-22T00:00:00Z',
+  },
 ];
 
 export function findKollektivAccount(usernameOrId: string): WikiUser | undefined {

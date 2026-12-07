@@ -48,7 +48,7 @@ if command -v pm2 >/dev/null 2>&1; then
   fi
   pm2 save
 else
-  echo "Hinweis: PM2 nicht gefunden — bitte Server-Prozess manuell neu starten."
+  echo "Hinweis: PM2 nicht gefunden - bitte Server-Prozess manuell neu starten."
 fi
 
 echo "Fertig! Backup liegt weiterhin unter: ${BACKUP_DIR}"

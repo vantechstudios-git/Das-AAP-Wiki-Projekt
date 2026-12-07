@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { NextRequest } from 'next/server';
 import {
   AccountCredentialSummary,
   AuthStatusResponse,
@@ -33,10 +34,14 @@ interface SessionPayload {
   exp: number;
 }
 
+export const SESSION_COOKIE_NAME = 'aap_session';
+export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
+const SESSION_TTL_MS = SESSION_TTL_SECONDS * 1000;
+
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const STORE_PATH = path.resolve(DATA_DIR, 'kollektiv-auth.json');
+const SECRET_PATH = path.resolve(DATA_DIR, '.session-secret');
 
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 const RATE_LIMIT_MAX_ATTEMPTS = 8;
 
@@ -46,11 +51,12 @@ const globalState = globalThis as typeof globalThis & {
   __aapLoginRateLimits?: Map<string, RateLimitEntry>;
 };
 
-function ensureStorePathSafe(): string {
-  if (!STORE_PATH.startsWith(DATA_DIR + path.sep)) {
+function ensureStorePathSafe(targetPath: string = STORE_PATH): string {
+  const resolved = path.resolve(targetPath);
+  if (!resolved.startsWith(DATA_DIR + path.sep)) {
     throw new Error('Ungültiger Speicherpfad für Authentifizierungsdaten.');
   }
-  return STORE_PATH;
+  return resolved;
 }
 
 function getSessionSecret(): string {
@@ -58,10 +64,36 @@ function getSessionSecret(): string {
   if (envSecret && envSecret.length >= 16) {
     return envSecret;
   }
-  if (!globalState.__aapSessionSecret) {
-    globalState.__aapSessionSecret = crypto.randomBytes(32).toString('hex');
+  if (globalState.__aapSessionSecret) {
+    return globalState.__aapSessionSecret;
   }
-  return globalState.__aapSessionSecret;
+
+  const safeSecretPath = ensureStorePathSafe(SECRET_PATH);
+  try {
+    if (fs.existsSync(safeSecretPath)) {
+      const existing = fs.readFileSync(safeSecretPath, 'utf8').trim();
+      if (existing.length >= 32) {
+        globalState.__aapSessionSecret = existing;
+        return existing;
+      }
+    }
+  } catch {
+    // Fallback to generating a fresh secret
+  }
+
+  const generated = crypto.randomBytes(32).toString('hex');
+  globalState.__aapSessionSecret = generated;
+
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+    }
+    fs.writeFileSync(safeSecretPath, generated, { encoding: 'utf8', mode: 0o600 });
+  } catch {
+    // In-memory secret still works on read-only systems
+  }
+
+  return generated;
 }
 
 export function getConfiguredEnvPasscode(): string | null {
@@ -100,10 +132,9 @@ function saveStore(store: CredentialStoreFile): void {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
     }
-    const tempPath = path.resolve(DATA_DIR, `kollektiv-auth.${crypto.randomBytes(6).toString('hex')}.tmp`);
-    if (!tempPath.startsWith(DATA_DIR + path.sep)) {
-      throw new Error('Ungültiger temporärer Speicherpfad.');
-    }
+    const tempPath = ensureStorePathSafe(
+      path.resolve(DATA_DIR, `kollektiv-auth.${crypto.randomBytes(6).toString('hex')}.tmp`)
+    );
     fs.writeFileSync(tempPath, JSON.stringify(store, null, 2), { encoding: 'utf8', mode: 0o600 });
     fs.renameSync(tempPath, safePath);
   } catch {
@@ -279,7 +310,6 @@ export function authenticateKollektivUser(
   const record = store.credentials[account.username];
   const envPasscode = getConfiguredEnvPasscode();
 
-  // Configured env passcode always unlocks the primary webhoster admin or accounts without custom password
   if (envPasscode && (!record || account.username === 'LuYeet') && verifyEnvPasscode(passwordInput, envPasscode)) {
     return {
       ok: true,
@@ -376,11 +406,9 @@ export function issueSessionToken(user: WikiUser): string {
   return `${payloadEncoded}.${signature}`;
 }
 
-export function verifyBearerToken(authHeader: string | null): WikiUser | null {
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return null;
-  }
-  const token = authHeader.slice(7).trim();
+export function verifySessionToken(rawToken: string | null | undefined): WikiUser | null {
+  if (!rawToken) return null;
+  const token = rawToken.trim();
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [payloadEncoded, sigEncoded] = parts;
@@ -407,4 +435,70 @@ export function verifyBearerToken(authHeader: string | null): WikiUser | null {
   } catch {
     return null;
   }
+}
+
+export function verifyBearerToken(authHeader: string | null): WikiUser | null {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return null;
+  }
+  return verifySessionToken(authHeader.slice(7));
+}
+
+export function verifyRequestAuth(req: NextRequest): WikiUser | null {
+  const bearerUser = verifyBearerToken(req.headers.get('authorization'));
+  if (bearerUser) {
+    return bearerUser;
+  }
+  const cookieToken = req.cookies.get(SESSION_COOKIE_NAME)?.value;
+  return verifySessionToken(cookieToken);
+}
+
+export function isTrustedMutationRequest(req: NextRequest): boolean {
+  if (req.headers.get('authorization')?.startsWith('Bearer ')) {
+    return true;
+  }
+  if (req.headers.get('x-requested-with') === 'AAPWiki') {
+    return true;
+  }
+  const origin = req.headers.get('origin');
+  const host = req.headers.get('x-forwarded-host') || req.headers.get('host');
+  if (origin && host) {
+    try {
+      const originHost = new URL(origin).host;
+      if (originHost === host) return true;
+    } catch {
+      return false;
+    }
+  }
+  return !origin;
+}
+
+export function isHttpsRequest(req: NextRequest): boolean {
+  const proto = req.headers.get('x-forwarded-proto');
+  if (proto) {
+    return proto.split(',')[0].trim().toLowerCase() === 'https';
+  }
+  return req.url.startsWith('https://');
+}
+
+export function buildSessionCookieHeader(
+  req: NextRequest,
+  token: string,
+  maxAgeSeconds: number = SESSION_TTL_SECONDS
+): string {
+  const isHttps = isHttpsRequest(req);
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    `Max-Age=${maxAgeSeconds}`,
+  ];
+
+  if (isHttps) {
+    parts.push('SameSite=None', 'Secure', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+
+  return parts.join('; ');
 }

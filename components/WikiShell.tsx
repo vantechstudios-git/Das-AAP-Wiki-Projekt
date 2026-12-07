@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   CrystalPortalNode,
@@ -80,6 +80,7 @@ interface ServerStatsState {
 }
 
 const storageAdapter = new LocalStorageAdapter();
+const VISITOR_ID_STORAGE_KEY = 'aap_visitor_id_v1';
 
 const PAGE_TYPE_LABEL: Record<WikiPageType, string> = {
   character: 'Charakter',
@@ -88,6 +89,70 @@ const PAGE_TYPE_LABEL: Record<WikiPageType, string> = {
   system: 'System',
   hub: 'Portal',
 };
+
+function getOrCreateVisitorId(): string {
+  if (typeof window === 'undefined') return 'server-visitor';
+  try {
+    const existing = window.localStorage.getItem(VISITOR_ID_STORAGE_KEY);
+    if (existing && /^[a-zA-Z0-9._-]{4,80}$/.test(existing)) {
+      return existing;
+    }
+    const fresh = `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    window.localStorage.setItem(VISITOR_ID_STORAGE_KEY, fresh);
+    return fresh;
+  } catch {
+    return 'local-visitor';
+  }
+}
+
+function buildGradientCss(bg: WikiPageBackground): string {
+  const c1 = bg.color || '#250D0B';
+  const c2 = bg.secondaryColor || '#0E1A0D';
+  switch (bg.gradientVariant) {
+    case 'diagonal-split':
+      return `linear-gradient(135deg, ${c1} 0%, ${c1} 38%, #0A0908 50%, ${c2} 62%, ${c2} 100%)`;
+    case 'conic-vortex':
+      return `conic-gradient(from 140deg at 50% 35%, ${c1} 0deg, #0A0908 95deg, ${c2} 195deg, #16100C 285deg, ${c1} 360deg)`;
+    case 'mesh-duo':
+      return `radial-gradient(circle at 12% 18%, ${c1}E6 0%, transparent 48%), radial-gradient(circle at 88% 22%, ${c2}E6 0%, transparent 48%), radial-gradient(circle at 74% 82%, ${c1}99 0%, transparent 52%), radial-gradient(circle at 22% 84%, ${c2}AA 0%, transparent 52%), #0A0908`;
+    case 'aurora-waves':
+      return `linear-gradient(125deg, ${c1}C8 0%, transparent 46%), linear-gradient(235deg, ${c2}D4 0%, transparent 52%), radial-gradient(ellipse at 50% 0%, ${c1}88 0%, transparent 72%), #0A0908`;
+    case 'duotone-horizon':
+      return `linear-gradient(180deg, ${c1} 0%, #110E0C 48%, ${c2} 100%)`;
+    default:
+      return `radial-gradient(ellipse at 20% 18%, ${c1} 0%, transparent 62%), radial-gradient(ellipse at 82% 28%, ${c2} 0%, transparent 60%), linear-gradient(180deg, ${c1}88 0%, #0A0908 78%)`;
+  }
+}
+
+function buildPatternStyle(bg: WikiPageBackground): React.CSSProperties | undefined {
+  if (!bg.pattern || bg.pattern === 'none') return undefined;
+  const opacity = bg.patternOpacity ?? 0.14;
+  const c = `rgba(255,255,255,${Math.min(0.45, Math.max(0.04, opacity))})`;
+  switch (bg.pattern) {
+    case 'dots':
+      return {
+        backgroundImage: `radial-gradient(${c} 1.25px, transparent 1.25px)`,
+        backgroundSize: '20px 20px',
+      };
+    case 'grid':
+      return {
+        backgroundImage: `linear-gradient(to right, ${c} 1px, transparent 1px), linear-gradient(to bottom, ${c} 1px, transparent 1px)`,
+        backgroundSize: '28px 28px',
+      };
+    case 'diagonal-stripes':
+      return {
+        backgroundImage: `repeating-linear-gradient(45deg, ${c} 0, ${c} 1px, transparent 1px, transparent 14px)`,
+      };
+    case 'hex':
+      return {
+        backgroundImage: `radial-gradient(${c} 1px, transparent 1px), radial-gradient(${c} 1px, transparent 1px)`,
+        backgroundSize: '24px 42px',
+        backgroundPosition: '0 0, 12px 21px',
+      };
+    default:
+      return undefined;
+  }
+}
 
 function pickRandomWikiPage(pages: WikiPage[], currentSlug: string): WikiPage | undefined {
   if (pages.length === 0) return undefined;
@@ -107,6 +172,7 @@ function buildBlankWikiPage(presetTitle = '', presetCategory?: string): WikiPage
     summary: '',
     pageType: 'character',
     categories: presetCategory ? [presetCategory] : ['Eigen'],
+    featuredImage: '/temp/temp-rodriguez-haupt.svg',
     status: 'published',
     background: { mode: 'default' },
     blocks: [
@@ -149,9 +215,13 @@ function NavMenuIcon({ icon, className }: { icon: HeaderNavIcon; className?: str
 }
 
 function WikiShellInner({ initialDb }: WikiShellProps) {
-  const { user, token, isLoggedIn, role, canEdit, canCreate } = useWikiAuth();
+  const { user, token, isLoggedIn, sessionChecked, role, canEdit, canCreate } = useWikiAuth();
   const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [db, setDb] = useState<WikiDatabase>(initialDb);
+  const dbRef = useRef<WikiDatabase>(initialDb);
+  const persistQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const [visitorId] = useState<string>(() => getOrCreateVisitorId());
+
   const [activeSlug, setActiveSlug] = useState<string>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -219,13 +289,21 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   const navPopupScrollYRef = useRef<number>(0);
   const searchRef = useRef<HTMLDivElement>(null);
 
+  const showToast = useCallback((msg: string) => {
+    setNoticeBanner(msg);
+    setTimeout(() => {
+      setNoticeBanner((cur) => (cur === msg ? null : cur));
+    }, 3800);
+  }, []);
+
   const resolvedSiteConfig = useMemo(
     () => resolveSiteConfig(db.siteConfig),
     [db.siteConfig]
   );
 
-  // Hydrate from physical server storage (/api/wiki) on Node.js, or fallback to LocalStorage on static export
+  // Hydrate from server storage (/api/wiki) once session state is known
   useEffect(() => {
+    if (!sessionChecked) return;
     let active = true;
     const load = async () => {
       try {
@@ -233,6 +311,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         if (token) headers.Authorization = `Bearer ${token}`;
         const res = await fetch(withBasePath('/api/wiki'), {
           headers,
+          credentials: 'include',
           cache: 'no-store',
         });
         if (res.ok) {
@@ -242,6 +321,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
             storageStats?: ServerStatsState;
           };
           if (active && data.serverStorageAvailable && data.db && Array.isArray(data.db.pages)) {
+            dbRef.current = data.db;
             setDb(data.db);
             setServerStorageConnected(true);
             if (data.storageStats) setServerStats(data.storageStats);
@@ -254,14 +334,15 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
       const localLoaded = await storageAdapter.loadDatabase();
       if (active && localLoaded && Array.isArray(localLoaded.pages) && localLoaded.pages.length > 0) {
+        dbRef.current = localLoaded;
         setDb(localLoaded);
       }
     };
-    load();
+    void load();
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, isLoggedIn, sessionChecked]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -299,7 +380,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     };
   }, []);
 
-  // Address Bar popstate listener for back/forward browser navigation
+  // Address Bar popstate listener
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -349,7 +430,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       const viewTitleMap: Record<string, string> = {
         articles: 'Alle Artikel',
         categories: 'Kategorien & Portale',
-        map: 'Interaktive Karte',
+        map: 'Interaktive Weltkarte',
         graph: 'Lore-Netzwerk',
         command: 'Kollektiv-Kommandozentrale',
         editor: 'Artikel-Editor',
@@ -358,53 +439,119 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     }
   }, [view, activePage, resolvedSiteConfig]);
 
-  const persistDb = (nextDb: WikiDatabase) => {
-    setDb(nextDb);
-    storageAdapter.saveDatabase(nextDb);
+  // Serialized sequential persistence queue prevents stale state overwrites or lost images/revisions
+  const persistDb = useCallback(
+    (nextDb: WikiDatabase) => {
+      dbRef.current = nextDb;
+      setDb(nextDb);
+      void storageAdapter.saveDatabase(nextDb);
 
-    if (token) {
-      fetch(withBasePath('/api/wiki'), {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ db: nextDb }),
-      })
-        .then(async (res) => {
-          if (!res.ok) return;
-          const data = (await res.json()) as { storageStats?: ServerStatsState };
-          setServerStorageConnected(true);
-          if (data.storageStats) setServerStats(data.storageStats);
-        })
-        .catch(() => {
-          // Non-Node environment
+      if (isLoggedIn || token) {
+        persistQueueRef.current = persistQueueRef.current.then(async () => {
+          try {
+            const headers: Record<string, string> = {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'AAPWiki',
+            };
+            if (token) headers.Authorization = `Bearer ${token}`;
+
+            const res = await fetch(withBasePath('/api/wiki'), {
+              method: 'PUT',
+              credentials: 'include',
+              headers,
+              body: JSON.stringify({ db: nextDb }),
+            });
+
+            if (!res.ok) {
+              const errData = (await res.json().catch(() => null)) as { error?: string } | null;
+              showToast(
+                errData?.error || 'Warnung: Server-Speicherung fehlgeschlagen (Bitte Login prüfen).'
+              );
+              return;
+            }
+            const data = (await res.json()) as { storageStats?: ServerStatsState };
+            setServerStorageConnected(true);
+            if (data.storageStats) setServerStats(data.storageStats);
+          } catch {
+            // Static export or unreachable network
+          }
         });
+      }
+    },
+    [isLoggedIn, token, showToast]
+  );
+
+  // Flame toggle: 1x per user or visitor per page
+  const activeFlameVoterKey = useMemo(() => {
+    if (isLoggedIn && user) {
+      return `user:${user.username.toLowerCase()}`;
     }
-  };
+    return `visitor:${visitorId}`;
+  }, [isLoggedIn, user, visitorId]);
 
-  const handleFlamePage = (slug: string): number => {
-    let nextCount = 1;
-    setDb((prevDb) => {
-      const nextPages = prevDb.pages.map((p) => {
-        if (p.slug === slug) {
-          nextCount = (p.flames || 0) + 1;
-          return { ...p, flames: nextCount };
-        }
-        return p;
+  const handleFlamePage = async (
+    slug: string
+  ): Promise<{ flames: number; hasFlamed: boolean }> => {
+    const currentPage = dbRef.current.pages.find((p) => p.slug === slug);
+    const currentList = Array.isArray(currentPage?.flamedBy) ? currentPage.flamedBy : [];
+    const currentlyFlamed = currentList.includes(activeFlameVoterKey);
+    const optimisticFlames = currentlyFlamed
+      ? Math.max(0, (currentPage?.flames || 0) - 1)
+      : (currentPage?.flames || 0) + 1;
+
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'AAPWiki',
+      };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
+      const res = await fetch(withBasePath('/api/wiki/flame'), {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ slug, voterId: visitorId }),
       });
-      const updated = { ...prevDb, pages: nextPages };
-      persistDb(updated);
-      return updated;
-    });
-    return nextCount;
-  };
 
-  const showToast = (msg: string) => {
-    setNoticeBanner(msg);
-    setTimeout(() => {
-      setNoticeBanner((cur) => (cur === msg ? null : cur));
-    }, 3500);
+      if (res.ok) {
+        const data = (await res.json()) as {
+          flames: number;
+          flamedBy: string[];
+          hasFlamed: boolean;
+        };
+        const updatedDb: WikiDatabase = {
+          ...dbRef.current,
+          pages: dbRef.current.pages.map((p) =>
+            p.slug === slug
+              ? { ...p, flames: data.flames, flamedBy: data.flamedBy }
+              : p
+          ),
+        };
+        dbRef.current = updatedDb;
+        setDb(updatedDb);
+        void storageAdapter.saveDatabase(updatedDb);
+        return { flames: data.flames, hasFlamed: data.hasFlamed };
+      }
+    } catch {
+      // Static fallback
+    }
+
+    const nextFlamedBy = currentlyFlamed
+      ? currentList.filter((k) => k !== activeFlameVoterKey)
+      : [...currentList, activeFlameVoterKey];
+
+    const fallbackDb: WikiDatabase = {
+      ...dbRef.current,
+      pages: dbRef.current.pages.map((p) =>
+        p.slug === slug
+          ? { ...p, flames: optimisticFlames, flamedBy: nextFlamedBy }
+          : p
+      ),
+    };
+    dbRef.current = fallbackDb;
+    setDb(fallbackDb);
+    void storageAdapter.saveDatabase(fallbackDb);
+    return { flames: optimisticFlames, hasFlamed: !currentlyFlamed };
   };
 
   const knownSlugs = useMemo(() => {
@@ -555,18 +702,19 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   };
 
   const handleSavePage = (updatedPage: WikiPage) => {
+    const curDb = dbRef.current;
     let targetSlug = updatedPage.slug;
-    const isExisting = db.pages.some((p) => p.id === updatedPage.id);
-    if (!isExisting && db.pages.some((p) => p.slug === targetSlug)) {
+    const isExisting = curDb.pages.some((p) => p.id === updatedPage.id);
+    if (!isExisting && curDb.pages.some((p) => p.slug === targetSlug)) {
       targetSlug = `${targetSlug}-${Date.now().toString(36).slice(-4)}`;
     }
     const finalPage: WikiPage = { ...updatedPage, slug: targetSlug };
 
     const nextPages = isExisting
-      ? db.pages.map((p) => (p.id === finalPage.id ? finalPage : p))
-      : [finalPage, ...db.pages];
+      ? curDb.pages.map((p) => (p.id === finalPage.id ? finalPage : p))
+      : [finalPage, ...curDb.pages];
 
-    const nextCategories = [...db.categories];
+    const nextCategories = [...curDb.categories];
     for (const catName of finalPage.categories) {
       const catSlug = slugifyTitle(catName);
       if (
@@ -585,7 +733,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     }
 
     persistDb({
-      ...db,
+      ...curDb,
       pages: nextPages,
       categories: nextCategories,
     });
@@ -599,12 +747,13 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   };
 
   const handleDeletePage = (slug: string) => {
-    const nextPages = db.pages.filter((p) => p.slug !== slug);
-    const nextRelations = db.relations.filter(
+    const curDb = dbRef.current;
+    const nextPages = curDb.pages.filter((p) => p.slug !== slug);
+    const nextRelations = curDb.relations.filter(
       (r) => r.sourceSlug !== slug && r.targetSlug !== slug
     );
     persistDb({
-      ...db,
+      ...curDb,
       pages: nextPages,
       relations: nextRelations,
     });
@@ -618,6 +767,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   };
 
   const handleDuplicatePage = (page: WikiPage) => {
+    const curDb = dbRef.current;
     const stamp = Date.now().toString(36).slice(-4);
     const copyTitle = `${page.title} (Kopie)`;
     const copyPage: WikiPage = {
@@ -629,14 +779,15 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       updatedAt: new Date().toISOString(),
     };
     persistDb({
-      ...db,
-      pages: [copyPage, ...db.pages],
+      ...curDb,
+      pages: [copyPage, ...curDb.pages],
     });
     showToast(`„${copyTitle}“ als Entwurf dupliziert.`);
   };
 
   const handleTogglePageStatus = (slug: string) => {
-    const nextPages = db.pages.map((p) =>
+    const curDb = dbRef.current;
+    const nextPages = curDb.pages.map((p) =>
       p.slug === slug
         ? {
             ...p,
@@ -645,13 +796,14 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           }
         : p
     );
-    persistDb({ ...db, pages: nextPages });
+    persistDb({ ...curDb, pages: nextPages });
     showToast('Seitenstatus aktualisiert.');
   };
 
   const handleUpdateSiteConfig = (nextConfig: SiteConfig) => {
+    const curDb = dbRef.current;
     persistDb({
-      ...db,
+      ...curDb,
       siteConfig: nextConfig,
     });
     showToast('Startseite, Kristalle & Header gespeichert.');
@@ -691,38 +843,79 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   };
 
   const handleSaveMap = (updatedMap: HotspotMap) => {
-    const exists = db.hotspotMaps.some((m) => m.id === updatedMap.id);
+    const curDb = dbRef.current;
+    const exists = curDb.hotspotMaps.some((m) => m.id === updatedMap.id);
     const nextMaps = exists
-      ? db.hotspotMaps.map((m) => (m.id === updatedMap.id ? updatedMap : m))
-      : [...db.hotspotMaps, updatedMap];
-    persistDb({ ...db, hotspotMaps: nextMaps });
-    showToast('Karten-Hotspots gespeichert.');
+      ? curDb.hotspotMaps.map((m) => (m.id === updatedMap.id ? updatedMap : m))
+      : [...curDb.hotspotMaps, updatedMap];
+    persistDb({ ...curDb, hotspotMaps: nextMaps });
+    showToast(`Karte „${updatedMap.title}“ gespeichert.`);
   };
 
   const handleAddRelation = (rel: LoreRelation) => {
-    persistDb({ ...db, relations: [...db.relations, rel] });
+    const curDb = dbRef.current;
+    persistDb({ ...curDb, relations: [...curDb.relations, rel] });
     showToast('Relation verknüpft.');
   };
 
-  const handleDeleteRelation = (id: string) => {
+  const handleUpdateRelation = (updated: LoreRelation) => {
+    const curDb = dbRef.current;
     persistDb({
-      ...db,
-      relations: db.relations.filter((r) => r.id !== id),
+      ...curDb,
+      relations: curDb.relations.map((r) => (r.id === updated.id ? updated : r)),
+    });
+    showToast('Verbindungslinie aktualisiert.');
+  };
+
+  const handleDeleteRelation = (id: string) => {
+    const curDb = dbRef.current;
+    persistDb({
+      ...curDb,
+      relations: curDb.relations.filter((r) => r.id !== id),
     });
     showToast('Relation entfernt.');
   };
 
   const handleSaveCategory = (cat: WikiCategory) => {
-    const exists = db.categories.some((c) => c.slug === cat.slug);
+    const curDb = dbRef.current;
+    const exists = curDb.categories.some((c) => c.slug === cat.slug);
     const nextCategories = exists
-      ? db.categories.map((c) => (c.slug === cat.slug ? cat : c))
-      : [...db.categories, cat];
-    persistDb({ ...db, categories: nextCategories });
+      ? curDb.categories.map((c) => (c.slug === cat.slug ? cat : c))
+      : [...curDb.categories, cat];
+    persistDb({ ...curDb, categories: nextCategories });
     showToast(`Kategorie „${cat.name}“ gespeichert.`);
   };
 
+  const handleSaveCategoriesBulk = (
+    nextCategories: WikiCategory[],
+    renamedPairs?: { oldName: string; newName: string }[]
+  ) => {
+    const curDb = dbRef.current;
+    const validNames = new Set(nextCategories.map((c) => c.name.toLowerCase()));
+    const renameLookup = new Map<string, string>();
+    (renamedPairs || []).forEach((p) => {
+      renameLookup.set(p.oldName.toLowerCase(), p.newName);
+    });
+
+    const nextPages = curDb.pages.map((pg) => {
+      const updatedCats = pg.categories
+        .map((c) => renameLookup.get(c.toLowerCase()) || c)
+        .filter((c) => validNames.has(c.toLowerCase()));
+      return {
+        ...pg,
+        categories: Array.from(new Set(updatedCats)),
+      };
+    });
+
+    persistDb({
+      ...curDb,
+      categories: nextCategories,
+      pages: nextPages,
+    });
+  };
+
   const handleExportArchive = () => {
-    const blob = new Blob([JSON.stringify(db, null, 2)], {
+    const blob = new Blob([JSON.stringify(dbRef.current, null, 2)], {
       type: 'application/json',
     });
     const url = URL.createObjectURL(blob);
@@ -785,6 +978,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       ? activePage?.colorScheme
       : undefined;
 
+  // Background and panel styling are split cleanly so cards/TOC/summaries can carry distinct panel colors
   const belowHeadersStyle:
     | (React.CSSProperties & Record<`--${string}`, string>)
     | undefined = activeColorScheme?.enabled
@@ -794,6 +988,10 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           : {}),
         '--page-canvas': activeColorScheme.canvasColor,
         '--page-surface': activeColorScheme.surfaceColor,
+        '--page-panel-border': activeColorScheme.panelBorderColor || 'rgba(0,0,0,0.85)',
+        '--page-text': activeColorScheme.textColor || '#F2EDE8',
+        '--page-link': activeColorScheme.linkColor || '#5CD62E',
+        '--page-missing-link': activeColorScheme.missingLinkColor || '#F0715E',
         '--page-accent-1': activeColorScheme.accentPrimary,
         '--page-accent-2': activeColorScheme.accentSecondary,
         '--aap-red': activeColorScheme.accentPrimary,
@@ -802,6 +1000,8 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         '--aap-gradient': `linear-gradient(135deg, ${activeColorScheme.accentPrimary} 0%, ${activeColorScheme.accentSecondary} 100%)`,
       }
     : undefined;
+
+  const patternOverlayStyle = pageBg ? buildPatternStyle(pageBg) : undefined;
 
   const renderDropdownContent = (menu: HeaderNavDropdown) => {
     if (menu.source === 'auto-characters') {
@@ -918,19 +1118,13 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
   return (
     <div className="relative min-h-screen flex flex-col bg-[#0A0908] text-[#F2EDE8]">
-      {/* Custom Page Background Layer */}
+      {/* Custom Page Background Layer (independent from Panel colors) */}
       {pageBg && pageBg.mode === 'gradient' && (
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-0 transition-opacity duration-500"
           style={{
-            background: `radial-gradient(ellipse at 20% 18%, ${
-              pageBg.color || '#250D0B'
-            } 0%, transparent 62%), radial-gradient(ellipse at 82% 28%, ${
-              pageBg.secondaryColor || '#0E1A0D'
-            } 0%, transparent 60%), linear-gradient(180deg, ${
-              pageBg.color || '#1D0A09'
-            }88 0%, #0A0908 78%)`,
+            background: buildGradientCss(pageBg),
           }}
         />
       )}
@@ -962,18 +1156,29 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         </div>
       )}
 
-      {/* 1. HAUPTHEADERLEISTE (Brand | Search | Quick Icons + Counter + Admin Actions) */}
+      {/* Optional Background Overlay Pattern (Dots, Grid, Diagonal Stripes, Hex) */}
+      {patternOverlayStyle && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-0"
+          style={patternOverlayStyle}
+        />
+      )}
+
+      {/* 1. HAUPTHEADERLEISTE */}
       <header className="sticky top-0 z-40 border-b border-black/90 bg-[#0A0908]/95 shadow-[0_8px_28px_rgba(0,0,0,0.72)] backdrop-blur-md">
         <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          {/* Brand */}
+          {/* Brand with replaceable local AAP Logo */}
           <button
             type="button"
             onClick={() => navigateToView('home')}
             className="flex items-center gap-2.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <span className="aap-gradient-bg flex h-8 w-8 items-center justify-center rounded-lg font-display text-sm font-bold text-white shadow-[0_4px_14px_rgba(0,0,0,0.65)]">
-              AAP
-            </span>
+            <img
+              src={withBasePath('/images/aap-logo.svg')}
+              alt="AAP Logo"
+              className="h-9 w-9 shrink-0 rounded-lg object-contain drop-shadow-[0_4px_14px_rgba(0,0,0,0.65)]"
+            />
             <span className="grad-text font-display text-lg font-bold tracking-tight sm:text-xl">
               Das AAP Wiki
             </span>
@@ -990,7 +1195,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 setGlobalQuery(e.target.value);
                 setSearchFocused(true);
               }}
-              placeholder="Suche im AAP Wiki…"
+              placeholder="Suche im AAP Wiki..."
               className="aap-shadow-inset w-full rounded-full bg-[#131110] py-1.5 pr-4 pl-9 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 focus:border-[#4AB91E] focus:outline-none"
             />
 
@@ -1033,9 +1238,8 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
             )}
           </div>
 
-          {/* Moved-Up Quick Icons, Counter & Admin/Member Controls */}
+          {/* Quick Icons, Counter & Admin/Member Controls */}
           <div className="flex items-center gap-2 shrink-0">
-            {/* Quick Icons (Kategorien, Weltkarte, Lore-Graph) */}
             <div className="aap-shadow-control hidden lg:flex items-center overflow-hidden rounded-full bg-[#131110]">
               <button
                 type="button"
@@ -1088,14 +1292,13 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               <span className="hidden sm:inline">Zufällig</span>
             </button>
 
-            {/* Compact Page Counter */}
             <button
               type="button"
               onClick={() => navigateToView('articles')}
               title="Alle Seiten im Wiki"
               className="aap-shadow-control hidden xl:inline-flex items-center gap-1.5 rounded-full bg-[#131110] px-3 py-1.5 text-xs text-[#F2EDE8]/75 hover:border-[#4AB91E]/50 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span className="font-display italic font-bold text-[#5CD62E] tabular-nums">
+              <span className="font-display font-bold text-[#5CD62E] tabular-nums">
                 {visiblePages.length}
               </span>
               <span className="text-[10px] uppercase tracking-wider text-[#F2EDE8]/55">
@@ -1155,14 +1358,14 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
             </button>
 
             <a
-              href="https://vantechstudios-git.github.io/Das-AAP-Wiki-Projekt/"
+              href="https://github.com/vantechstudios-git/Das-AAP-Wiki-Projekt"
               target="_blank"
               rel="noopener noreferrer"
-              title="Offizielle Live-Version auf GitHub Pages öffnen"
+              title="Offizielles AAP Wiki Repository auf GitHub öffnen"
               className="aap-shadow-control hidden 2xl:inline-flex items-center gap-1.5 rounded-full bg-[#131110] px-3 py-1.5 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E]/60 hover:text-[#5CD62E] transition-colors whitespace-nowrap shrink-0"
             >
               <ExternalLink className="h-3 w-3 text-[#4AB91E]" />
-              <span>GitHub Pages</span>
+              <span>GitHub</span>
             </a>
 
             <button
@@ -1185,23 +1388,15 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 type="search"
                 value={globalQuery}
                 onChange={(e) => setGlobalQuery(e.target.value)}
-                placeholder="Wiki durchsuchen…"
+                placeholder="Wiki durchsuchen..."
                 className="aap-shadow-inset w-full rounded-full bg-[#131110] py-1.5 pr-4 pl-9 text-xs text-[#F2EDE8] focus:outline-none"
               />
             </div>
             <nav className="flex flex-wrap gap-4 text-xs font-medium">
-              <button
-                type="button"
-                onClick={() => navigateToView('home')}
-                className="text-[#F2EDE8] cursor-pointer"
-              >
+              <button type="button" onClick={() => navigateToView('home')} className="text-[#F2EDE8] cursor-pointer">
                 Startseite
               </button>
-              <button
-                type="button"
-                onClick={() => navigateToView('articles')}
-                className="text-[#F2EDE8] cursor-pointer"
-              >
+              <button type="button" onClick={() => navigateToView('articles')} className="text-[#F2EDE8] cursor-pointer">
                 Artikel ({visiblePages.length})
               </button>
               <button
@@ -1214,18 +1409,10 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               >
                 Kategorien
               </button>
-              <button
-                type="button"
-                onClick={() => navigateToView('map')}
-                className="text-[#F2EDE8] cursor-pointer"
-              >
+              <button type="button" onClick={() => navigateToView('map')} className="text-[#F2EDE8] cursor-pointer">
                 Weltkarte
               </button>
-              <button
-                type="button"
-                onClick={() => navigateToView('graph')}
-                className="text-[#F2EDE8] cursor-pointer"
-              >
+              <button type="button" onClick={() => navigateToView('graph')} className="text-[#F2EDE8] cursor-pointer">
                 Lore-Graph
               </button>
               {isLoggedIn && (
@@ -1242,7 +1429,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         )}
       </header>
 
-      {/* 2. DÜNNE EDITIERBARE NAVIGATIONSLEISTE (Detached Popup verhindert vertikales Ausdehnen) */}
+      {/* 2. DÜNNE EDITIERBARE NAVIGATIONSLEISTE */}
       <div
         ref={navRef}
         className="relative z-30 border-b border-black/90 bg-[#131110]/88 shadow-[0_6px_22px_rgba(0,0,0,0.65)] backdrop-blur-md"
@@ -1308,14 +1495,13 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         </div>
       </div>
 
-      {/* ALLES UNTER DEN ZWEI HEADERN (individuelles Seiten-Farbschema greift genau hier) */}
+      {/* ALLES UNTER DEN ZWEI HEADERN */}
       <div
         style={belowHeadersStyle}
         className={`relative z-10 flex flex-1 flex-col transition-colors duration-300 ${
           activeColorScheme?.enabled ? 'aap-page-themed' : ''
         }`}
       >
-        {/* Main Content Container */}
         <main
           className={`relative z-10 mx-auto w-full flex-1 px-4 sm:px-6 ${
             view === 'home'
@@ -1327,238 +1513,246 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         >
           <motion.div
             key={`${view}-${activeSlug}`}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            initial={{ opacity: 0, y: 10, scale: 0.994 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
           >
-          {view === 'home' && (
-            <FrontPageView
-              pages={visiblePages}
-              categories={db.categories}
-              hotspotMap={db.hotspotMaps[0]}
-              siteConfig={resolvedSiteConfig}
-              isAdmin={isLoggedIn}
-              onEditFrontPage={() => openCommandCenter('frontpage')}
-              onNavigateCrystal={handleNavigateCrystal}
-              onNavigatePage={navigateToPage}
-              onNavigateView={(v) => navigateToView(v)}
-              onSelectCategory={(catName) => {
-                setSelectedCategory(catName);
-                navigateToView('categories');
-              }}
-            />
-          )}
+            {view === 'home' && (
+              <FrontPageView
+                pages={visiblePages}
+                categories={db.categories}
+                hotspotMap={db.hotspotMaps[0]}
+                siteConfig={resolvedSiteConfig}
+                isAdmin={isLoggedIn}
+                onEditFrontPage={() => openCommandCenter('frontpage')}
+                onNavigateCrystal={handleNavigateCrystal}
+                onNavigatePage={navigateToPage}
+                onNavigateView={(v) => navigateToView(v)}
+                onSelectCategory={(catName) => {
+                  setSelectedCategory(catName);
+                  navigateToView('categories');
+                }}
+              />
+            )}
 
-          {view === 'command' && isLoggedIn && (
-            <CommandCenterView
-              db={db}
-              activeTab={commandTab}
-              onTabChange={setCommandTab}
-              serverStorageConnected={serverStorageConnected}
-              serverStats={serverStats}
-              onUpdateSiteConfig={handleUpdateSiteConfig}
-              onOpenEditor={(p) => startEditPage(p)}
-              onCreatePage={(preset) => startNewPage(preset)}
-              onDuplicatePage={handleDuplicatePage}
-              onTogglePageStatus={handleTogglePageStatus}
-              onDeletePage={handleDeletePage}
-              onOpenPage={(slug) => navigateToPage(slug)}
-              onExportArchive={handleExportArchive}
-              onImportArchive={handleImportArchive}
-              onResetArchive={handleResetArchive}
-              onOpenLoginModal={() => setLoginModalOpen(true)}
-            />
-          )}
+            {view === 'command' && isLoggedIn && (
+              <CommandCenterView
+                db={db}
+                activeTab={commandTab}
+                onTabChange={setCommandTab}
+                serverStorageConnected={serverStorageConnected}
+                serverStats={serverStats}
+                onUpdateSiteConfig={handleUpdateSiteConfig}
+                onReplaceDb={(nextDb, toast) => {
+                  persistDb(nextDb);
+                  if (toast) showToast(toast);
+                }}
+                onSaveCategories={handleSaveCategoriesBulk}
+                onOpenEditor={(p) => startEditPage(p)}
+                onCreatePage={(preset) => startNewPage(preset)}
+                onDuplicatePage={handleDuplicatePage}
+                onTogglePageStatus={handleTogglePageStatus}
+                onDeletePage={handleDeletePage}
+                onOpenPage={(slug) => navigateToPage(slug)}
+                onExportArchive={handleExportArchive}
+                onImportArchive={handleImportArchive}
+                onResetArchive={handleResetArchive}
+                onOpenLoginModal={() => setLoginModalOpen(true)}
+              />
+            )}
 
-          {view === 'articles' && (
-            <div className="aap-shadow-panel aap-themed-sheet space-y-8 rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
-              <div className="flex flex-wrap items-end justify-between gap-4 border-b border-black/80 pb-5">
-                <div>
-                  <p className="grad-text inline-block text-xs font-semibold tracking-[0.2em] uppercase">
-                    Vollständiges Verzeichnis ·{' '}
-                    <span className="tabular-nums">{visiblePages.length} Einträge</span>
-                  </p>
-                  <h1 className="mt-1 font-display italic text-4xl font-semibold text-[#F2EDE8] sm:text-5xl">
-                    Alle Wiki-Artikel
-                  </h1>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  {canCreate && (
-                    <button
-                      type="button"
-                      onClick={() => startNewPage()}
-                      className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-[0_6px_18px_rgba(0,0,0,0.65)] whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>Neue Seite</span>
-                    </button>
-                  )}
-
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#F2EDE8]/45" />
-                    <input
-                      type="search"
-                      value={articleSearch}
-                      onChange={(e) => setArticleSearch(e.target.value)}
-                      placeholder="Liste filtern…"
-                      className="aap-shadow-inset rounded-full bg-[#0A0908] py-1.5 pr-4 pl-8 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 focus:border-[#C4170A] focus:outline-none"
-                    />
+            {view === 'articles' && (
+              <div className="aap-shadow-panel aap-themed-sheet space-y-8 rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
+                <div className="flex flex-wrap items-end justify-between gap-4 border-b border-black/80 pb-5">
+                  <div>
+                    <p className="grad-text inline-block text-xs font-semibold tracking-[0.2em] uppercase">
+                      Vollständiges Verzeichnis ·{' '}
+                      <span className="tabular-nums">{visiblePages.length} Einträge</span>
+                    </p>
+                    <h1 className="mt-1 font-display text-4xl font-semibold text-[#F2EDE8] sm:text-5xl">
+                      Alle Wiki-Artikel
+                    </h1>
                   </div>
 
-                  <div className="aap-shadow-inset flex flex-wrap items-center gap-1 rounded-xl bg-[#0A0908] p-1">
-                    {(
-                      [
-                        ['all', 'Alle'],
-                        ['character', 'Charaktere'],
-                        ['location', 'Orte'],
-                        ['work', 'Werke'],
-                        ['system', 'Systeme'],
-                      ] as const
-                    ).map(([key, label]) => (
+                  <div className="flex flex-wrap items-center gap-3">
+                    {canCreate && (
                       <button
-                        key={key}
                         type="button"
-                        onClick={() => setArticleFilter(key)}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
-                          articleFilter === key
-                            ? 'aap-gradient-bg text-white'
-                            : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
-                        }`}
+                        onClick={() => startNewPage()}
+                        className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white shadow-[0_6px_18px_rgba(0,0,0,0.65)] whitespace-nowrap shrink-0 cursor-pointer"
                       >
-                        {label}
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Neue Seite</span>
                       </button>
-                    ))}
+                    )}
+
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#F2EDE8]/45" />
+                      <input
+                        type="search"
+                        value={articleSearch}
+                        onChange={(e) => setArticleSearch(e.target.value)}
+                        placeholder="Liste filtern..."
+                        className="aap-shadow-inset rounded-full bg-[#0A0908] py-1.5 pr-4 pl-8 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 focus:border-[#C4170A] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="aap-shadow-inset flex flex-wrap items-center gap-1 rounded-xl bg-[#0A0908] p-1">
+                      {(
+                        [
+                          ['all', 'Alle'],
+                          ['character', 'Charaktere'],
+                          ['location', 'Orte'],
+                          ['work', 'Werke'],
+                          ['system', 'Systeme'],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setArticleFilter(key)}
+                          className={`rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                            articleFilter === key
+                              ? 'aap-gradient-bg text-white'
+                              : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-                {filteredArticles.map((page) => (
-                  <button
-                    key={page.slug}
-                    type="button"
-                    onClick={() => navigateToPage(page.slug)}
-                    className="aap-top-accent aap-shadow-control aap-themed-card group flex flex-col justify-between overflow-hidden rounded-2xl bg-[#0A0908] p-5 text-left transition-all hover:-translate-y-0.5 hover:border-[#C4170A]/65 cursor-pointer"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 text-xs text-[#F2EDE8]/55">
-                        <span className="font-semibold text-[#F0715E]">
-                          {PAGE_TYPE_LABEL[page.pageType]}
-                          {page.status === 'draft' ? ' · Entwurf' : ''}
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+                  {filteredArticles.map((page) => (
+                    <button
+                      key={page.slug}
+                      type="button"
+                      onClick={() => navigateToPage(page.slug)}
+                      className="aap-top-accent aap-shadow-control aap-themed-card group flex flex-col justify-between overflow-hidden rounded-2xl bg-[#0A0908] p-5 text-left transition-all hover:-translate-y-0.5 hover:border-[#C4170A]/65 cursor-pointer"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 text-xs text-[#F2EDE8]/55">
+                          <span className="font-semibold text-[#F0715E]">
+                            {PAGE_TYPE_LABEL[page.pageType]}
+                            {page.status === 'draft' ? ' · Entwurf' : ''}
+                          </span>
+                          <span className="truncate">
+                            {page.categories.join(' · ')}
+                          </span>
+                        </div>
+                        <h2 className="mt-2 font-display text-2xl font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
+                          {page.title}
+                        </h2>
+                        <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#F2EDE8]/68">
+                          {page.summary || page.subtitle}
+                        </p>
+                      </div>
+                      <div className="mt-4 flex items-center justify-between border-t border-black/80 pt-3 text-xs">
+                        <span className="text-[#F2EDE8]/45 tabular-nums">
+                          {new Date(page.updatedAt).toLocaleDateString('de-AT')}
                         </span>
-                        <span className="truncate">
-                          {page.categories.join(' · ')}
+                        <span className="inline-flex items-center gap-1 font-semibold text-[#5CD62E]">
+                          Lesen <ArrowRight className="h-3 w-3" />
                         </span>
                       </div>
-                      <h2 className="mt-2 font-display italic text-2xl font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
-                        {page.title}
-                      </h2>
-                      <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#F2EDE8]/65">
-                        {page.summary || page.subtitle}
-                      </p>
-                    </div>
-                    <div className="mt-4 flex items-center justify-between border-t border-black/80 pt-3 text-xs">
-                      <span className="text-[#F2EDE8]/45 tabular-nums">
-                        {new Date(page.updatedAt).toLocaleDateString('de-AT')}
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#5CD62E]">
-                        Lesen <ArrowRight className="h-3 w-3" />
-                      </span>
-                    </div>
-                  </button>
-                ))}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {view === 'article' && activePage && (
-            <ArticleReader
-              key={activePage.slug}
-              page={activePage}
-              allPages={visiblePages}
-              hotspotMaps={db.hotspotMaps}
-              knownSlugs={knownSlugs}
-              theaterMode={theaterMode}
-              onToggleTheaterMode={() => setTheaterMode((v) => !v)}
-              onEditPage={canEdit ? () => startEditPage(activePage) : undefined}
-              onRestoreRevision={canEdit ? handleRestoreRevision : undefined}
-              onNavigatePage={navigateToPage}
-              onFlamePage={handleFlamePage}
-              onNavigateCategory={(catName) => {
-                setSelectedCategory(catName);
-                navigateToView('categories');
-              }}
-            />
-          )}
+            {view === 'article' && activePage && (
+              <ArticleReader
+                key={activePage.slug}
+                page={activePage}
+                allPages={visiblePages}
+                hotspotMaps={db.hotspotMaps}
+                knownSlugs={knownSlugs}
+                activeFlameVoterKey={activeFlameVoterKey}
+                theaterMode={theaterMode}
+                onToggleTheaterMode={() => setTheaterMode((v) => !v)}
+                onEditPage={canEdit ? () => startEditPage(activePage) : undefined}
+                onRestoreRevision={canEdit ? handleRestoreRevision : undefined}
+                onNavigatePage={navigateToPage}
+                onFlamePage={handleFlamePage}
+                onNavigateCategory={(catName) => {
+                  setSelectedCategory(catName);
+                  navigateToView('categories');
+                }}
+              />
+            )}
 
-          {view === 'editor' && editingDraft && canEdit && (
-            <BlockEditor
-              initialPage={editingDraft.page}
-              isNewPage={editingDraft.isNew}
-              allPages={db.pages}
-              categories={db.categories}
-              templates={db.templates}
-              hotspotMaps={db.hotspotMaps}
-              canDelete={!editingDraft.isNew && db.pages.length > 1}
-              onSave={handleSavePage}
-              onDelete={handleDeletePage}
-              onCancel={() => {
-                setEditingDraft(null);
-                setPreviewBackground(undefined);
-                setPreviewColorScheme(undefined);
-                setView(editingDraft.isNew ? 'articles' : 'article');
-              }}
-              onPreviewBackground={setPreviewBackground}
-              onPreviewColorScheme={setPreviewColorScheme}
-            />
-          )}
-
-          {view === 'categories' && (
-            <div className="aap-shadow-panel aap-themed-sheet rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
-              <CategoriesView
+            {view === 'editor' && editingDraft && canEdit && (
+              <BlockEditor
+                initialPage={editingDraft.page}
+                isNewPage={editingDraft.isNew}
+                allPages={db.pages}
                 categories={db.categories}
-                pages={visiblePages}
-                selectedCategoryName={selectedCategory}
-                onSelectCategory={setSelectedCategory}
-                onNavigatePage={(slug) => navigateToPage(slug)}
-                onCreatePageInCategory={(catName) => startNewPage('', catName)}
-                onSaveCategory={handleSaveCategory}
+                templates={db.templates}
+                hotspotMaps={db.hotspotMaps}
+                canDelete={!editingDraft.isNew && db.pages.length > 1}
+                onSave={handleSavePage}
+                onDelete={handleDeletePage}
+                onCancel={() => {
+                  setEditingDraft(null);
+                  setPreviewBackground(undefined);
+                  setPreviewColorScheme(undefined);
+                  setView(editingDraft.isNew ? 'articles' : 'article');
+                }}
+                onPreviewBackground={setPreviewBackground}
+                onPreviewColorScheme={setPreviewColorScheme}
               />
-            </div>
-          )}
+            )}
 
-          {view === 'map' && db.hotspotMaps[0] && (
-            <div className="aap-shadow-panel aap-themed-sheet space-y-6 rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
-              <div className="border-b border-black/80 pb-4">
-                <p className="grad-text inline-block text-xs font-semibold tracking-[0.2em] uppercase">
-                  Interaktive Umgebungskarte
-                </p>
-                <h1 className="mt-1 font-display italic text-4xl font-semibold text-[#F2EDE8] sm:text-5xl">
-                  Weltkarte &amp; Schauplätze
-                </h1>
+            {view === 'categories' && (
+              <div className="aap-shadow-panel aap-themed-sheet rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
+                <CategoriesView
+                  categories={db.categories}
+                  pages={visiblePages}
+                  selectedCategoryName={selectedCategory}
+                  onSelectCategory={setSelectedCategory}
+                  onNavigatePage={(slug) => navigateToPage(slug)}
+                  onCreatePageInCategory={(catName) => startNewPage('', catName)}
+                  onSaveCategory={handleSaveCategory}
+                />
               </div>
-              <HotspotMapView
-                hotspotMap={db.hotspotMaps[0]}
-                pages={visiblePages}
-                onNavigatePage={(slug) => navigateToPage(slug)}
-                onSaveMap={handleSaveMap}
-              />
-            </div>
-          )}
+            )}
 
-          {view === 'graph' && (
-            <div className="aap-shadow-panel aap-themed-sheet rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
-              <LoreGraphView
-                pages={visiblePages}
-                relations={db.relations}
-                onNavigatePage={(slug) => navigateToPage(slug)}
-                onAddRelation={handleAddRelation}
-                onDeleteRelation={handleDeleteRelation}
-              />
-            </div>
-          )}
-        </motion.div>
+            {view === 'map' && db.hotspotMaps.length > 0 && (
+              <div className="aap-shadow-panel aap-themed-sheet space-y-6 rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
+                <div className="border-b border-black/80 pb-4">
+                  <p className="grad-text inline-block text-xs font-semibold tracking-[0.2em] uppercase">
+                    Interaktive Weltkarte
+                  </p>
+                  <h1 className="mt-1 font-display text-4xl font-semibold text-[#F2EDE8] sm:text-5xl">
+                    Oberwelt &amp; Unterwelt
+                  </h1>
+                </div>
+                <HotspotMapView
+                  hotspotMaps={db.hotspotMaps}
+                  hotspotMap={db.hotspotMaps[0]}
+                  pages={visiblePages}
+                  onNavigatePage={(slug) => navigateToPage(slug)}
+                  onSaveMap={handleSaveMap}
+                />
+              </div>
+            )}
+
+            {view === 'graph' && (
+              <div className="aap-shadow-panel aap-themed-sheet rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
+                <LoreGraphView
+                  pages={visiblePages}
+                  relations={db.relations}
+                  onNavigatePage={(slug) => navigateToPage(slug)}
+                  onAddRelation={handleAddRelation}
+                  onUpdateRelation={handleUpdateRelation}
+                  onDeleteRelation={handleDeleteRelation}
+                />
+              </div>
+            )}
+          </motion.div>
         </main>
 
         {/* AAP Footer */}
@@ -1575,10 +1769,17 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         >
           <div className="mx-auto max-w-[1280px] space-y-8 px-4 py-12 sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-6">
-              <span className="grad-text font-display text-3xl font-bold tracking-tight">
-                AAP
-              </span>
-              <span className="grad-text font-display italic text-xl font-medium">
+              <div className="flex items-center gap-3">
+                <img
+                  src={withBasePath('/images/aap-logo.svg')}
+                  alt="AAP Logo"
+                  className="h-9 w-9 object-contain"
+                />
+                <span className="grad-text font-display text-3xl font-bold tracking-tight">
+                  AAP
+                </span>
+              </div>
+              <span className="grad-text font-display text-xl font-medium">
                 Eine Welt. Viele Geschichten. Ein Universum.
               </span>
             </div>
@@ -1596,21 +1797,12 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                   Wiki-Archiv
                 </button>
                 <a
-                  href="https://vantechstudios-git.github.io/Das-AAP-Wiki-Projekt/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-[#5CD62E] inline-flex items-center gap-1 transition-colors"
-                >
-                  <span>GitHub Pages</span>
-                  <ExternalLink className="h-3 w-3 text-[#4AB91E]" />
-                </a>
-                <a
                   href="https://github.com/vantechstudios-git/Das-AAP-Wiki-Projekt"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="hover:text-[#5CD62E] inline-flex items-center gap-1 transition-colors"
                 >
-                  <span>GitHub Repo</span>
+                  <span>GitHub</span>
                   <ExternalLink className="h-3 w-3 text-[#4AB91E]" />
                 </a>
                 <button
@@ -1633,7 +1825,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         </footer>
       </div>
 
-      {/* Detached Header Navigation Popup (verhindert Ausdehnen der Nav-Leiste) */}
+      {/* Detached Header Navigation Popup */}
       {openNavPopup && (
         <div
           ref={navPopupRef}
@@ -1664,7 +1856,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                     ? 'Rechtliche Informationen'
                     : 'Informationen nach DSGVO'}
                 </span>
-                <h2 className="mt-1 font-display italic text-3xl font-semibold text-[#F2EDE8]">
+                <h2 className="mt-1 font-display text-3xl font-semibold text-[#F2EDE8]">
                   {legalModal === 'impressum' ? 'Impressum' : 'Datenschutz'}
                 </h2>
               </div>
@@ -1678,10 +1870,10 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               </button>
             </div>
 
-            <div className="space-y-4 overflow-y-auto px-6 py-6 text-sm leading-relaxed text-[#F2EDE8]/70">
+            <div className="space-y-4 overflow-y-auto px-6 py-6 text-sm leading-relaxed text-[#F2EDE8]/75">
               {legalModal === 'impressum' ? (
                 <>
-                  <h3 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
+                  <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
                     Medieninhaber &amp; Entwickler
                   </h3>
                   <p>
@@ -1702,19 +1894,19 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                       vantechstudios@protonmail.com
                     </a>
                   </p>
-                  <h3 className="pt-2 font-display italic text-xl font-semibold text-[#F2EDE8]">
+                  <h3 className="pt-2 font-display text-xl font-semibold text-[#F2EDE8]">
                     Über die AAP
                   </h3>
                   <p>
                     <strong className="font-medium text-[#F2EDE8]">
-                      AAP – Austrian Anime Productions
+                      AAP - Austrian Anime Productions
                     </strong>{' '}
                     ist ein unabhängiges Kreativkollektiv, das unter dem Dach von Vantech Studios präsentiert wird. Die Inhalte, Werke und das AAP-Universum werden von den Mitgliedern des Kollektivs in Eigenverantwortung erstellt.
                   </p>
                 </>
               ) : (
                 <>
-                  <h3 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
+                  <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
                     Datenschutzhinweise
                   </h3>
                   <p>

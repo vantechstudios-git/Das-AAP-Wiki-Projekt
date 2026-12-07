@@ -9,6 +9,7 @@ import {
   WikiCategory,
   WikiPage,
 } from '@/types/wiki';
+import { DEFAULT_SITE_CONFIG } from '@/lib/site-config';
 import { withBasePath } from '@/lib/assets';
 import {
   ArrowRight,
@@ -38,79 +39,6 @@ interface FrontPageViewProps {
   onNavigateView: (view: 'articles' | 'categories' | 'map' | 'graph') => void;
   onSelectCategory: (catName: string) => void;
 }
-
-const RING_WORKS = [
-  {
-    title: 'Der Flexer',
-    meta: 'YouTube Film · 2021',
-    slug: 'der-flexer',
-    image: '/temp/temp-der-flexer.svg',
-  },
-  {
-    title: 'OVERLOAD',
-    meta: 'Triebwerk Kreativ Challenge Sieger · 2022',
-    slug: 'overload',
-    image: '/temp/temp-overload.svg',
-  },
-  {
-    title: 'Anschlag aus dem Schwitzerreich',
-    meta: 'Privatkinofilm & YouTube Film · 2026',
-    slug: 'anschlag-aus-dem-schwitzerreich',
-    image: '/temp/temp-schwitzerreich.svg',
-  },
-  {
-    title: 'Untergrund Raceways - Arena',
-    meta: 'Steam / Playstore Game · 2026',
-    slug: 'untergrund-raceways-arena',
-    image: '/temp/temp-raceways.svg',
-  },
-  {
-    title: "G'schichten ausm Weltreich",
-    meta: 'Itch.io Game · 2024–2026',
-    slug: 'gschichten-ausm-weltreich',
-    image: '/temp/temp-rodriguez-haupt.svg',
-  },
-  {
-    title: 'Jason Black: A Untergrundreich Sidestory',
-    meta: 'Taschenbuch · 2025',
-    slug: 'jason-black',
-    image: '/temp/temp-jason-black.svg',
-  },
-  {
-    title: 'Two Falling Mystical Worlds',
-    meta: 'Buch · 2026',
-    slug: 'two-falling-mystical-worlds',
-    image: '/temp/temp-falling-worlds.svg',
-  },
-];
-
-const OFFICIAL_CHANNELS = [
-  {
-    name: 'AAP — Austrian Anime Productions',
-    platform: 'YouTube Netzwerk',
-    href: 'https://www.youtube.com/channel/UC5vyVllH19JFE5E0qvMFoNw',
-  },
-  {
-    name: 'Gamefreak Pierre',
-    platform: 'YouTube & Wattpad',
-    href: 'https://www.wattpad.com/user/GamefreakPierre',
-  },
-  {
-    name: 'Roy Eastman Codec',
-    platform: 'Wattpad',
-    href: 'https://www.wattpad.com/user/RoyEastmanCodec',
-  },
-  {
-    name: 'Lorai Webnovels',
-    platform: 'Wattpad & Musik',
-    href: 'https://www.wattpad.com/user/Lorai_official',
-  },
-  {
-    name: 'AAP Linktree',
-    platform: 'Offizielle Übersicht',
-    href: 'https://linktr.ee/austriananimeproductions',
-  },
-];
 
 const TONE_PALETTE: Record<
   CrystalTone,
@@ -251,13 +179,11 @@ function CrystalIconGlyph({ icon, className }: { icon: CrystalPortalNode['icon']
 function FreeStandingCrystal({
   crystal,
   idx,
-  style,
   className = '',
   onClick,
 }: {
   crystal: CrystalPortalNode;
   idx: number;
-  style?: React.CSSProperties;
   className?: string;
   onClick: () => void;
 }) {
@@ -267,10 +193,9 @@ function FreeStandingCrystal({
     <button
       type="button"
       onClick={onClick}
-      style={style}
-      className={`group relative z-20 flex h-[100px] w-[250px] xl:w-[275px] items-center text-left select-none transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer ${className}`}
+      className={`group relative flex h-[100px] w-[248px] xl:w-[272px] items-center text-left select-none transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer ${className}`}
     >
-      {/* Radiant crystal aura glowing directly from the freestanding gemstone */}
+      {/* Radiant crystal aura */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -inset-2 rounded-full opacity-25 blur-xl transition-all duration-500 group-hover:opacity-70 group-hover:blur-2xl"
@@ -279,7 +204,7 @@ function FreeStandingCrystal({
         }}
       />
 
-      {/* Standalone Cut Gemstone Silhouette SVG - Zero panel behind! */}
+      {/* Standalone Cut Gemstone Silhouette SVG */}
       <svg
         viewBox="0 0 280 100"
         preserveAspectRatio="none"
@@ -288,66 +213,33 @@ function FreeStandingCrystal({
       >
         <defs>
           <linearGradient id={`crystalGrad-${crystal.id}-${idx}`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor={palette.facetLight} stopOpacity="0.32" />
-            <stop offset="35%" stopColor={palette.core} stopOpacity="0.42" />
-            <stop offset="70%" stopColor={palette.facetMid} stopOpacity="0.75" />
+            <stop offset="0%" stopColor={palette.facetLight} stopOpacity="0.34" />
+            <stop offset="35%" stopColor={palette.core} stopOpacity="0.44" />
+            <stop offset="70%" stopColor={palette.facetMid} stopOpacity="0.78" />
             <stop offset="100%" stopColor={palette.facetDark} stopOpacity="0.96" />
           </linearGradient>
           <linearGradient id={`innerFacet-${crystal.id}-${idx}`} x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor={palette.facetDark} stopOpacity="0.95" />
-            <stop offset="50%" stopColor={palette.facetMid} stopOpacity="0.45" />
+            <stop offset="50%" stopColor={palette.facetMid} stopOpacity="0.48" />
             <stop offset="100%" stopColor={palette.facetDark} stopOpacity="0.95" />
           </linearGradient>
         </defs>
 
-        {/* Outer Crystal Facet Silhouette */}
         <polygon
           points="24,4 256,4 276,50 256,96 24,96 4,50"
           fill={`url(#crystalGrad-${crystal.id}-${idx})`}
           stroke={palette.facetLight}
           strokeWidth="1.6"
-          strokeOpacity="0.8"
+          strokeOpacity="0.82"
           className="transition-all duration-300 group-hover:stroke-opacity-100"
         />
+        <polygon points="24,4 256,4 242,20 38,20" fill={palette.facetLight} fillOpacity="0.25" />
+        <polygon points="4,50 24,4 38,20 22,50" fill={palette.facetLight} fillOpacity="0.48" />
+        <polygon points="24,96 256,96 242,80 38,80" fill={palette.facetDark} fillOpacity="0.88" />
+        <polygon points="256,96 276,50 258,50 242,80" fill={palette.facetDark} fillOpacity="0.95" />
+        <polygon points="256,4 276,50 258,50 242,20" fill={palette.core} fillOpacity="0.65" />
+        <polygon points="4,50 24,96 38,80 22,50" fill={palette.facetMid} fillOpacity="0.55" />
 
-        {/* Top Bevel Facet */}
-        <polygon
-          points="24,4 256,4 242,20 38,20"
-          fill={palette.facetLight}
-          fillOpacity="0.25"
-        />
-        {/* Top-Left Point Bevel */}
-        <polygon
-          points="4,50 24,4 38,20 22,50"
-          fill={palette.facetLight}
-          fillOpacity="0.48"
-        />
-        {/* Bottom Bevel Facet */}
-        <polygon
-          points="24,96 256,96 242,80 38,80"
-          fill={palette.facetDark}
-          fillOpacity="0.88"
-        />
-        {/* Bottom-Right Apex Bevel */}
-        <polygon
-          points="256,96 276,50 258,50 242,80"
-          fill={palette.facetDark}
-          fillOpacity="0.95"
-        />
-        {/* Top-Right Apex Bevel */}
-        <polygon
-          points="256,4 276,50 258,50 242,20"
-          fill={palette.core}
-          fillOpacity="0.65"
-        />
-        {/* Bottom-Left Point Bevel */}
-        <polygon
-          points="4,50 24,96 38,80 22,50"
-          fill={palette.facetMid}
-          fillOpacity="0.55"
-        />
-
-        {/* Center Crystal Table (Facet directly holding the text) */}
         <polygon
           points="38,20 242,20 258,50 242,80 38,80 22,50"
           fill={`url(#innerFacet-${crystal.id}-${idx})`}
@@ -356,40 +248,14 @@ function FreeStandingCrystal({
           strokeOpacity="0.55"
         />
 
-        {/* Specular Ridge Highlights */}
-        <line
-          x1="24"
-          y1="4"
-          x2="256"
-          y2="4"
-          stroke="#FFFFFF"
-          strokeWidth="1.2"
-          strokeOpacity="0.65"
-        />
-        <line
-          x1="4"
-          y1="50"
-          x2="276"
-          y2="50"
-          stroke={palette.facetLight}
-          strokeWidth="0.8"
-          strokeOpacity="0.38"
-        />
-        <line
-          x1="38"
-          y1="20"
-          x2="242"
-          y2="20"
-          stroke="#FFFFFF"
-          strokeWidth="0.8"
-          strokeOpacity="0.45"
-        />
+        <line x1="24" y1="4" x2="256" y2="4" stroke="#FFFFFF" strokeWidth="1.2" strokeOpacity="0.65" />
+        <line x1="4" y1="50" x2="276" y2="50" stroke={palette.facetLight} strokeWidth="0.8" strokeOpacity="0.38" />
+        <line x1="38" y1="20" x2="242" y2="20" stroke="#FFFFFF" strokeWidth="0.8" strokeOpacity="0.45" />
       </svg>
 
       {/* Engraved Typography directly ON the Crystal Body */}
       <div className="relative z-10 flex w-full items-center justify-between px-6 py-2.5">
         <div className="min-w-0 flex-1 pr-1.5">
-          {/* Badge & Icon */}
           <div className="flex items-center gap-1.5">
             <span
               className="flex h-4.5 w-4.5 items-center justify-center rounded-full text-white shadow-sm"
@@ -406,12 +272,10 @@ function FreeStandingCrystal({
             )}
           </div>
 
-          {/* Title directly embossed on crystal */}
-          <h2 className="mt-0.5 truncate font-display italic text-[16.5px] font-bold leading-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] group-hover:text-amber-100">
+          <h2 className="mt-0.5 truncate font-display text-[16.5px] font-bold leading-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] group-hover:text-amber-100">
             {crystal.title}
           </h2>
 
-          {/* Subtitle */}
           <p className="mt-0.5 line-clamp-1 text-[10.5px] leading-tight text-[#F2EDE8]/80 drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
             {crystal.subtitle}
           </p>
@@ -442,6 +306,17 @@ export function FrontPageView({
   const trackRef = useRef<HTMLDivElement>(null);
   const didDragRef = useRef(false);
   const [centerIdx, setCenterIdx] = useState(0);
+
+  const ringWorks = siteConfig.ringWorks || DEFAULT_SITE_CONFIG.ringWorks || [];
+  const sagas = siteConfig.sagas || DEFAULT_SITE_CONFIG.sagas || [];
+  const aboutParagraphs =
+    siteConfig.aboutParagraphs || DEFAULT_SITE_CONFIG.aboutParagraphs || [];
+  const universeParagraphs =
+    siteConfig.universeParagraphs || DEFAULT_SITE_CONFIG.universeParagraphs || [];
+  const universeStats =
+    siteConfig.universeStats || DEFAULT_SITE_CONFIG.universeStats || [];
+  const officialChannels =
+    siteConfig.officialChannels || DEFAULT_SITE_CONFIG.officialChannels || [];
 
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -579,7 +454,7 @@ export function FrontPageView({
       stage.removeEventListener('mouseup', onMouseUp);
       stage.removeEventListener('mousemove', onMouseMove);
     };
-  }, []);
+  }, [ringWorks.length]);
 
   const primaryTint = siteConfig.gradientPrimary || '#240908';
   const secondaryTint = siteConfig.gradientSecondary || '#0B1F11';
@@ -607,22 +482,21 @@ export function FrontPageView({
             }}
           />
 
-          <div className="relative z-10 mx-auto max-w-[1160px]">
-            {/* Desktop Orbital Crystal Ring around Main Hero Text */}
+          <div className="relative z-10 mx-auto max-w-[1180px]">
             {(() => {
               const crystals = siteConfig.crystals;
               const count = Math.max(1, crystals.length);
-              const rx = count <= 4 ? 36.5 : count <= 6 ? 38.5 : 40;
-              const ry = count <= 4 ? 35.5 : count <= 6 ? 37.5 : 39;
+              const rx = count <= 4 ? 36.5 : count <= 6 ? 39 : 41;
+              const ry = count <= 4 ? 35.5 : count <= 6 ? 38 : 40;
               const stageHeightClass =
                 count <= 4
                   ? 'min-h-[650px]'
                   : count <= 6
-                  ? 'min-h-[710px]'
-                  : 'min-h-[770px]';
+                  ? 'min-h-[720px]'
+                  : 'min-h-[780px]';
 
               const heroCoreContent = (
-                <div className="aap-shadow-panel aap-top-accent relative z-20 mx-auto w-[430px] max-w-full shrink-0 overflow-hidden rounded-3xl bg-[#0D0B0A]/92 p-6 text-center backdrop-blur-xl sm:p-7">
+                <div className="aap-shadow-panel aap-top-accent relative z-20 mx-auto w-[420px] max-w-full shrink-0 overflow-hidden rounded-3xl bg-[#0D0B0A]/92 p-6 text-center backdrop-blur-xl sm:p-7">
                   <div className="flex flex-wrap items-center justify-center gap-2.5">
                     <span className="grad-text font-display text-xs font-bold tracking-[0.26em] uppercase sm:text-sm">
                       {siteConfig.heroKicker || 'AAP Universum'}
@@ -639,11 +513,11 @@ export function FrontPageView({
                     )}
                   </div>
 
-                  <h1 className="headline-balance mt-3.5 font-display italic text-3xl font-semibold leading-[1.08] tracking-tight text-[#F2EDE8] sm:text-4xl lg:text-[42px]">
+                  <h1 className="headline-balance mt-3.5 font-display text-3xl font-semibold leading-[1.08] tracking-tight text-[#F2EDE8] sm:text-4xl lg:text-[42px]">
                     {siteConfig.heroHeadline}
                   </h1>
 
-                  <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-[#F2EDE8]/72 sm:text-sm">
+                  <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-[#F2EDE8]/75 sm:text-sm">
                     {siteConfig.heroSubheadline}
                   </p>
 
@@ -657,7 +531,7 @@ export function FrontPageView({
                         onChange={(e) => setQuery(e.target.value)}
                         placeholder={
                           siteConfig.searchPlaceholder ||
-                          'Wiki durchsuchen (z. B. Rodriguez, Bad Vöslau)…'
+                          'Wiki durchsuchen (z. B. Rodriguez, Bad Vöslau)...'
                         }
                         className="aap-shadow-inset w-full rounded-full bg-[#131110]/95 py-2.5 pr-4 pl-10 text-xs sm:text-sm text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 backdrop-blur-sm focus:border-[#4AB91E] focus:outline-none"
                       />
@@ -703,9 +577,8 @@ export function FrontPageView({
 
               return (
                 <>
-                  {/* Desktop: Radial Circle Layout */}
+                  {/* Desktop: True Radial Circle Orbit Layout around heroCoreContent */}
                   <div className={`hidden lg:flex relative mx-auto w-full items-center justify-center ${stageHeightClass}`}>
-                    {/* Orbital Rings + Connector Rays */}
                     <svg
                       viewBox="0 0 1000 700"
                       preserveAspectRatio="none"
@@ -726,7 +599,7 @@ export function FrontPageView({
                         rx={rx * 10}
                         ry={ry * 7}
                         fill="none"
-                        stroke="rgba(74, 185, 30, 0.2)"
+                        stroke="rgba(74, 185, 30, 0.22)"
                         strokeWidth="1.2"
                         strokeDasharray="6 8"
                       />
@@ -752,7 +625,7 @@ export function FrontPageView({
                             x2={x2}
                             y2={y2}
                             stroke={palette.core}
-                            strokeOpacity="0.28"
+                            strokeOpacity="0.3"
                             strokeWidth="1.2"
                             strokeDasharray="4 6"
                           />
@@ -762,29 +635,32 @@ export function FrontPageView({
 
                     {heroCoreContent}
 
-                    {/* Orbital Free-Standing Crystals (No panels behind them!) */}
+                    {/* Orbital Free-Standing Crystals wrapped in absolute orbit containers */}
                     {crystals.map((crystal, idx) => {
                       const angle = (idx / count) * Math.PI * 2 - Math.PI / 2;
                       const leftPct = 50 + Math.cos(angle) * rx;
                       const topPct = 50 + Math.sin(angle) * ry;
 
                       return (
-                        <FreeStandingCrystal
+                        <div
                           key={crystal.id}
-                          crystal={crystal}
-                          idx={idx}
                           style={{
                             left: `${leftPct.toFixed(2)}%`,
                             top: `${topPct.toFixed(2)}%`,
                           }}
-                          className="absolute -translate-x-1/2 -translate-y-1/2"
-                          onClick={() => handleCrystalClick(crystal)}
-                        />
+                          className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
+                        >
+                          <FreeStandingCrystal
+                            crystal={crystal}
+                            idx={idx}
+                            onClick={() => handleCrystalClick(crystal)}
+                          />
+                        </div>
                       );
                     })}
                   </div>
 
-                  {/* Mobile / Tablet Fallback: Hero Core + Free-Standing Crystal Grid */}
+                  {/* Mobile / Tablet Fallback */}
                   <div className="space-y-8 lg:hidden">
                     {heroCoreContent}
 
@@ -820,7 +696,7 @@ export function FrontPageView({
 
       {/* 2. INTRO-LINE */}
       <section className="mx-auto max-w-3xl text-center">
-        <p className="headline-balance font-display italic text-2xl font-medium leading-snug text-[#F2EDE8]/70 sm:text-3xl">
+        <p className="headline-balance font-display text-2xl font-medium leading-snug text-[#F2EDE8]/80 sm:text-3xl">
           {siteConfig.introStatement}
         </p>
       </section>
@@ -828,9 +704,16 @@ export function FrontPageView({
       {/* 3. RING DRAG-GALLERY ("Die Werke") */}
       <section className="-mx-4 sm:-mx-6 overflow-hidden py-4">
         <div className="mx-auto mb-8 flex max-w-[1200px] flex-wrap items-baseline justify-between gap-4 px-4 sm:px-6">
-          <h2 className="font-display italic text-3xl font-semibold text-[#F2EDE8] sm:text-4xl">
-            Die Werke
-          </h2>
+          <div>
+            {siteConfig.ringKicker && (
+              <p className="grad-text mb-1 inline-block text-xs font-semibold tracking-[0.24em] uppercase">
+                {siteConfig.ringKicker}
+              </p>
+            )}
+            <h2 className="font-display text-3xl font-semibold text-[#F2EDE8] sm:text-4xl">
+              {siteConfig.ringHeadline || 'Die Werke'}
+            </h2>
+          </div>
           <span className="text-xs tracking-[0.22em] uppercase text-[#F2EDE8]/40">
             ← ziehen &amp; anklicken →
           </span>
@@ -842,14 +725,14 @@ export function FrontPageView({
               ref={trackRef}
               className="no-scrollbar flex gap-9 overflow-x-auto px-[26vw] py-12 sm:px-[34vw]"
             >
-              {RING_WORKS.map((work, idx) => {
+              {ringWorks.map((work, idx) => {
                 const isCenter = idx === centerIdx;
                 const matchedPage = pages.find((p) => p.slug === work.slug);
                 const exists = Boolean(matchedPage);
                 const cardImage = matchedPage?.featuredImage || work.image;
                 return (
                   <button
-                    key={work.slug}
+                    key={work.id || work.slug}
                     type="button"
                     onClick={() => {
                       if (!didDragRef.current) {
@@ -870,13 +753,18 @@ export function FrontPageView({
                       className="pointer-events-none h-full w-full object-cover"
                     />
 
-                    <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent p-5">
-                      <span className="mb-2 inline-block text-[10px] font-semibold tracking-[0.16em] uppercase text-[#F2EDE8]/75">
-                        {work.meta}
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent p-5">
+                      <span className="mb-1.5 inline-block text-[10px] font-semibold tracking-[0.16em] uppercase text-[#5CD62E]">
+                        {work.category}
                       </span>
-                      <div className="font-display italic text-lg font-semibold leading-tight text-[#F2EDE8]">
+                      <div className="font-display text-lg font-semibold leading-tight text-[#F2EDE8]">
                         {work.title}
                       </div>
+                      {work.subtitle && (
+                        <p className="mt-1 line-clamp-2 text-[11px] text-[#F2EDE8]/65">
+                          {work.subtitle}
+                        </p>
+                      )}
                     </div>
                   </button>
                 );
@@ -905,152 +793,95 @@ export function FrontPageView({
       <section className="relative mx-auto max-w-4xl space-y-12">
         <div>
           <p className="grad-text mb-4 inline-block text-xs font-semibold tracking-[0.28em] uppercase">
-            Was ist die AAP
+            {siteConfig.aboutKicker || 'Was ist die AAP'}
           </p>
-          <h2 className="headline-balance font-display italic text-4xl font-semibold leading-[1.06] text-[#F2EDE8] sm:text-5xl">
-            Eine Vision, ohne Grenzen.
-            <br />
-            Einfach <em className="text-[#E62310]">das</em>, was passiert.
+          <h2 className="headline-balance font-display text-4xl font-semibold leading-[1.08] text-[#F2EDE8] sm:text-5xl">
+            {siteConfig.aboutHeadline || 'Was ist die AAP?'}
           </h2>
-          <div className="mt-8 space-y-5 text-base leading-[1.78] text-[#F2EDE8]/70">
-            <p>
-              Die <strong className="font-medium text-[#F2EDE8]">AAP (Austrian Anime Productions)</strong> ist ein Kollektiv aus jungen Autoren, Filmemachern, Spieleentwicklern und weiteren Kreativen, das gemeinsam Geschichten aus dem <strong className="font-medium text-[#F2EDE8]">AAP-Universum</strong> erschafft. Dabei entstehen Filme, Bücher, Videospiele, Serien und weitere Projekte, die alle in derselben Welt spielen.
-            </p>
-            <p>
-              Alles begann mit den üblichen Discord-Gesprächen, in denen irgendwann die ersten Memes und absurden Ideen die Runde machten. Niemand hatte damals vor, daraus ein ganzes Universum zu machen — <span className="text-[#4AB91E]">und irgendwann war da kein Zurück mehr.</span>
-            </p>
+          <div className="mt-7 space-y-5 text-base leading-[1.78] text-[#F2EDE8]/78">
+            {aboutParagraphs.map((para, idx) => (
+              <p key={idx}>{para}</p>
+            ))}
           </div>
         </div>
 
         {/* Two-column Universe Explanation + 4-Cell Facts */}
         <div className="border-t border-black/80 pt-12">
           <p className="grad-text mb-4 inline-block text-xs font-semibold tracking-[0.28em] uppercase">
-            Das AAP-Universum
+            {siteConfig.universeKicker || 'Lore & Struktur'}
           </p>
-          <h3 className="headline-balance font-display italic text-3xl font-semibold leading-[1.1] text-[#F2EDE8] sm:text-4xl">
-            Ein <span className="grad-text">Überbegriff</span> für einen gigantischen Haufen zusammengeschlossener Ideen.
+          <h3 className="headline-balance font-display text-3xl font-semibold leading-[1.1] text-[#F2EDE8] sm:text-4xl">
+            {siteConfig.universeHeadline || 'Das AAP-Universum'}
           </h3>
 
-          <div className="mt-8 columns-1 gap-12 text-sm leading-[1.82] text-[#F2EDE8]/68 md:columns-2 md:[column-rule:1px_solid_rgba(0,0,0,0.75)]">
-            <p className="mb-5 break-inside-avoid">
-              Kurzgefasst beschreibt der Ausdruck <strong className="font-medium text-[#F2EDE8]">AAP-Universe</strong> eine gemeinsame Welt, in der unterschiedlichste Geschichten — von humorvollen Filmen über Fantasy-Romane bis hin zu Videospielen — nebeneinander existieren. So entstand etwa das{' '}
-              <button
-                type="button"
-                onClick={() => onNavigatePage('untergrundreich-bad-voslau')}
-                className="font-medium text-[#5CD62E] underline decoration-[#4AB91E]/40 underline-offset-2 cursor-pointer"
-              >
-                Untergrundreich Bad Vöslau
-              </button>{' '}
-              praktisch aus dem Nichts vor einem Discord-Gespräch.
-            </p>
-            <p className="mb-5 break-inside-avoid">
-              Im Verlauf des{' '}
-              <button
-                type="button"
-                onClick={() => onNavigatePage('der-flexer')}
-                className="font-medium text-[#5CD62E] underline decoration-[#4AB91E]/40 underline-offset-2 cursor-pointer"
-              >
-                Der Flexer
-              </button>
-              -Drehs eskalierte die Größe weit über einen einzelnen Film hinaus. Durch diese offene Struktur entstanden auch die{' '}
-              <button
-                type="button"
-                onClick={() => onNavigatePage('jason-black')}
-                className="font-medium text-[#5CD62E] underline decoration-[#4AB91E]/40 underline-offset-2 cursor-pointer"
-              >
-                Jason Black Saga
-              </button>{' '}
-              und <span className="text-[#4AB91E]">Two Falling Mystical Worlds</span> in derselben Zeitlinie — vom 5. bis über das 21. Jahrhundert hinaus.
-            </p>
+          <div className="mt-8 columns-1 gap-12 text-sm leading-[1.82] text-[#F2EDE8]/74 md:columns-2 md:[column-rule:1px_solid_rgba(0,0,0,0.75)]">
+            {universeParagraphs.map((para, idx) => (
+              <p key={idx} className="mb-5 break-inside-avoid">
+                {para}
+              </p>
+            ))}
           </div>
 
           <div className="aap-shadow-panel mt-10 grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-black/85 md:grid-cols-4">
-            <div className="bg-[#0A0908] p-6 transition-colors hover:bg-[#131110]">
-              <span className="block text-[11px] tracking-[0.22em] uppercase text-[#F2EDE8]/40">
-                Zeitlinie
-              </span>
-              <span className="mt-2 block font-display italic text-xl font-semibold text-[#F2EDE8] tabular-nums">
-                5. Jh. — 21. Jh. +
-              </span>
-            </div>
-            <div className="bg-[#0A0908] p-6 transition-colors hover:bg-[#131110]">
-              <span className="block text-[11px] tracking-[0.22em] uppercase text-[#F2EDE8]/40">
-                Sagas
-              </span>
-              <span className="mt-2 block font-display italic text-xl font-semibold text-[#F2EDE8]">
-                3 Hauptsagas
-              </span>
-            </div>
-            <div className="bg-[#0A0908] p-6 transition-colors hover:bg-[#131110]">
-              <span className="block text-[11px] tracking-[0.22em] uppercase text-[#F2EDE8]/40">
-                Medien
-              </span>
-              <span className="mt-2 block font-display italic text-xl font-semibold text-[#F2EDE8]">
-                Film · Buch · Game
-              </span>
-            </div>
-            <div className="bg-[#0A0908] p-6 transition-colors hover:bg-[#131110]">
-              <span className="block text-[11px] tracking-[0.22em] uppercase text-[#F2EDE8]/40">
-                Einträge im Wiki
-              </span>
-              <span className="mt-2 block font-display italic text-xl font-semibold text-[#F2EDE8] tabular-nums">
-                {pages.length} Artikel
-              </span>
-            </div>
+            {universeStats.slice(0, 4).map((stat) => (
+              <div key={stat.id} className="bg-[#0A0908] p-6 transition-colors hover:bg-[#131110]">
+                <span className="block text-[11px] tracking-[0.22em] uppercase text-[#F2EDE8]/45">
+                  {stat.label}
+                </span>
+                <span className="mt-2 block font-display text-xl font-semibold text-[#F2EDE8] tabular-nums">
+                  {stat.value}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* 5. DIE SAGAS (3-Column Grid with AAP Top Accent) */}
+      {/* 5. DIE SAGAS */}
       <section className="space-y-8">
         <div>
           <p className="grad-text mb-3 inline-block text-xs font-semibold tracking-[0.28em] uppercase">
-            Die Sagas
+            {siteConfig.sagasKicker || 'Die Welten'}
           </p>
-          <h2 className="font-display italic text-4xl font-semibold text-[#F2EDE8] sm:text-5xl">
-            Drei Erzählstränge. Eine Welt.
+          <h2 className="font-display text-4xl font-semibold text-[#F2EDE8] sm:text-5xl">
+            {siteConfig.sagasHeadline || 'Die Sagas'}
           </h2>
+          {siteConfig.sagasSubtitle && (
+            <p className="mt-2 text-sm text-[#F2EDE8]/65">{siteConfig.sagasSubtitle}</p>
+          )}
         </div>
 
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          <button
-            type="button"
-            onClick={() => onNavigatePage('untergrundreich-bad-voslau')}
-            className="aap-top-accent aap-shadow-panel group rounded-2xl bg-[#131110]/75 p-7 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C4170A]/40 hover:bg-[#161312] cursor-pointer"
-          >
-            <h3 className="font-display italic text-2xl font-semibold text-[#F2EDE8]">
-              Bad Vöslau Saga
-            </h3>
-            <p className="mt-3 text-sm leading-relaxed text-[#F2EDE8]/65">
-              Der zentrale Kern des AAP-Universums. Erzählt die Geschichte des Untergrundreichs Bad Vöslau mit Anderson, Rodriguez Sanchez, Roy Eastman Codec und Heinz Rüdiger.
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigatePage('magiefarben')}
-            className="aap-top-accent aap-shadow-panel group rounded-2xl bg-[#131110]/75 p-7 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C4170A]/40 hover:bg-[#161312] cursor-pointer"
-          >
-            <h3 className="font-display italic text-2xl font-semibold text-[#F2EDE8]">
-              Falling Worlds Saga
-            </h3>
-            <p className="mt-3 text-sm leading-relaxed text-[#F2EDE8]/65">
-              Die mythologischen, übernatürlichen und philosophischen Aspekte rund um Magiesysteme, die Sieben Räume, Seelenverwalter, Dämonen und Cherubim.
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigatePage('jason-black')}
-            className="aap-top-accent aap-shadow-panel group rounded-2xl bg-[#131110]/75 p-7 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C4170A]/40 hover:bg-[#161312] cursor-pointer"
-          >
-            <h3 className="font-display italic text-2xl font-semibold text-[#F2EDE8]">
-              Jason Black Saga
-            </h3>
-            <p className="mt-3 text-sm leading-relaxed text-[#F2EDE8]/65">
-              Eng mit der Bad Vöslau Saga verbunden, erzählt die Ereignisse aus Sicht von Jason Black und seines geheimnisvollen Koffers.
-            </p>
-          </button>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+          {sagas.map((saga) => (
+            <button
+              key={saga.id}
+              type="button"
+              onClick={() => onNavigatePage(saga.targetSlug, saga.title)}
+              className="aap-top-accent aap-shadow-panel group flex flex-col justify-between rounded-2xl bg-[#131110]/85 p-6 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C4170A]/45 hover:bg-[#161312] cursor-pointer"
+            >
+              <div>
+                <span className="text-[11px] font-bold tracking-[0.2em] uppercase text-[#5CD62E]">
+                  {saga.number} · {saga.subtitle}
+                </span>
+                <h3 className="mt-2 font-display text-2xl font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
+                  {saga.title}
+                </h3>
+                <p className="mt-3 text-sm leading-relaxed text-[#F2EDE8]/70">
+                  {saga.summary}
+                </p>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-1.5 border-t border-black/80 pt-3">
+                {saga.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded-md bg-[#0A0908] px-2 py-0.5 text-[10px] font-medium text-[#F2EDE8]/65"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            </button>
+          ))}
         </div>
       </section>
 
@@ -1062,10 +893,10 @@ export function FrontPageView({
               <p className="text-xs font-semibold tracking-[0.18em] uppercase text-[#4AB91E]">
                 Archiv-Spotlight · {spotlightPage.subtitle || 'Empfohlener Artikel'}
               </p>
-              <h2 className="mt-2 font-display italic text-3xl font-semibold text-[#F2EDE8]">
+              <h2 className="mt-2 font-display text-3xl font-semibold text-[#F2EDE8]">
                 {spotlightPage.title}
               </h2>
-              <p className="mt-2.5 text-sm leading-relaxed text-[#F2EDE8]/68">
+              <p className="mt-2.5 text-sm leading-relaxed text-[#F2EDE8]/72">
                 {spotlightPage.summary}
               </p>
             </div>
@@ -1075,7 +906,7 @@ export function FrontPageView({
                 <div className="aap-shadow-inset aspect-[3/4] overflow-hidden rounded-xl bg-[#0A0908]">
                   <img
                     src={withBasePath('/temp/temp-rodriguez-haupt.svg')}
-                    alt="Rodriguez Sanchez — GP Tower"
+                    alt="Rodriguez Sanchez - GP Tower"
                     referrerPolicy="no-referrer"
                     className="h-full w-full object-cover"
                   />
@@ -1083,7 +914,7 @@ export function FrontPageView({
                 <div className="aap-shadow-inset aspect-[3/4] overflow-hidden rounded-xl bg-[#0A0908]">
                   <img
                     src={withBasePath('/temp/temp-rodriguez-ura.svg')}
-                    alt="Rodriguez Sanchez — URA"
+                    alt="Rodriguez Sanchez - URA"
                     referrerPolicy="no-referrer"
                     className="h-full w-full object-cover"
                   />
@@ -1101,7 +932,7 @@ export function FrontPageView({
             )}
 
             <div className="mt-6 flex items-center justify-between border-t border-black/80 pt-4 text-xs">
-              <span className="text-[#F2EDE8]/50">
+              <span className="text-[#F2EDE8]/55">
                 {spotlightPage.categories.join(' · ') || 'Kanon-Artikel'}
               </span>
               <button
@@ -1124,11 +955,11 @@ export function FrontPageView({
             >
               <div className="flex items-center justify-between text-xs text-[#F2EDE8]/60">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-[#F0715E]">
-                  <MapPin className="h-3.5 w-3.5" /> Interaktive Karte
+                  <MapPin className="h-3.5 w-3.5" /> Interaktive Weltkarte (Oberwelt &amp; Unterwelt)
                 </span>
                 <span className="tabular-nums">{hotspotMap.spots.length} Hotspots</span>
               </div>
-              <h3 className="mt-2 font-display italic text-xl font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
+              <h3 className="mt-2 font-display text-xl font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
                 {hotspotMap.title}
               </h3>
               <div className="aap-shadow-inset mt-3 aspect-[16/9] overflow-hidden rounded-xl bg-[#0A0908]">
@@ -1149,10 +980,10 @@ export function FrontPageView({
               className="aap-shadow-panel rounded-2xl bg-[#131110] p-5 text-left transition-colors hover:border-[#4AB91E]/50 cursor-pointer"
             >
               <Network className="h-5 w-5 text-[#4AB91E]" />
-              <h3 className="mt-3 font-display italic text-lg font-semibold text-[#F2EDE8]">
+              <h3 className="mt-3 font-display text-lg font-semibold text-[#F2EDE8]">
                 Lore Overview Graph
               </h3>
-              <p className="mt-1 text-xs leading-relaxed text-[#F2EDE8]/60">
+              <p className="mt-1 text-xs leading-relaxed text-[#F2EDE8]/65">
                 Beziehungen zwischen Figuren, Orten und Relikten erkunden.
               </p>
             </button>
@@ -1162,13 +993,13 @@ export function FrontPageView({
               onClick={() => onNavigateView('articles')}
               className="aap-shadow-panel rounded-2xl bg-[#131110] p-5 text-left transition-colors hover:border-[#C4170A]/50 cursor-pointer"
             >
-              <span className="grad-text font-display italic text-2xl font-bold tabular-nums">
+              <span className="grad-text font-display text-2xl font-bold tabular-nums">
                 {pages.length}
               </span>
-              <h3 className="mt-2 font-display italic text-lg font-semibold text-[#F2EDE8]">
+              <h3 className="mt-2 font-display text-lg font-semibold text-[#F2EDE8]">
                 Alle Artikel &amp; Verzeichnis
               </h3>
-              <p className="mt-1 text-xs leading-relaxed text-[#F2EDE8]/60">
+              <p className="mt-1 text-xs leading-relaxed text-[#F2EDE8]/65">
                 Komplettes Wiki-Verzeichnis nach Typ &amp; Status filtern.
               </p>
             </button>
@@ -1176,15 +1007,15 @@ export function FrontPageView({
         </div>
       </section>
 
-      {/* 6B. FANDOM PORTAL: WICHTIGE ARTIKEL */}
+      {/* 6B. PORTAL: WICHTIGE ARTIKEL */}
       <section className="aap-shadow-panel space-y-6 rounded-2xl bg-[#131110]/85 p-6 sm:p-8">
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-black/80 pb-4">
           <div>
             <p className="text-xs font-semibold tracking-[0.2em] uppercase text-[#5CD62E]">
-              Offizielles AAP-Kanon-Portal
+              {siteConfig.featuredKicker || 'Einstiegspunkte'}
             </p>
-            <h2 className="mt-1 font-display italic text-3xl font-semibold text-[#F2EDE8]">
-              Wichtige Artikel im Wiki
+            <h2 className="mt-1 font-display text-3xl font-semibold text-[#F2EDE8]">
+              {siteConfig.featuredHeadline || 'Wichtige Artikel im Wiki'}
             </h2>
           </div>
           <button
@@ -1214,10 +1045,10 @@ export function FrontPageView({
                 />
               </div>
               <div className="p-3">
-                <span className="block truncate font-display italic text-base font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
+                <span className="block truncate font-display text-base font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
                   {item.title}
                 </span>
-                <span className="mt-0.5 block truncate text-[11px] text-[#F2EDE8]/50">
+                <span className="mt-0.5 block truncate text-[11px] text-[#F2EDE8]/55">
                   {item.categories[0] || item.pageType}
                 </span>
               </div>
@@ -1230,10 +1061,10 @@ export function FrontPageView({
       <section className="grid grid-cols-1 gap-8 border-t border-black/80 pt-10 lg:grid-cols-[1.2fr_1fr]">
         <div className="space-y-4">
           <p className="grad-text inline-block text-xs font-semibold tracking-[0.2em] uppercase">
-            Kategorien &amp; Kanäle
+            Kategorien &amp; Leitspruch
           </p>
-          <p className="font-display italic text-2xl leading-relaxed text-[#F2EDE8]/85">
-            „Eine kleine österreichische Gruppe, aber mit vielen Ideen und vor allem mit viel Bock.“
+          <p className="font-display text-2xl leading-relaxed text-[#F2EDE8]/88">
+            „{siteConfig.quoteText || DEFAULT_SITE_CONFIG.quoteText}“
           </p>
           <div className="flex flex-wrap gap-x-5 gap-y-2 pt-2 text-sm">
             {categories.map((c) => (
@@ -1250,23 +1081,23 @@ export function FrontPageView({
         </div>
 
         <div className="aap-shadow-panel rounded-2xl bg-[#131110] p-6">
-          <h3 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
-            Offizielle Profile &amp; Plattformen
+          <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
+            {siteConfig.channelsHeadline || 'Offizielle Profile & Plattformen'}
           </h3>
           <ul className="mt-4 divide-y divide-black/80 text-sm">
-            {OFFICIAL_CHANNELS.map((ch) => (
-              <li key={ch.name} className="py-2.5">
+            {officialChannels.map((ch) => (
+              <li key={ch.id} className="py-2.5">
                 <a
-                  href={ch.href}
+                  href={ch.url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="group flex items-center justify-between gap-3"
                 >
                   <div>
                     <span className="font-medium text-[#F2EDE8] group-hover:text-[#5CD62E]">
-                      {ch.name}
+                      {ch.platform} · {ch.handle}
                     </span>
-                    <p className="text-xs text-[#F2EDE8]/50">{ch.platform}</p>
+                    <p className="text-xs text-[#F2EDE8]/55">{ch.description}</p>
                   </div>
                   <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#F2EDE8]/40 group-hover:text-[#5CD62E]" />
                 </a>

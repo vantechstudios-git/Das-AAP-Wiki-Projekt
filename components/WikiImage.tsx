@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { ImageAspectRatio, ImageFitMode } from '@/types/wiki';
 import { withBasePath } from '@/lib/assets';
 import { ImageOff, Maximize2, X } from 'lucide-react';
 
@@ -10,8 +11,20 @@ interface WikiImageProps {
   caption?: string;
   className?: string;
   aspectClass?: string;
+  aspectRatio?: ImageAspectRatio;
+  customHeightPx?: number;
+  fitMode?: ImageFitMode;
+  noBackground?: boolean;
+  hideCaption?: boolean;
   enableLightbox?: boolean;
 }
+
+const ASPECT_CLASS_MAP: Record<Exclude<ImageAspectRatio, 'auto' | 'custom'>, string> = {
+  '1:1': 'aspect-square',
+  '4:3': 'aspect-[4/3]',
+  '16:9': 'aspect-[16/9]',
+  '3:4': 'aspect-[3/4]',
+};
 
 export function WikiImage({
   src,
@@ -19,16 +32,42 @@ export function WikiImage({
   caption,
   className = '',
   aspectClass = 'aspect-[3/4]',
+  aspectRatio,
+  customHeightPx,
+  fitMode = 'cover',
+  noBackground = false,
+  hideCaption = false,
   enableLightbox = true,
 }: WikiImageProps) {
   const [failed, setFailed] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
+  const isAutoAspect = aspectRatio === 'auto';
+  const isCustomAspect = aspectRatio === 'custom' && (customHeightPx || 0) > 0;
+  const resolvedAspectClass =
+    aspectRatio && aspectRatio !== 'auto' && aspectRatio !== 'custom'
+      ? ASPECT_CLASS_MAP[aspectRatio]
+      : isAutoAspect || isCustomAspect
+      ? ''
+      : aspectClass;
+
+  const containerStyle: React.CSSProperties | undefined = isCustomAspect
+    ? { height: `${customHeightPx}px` }
+    : undefined;
+
+  const objectFitClass =
+    fitMode === 'contain' || isAutoAspect ? 'object-contain' : 'object-cover';
+
   return (
     <>
       <figure className={`group ${className}`}>
         <div
-          className={`aap-shadow-panel relative overflow-hidden rounded-xl bg-[#131110] ${aspectClass}`}
+          style={containerStyle}
+          className={`relative overflow-hidden rounded-xl ${resolvedAspectClass} ${
+            noBackground
+              ? 'bg-transparent border-0 shadow-none'
+              : 'aap-shadow-panel bg-[#131110]'
+          }`}
         >
           {!failed && src ? (
             <>
@@ -37,7 +76,9 @@ export function WikiImage({
                 alt={alt}
                 referrerPolicy="no-referrer"
                 onError={() => setFailed(true)}
-                className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                className={`${
+                  isAutoAspect ? 'h-auto w-full' : 'h-full w-full'
+                } ${objectFitClass} transition-transform duration-300 group-hover:scale-[1.03]`}
               />
               {enableLightbox && (
                 <button
@@ -52,17 +93,17 @@ export function WikiImage({
               )}
             </>
           ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#171411] via-[#131110] to-[#0A0908] p-6 text-center">
+            <div className="flex min-h-[160px] h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#171411] via-[#131110] to-[#0A0908] p-6 text-center">
               <ImageOff className="mb-2 h-6 w-6 text-[#F2EDE8]/45" />
-              <span className="font-display italic text-lg font-semibold text-[#F2EDE8]">
+              <span className="font-display text-lg font-semibold text-[#F2EDE8]">
                 {alt}
               </span>
               <span className="mt-1 text-xs text-[#F2EDE8]/50">Archiv-Medium</span>
             </div>
           )}
         </div>
-        {caption && (
-          <figcaption className="mt-2 font-display italic text-xs text-[#F2EDE8]/65">
+        {!hideCaption && caption && (
+          <figcaption className="mt-2 font-display text-xs opacity-70">
             {caption}
           </figcaption>
         )}
@@ -94,8 +135,8 @@ export function WikiImage({
               referrerPolicy="no-referrer"
               className="max-h-[78vh] w-auto max-w-full rounded-lg object-contain"
             />
-            {caption && (
-              <p className="mt-2.5 text-center font-display italic text-sm text-[#F2EDE8]/80">
+            {!hideCaption && caption && (
+              <p className="mt-2.5 text-center font-display text-sm text-[#F2EDE8]/80">
                 {caption}
               </p>
             )}

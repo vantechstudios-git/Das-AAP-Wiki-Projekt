@@ -4,7 +4,7 @@ import path from 'node:path';
 import { SEED_WIKI_DATA } from '@/lib/seed-data';
 import { resolveSiteConfig } from '@/lib/site-config';
 import { MediaAsset, MediaAssetCategory, SEED_MEDIA_ASSETS } from '@/types/media';
-import { WikiDatabase } from '@/types/wiki';
+import { HotspotMap, WikiDatabase, WikiPage } from '@/types/wiki';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const WIKI_DB_PATH = path.resolve(DATA_DIR, 'wiki-db.json');
@@ -64,16 +64,71 @@ function ensureDirectories(): void {
   }
 }
 
+const DEFAULT_OVERWORLD_MAP: HotspotMap = {
+  id: 'map-oberwelt',
+  title: 'Oberwelt - Bad Vöslau & Umgebung',
+  description:
+    'Die oberirdischen Schauplätze rund um Bad Vöslau, Wien und die angrenzenden Schicksalsorte des AAP-Universums.',
+  imageUrl: '/temp/temp-aap-hero.svg',
+  realm: 'overworld',
+  spots: [
+    {
+      id: 'spot-over-flexer',
+      x: 34,
+      y: 44,
+      label: 'Bad Vöslau Kurpark & Straßen',
+      summary: 'Schauplatz zahlreicher Auseinandersetzungen rund um Der Flexer und Lu Yeet.',
+      targetSlug: 'der-flexer',
+      kind: 'Oberwelt-Zone',
+    },
+    {
+      id: 'spot-over-schwitzer',
+      x: 68,
+      y: 36,
+      label: 'Grenze zum Schwitzerreich',
+      summary: 'Übergangszone in den satirisch-epischen Außenbezirk der AAP-Welt.',
+      targetSlug: 'schwitzerreich',
+      kind: 'Gebiet',
+    },
+  ],
+  updatedAt: '2026-12-01T12:00:00Z',
+};
+
+function ensureRealmMaps(maps: HotspotMap[]): HotspotMap[] {
+  const normalized = maps.map((m) => ({
+    ...m,
+    realm:
+      m.realm ||
+      (m.id.includes('oberwelt') || m.title.toLowerCase().includes('oberwelt')
+        ? ('overworld' as const)
+        : ('underworld' as const)),
+  }));
+
+  const hasOverworld = normalized.some((m) => m.realm === 'overworld');
+  const hasUnderworld = normalized.some((m) => m.realm === 'underworld');
+
+  const result: HotspotMap[] = [...normalized];
+  if (!hasOverworld) {
+    result.unshift(DEFAULT_OVERWORLD_MAP);
+  }
+  if (!hasUnderworld && SEED_WIKI_DATA.hotspotMaps[0]) {
+    result.push({ ...SEED_WIKI_DATA.hotspotMaps[0], realm: 'underworld' });
+  }
+  return result;
+}
+
 function normalizeDatabase(rawDb: WikiDatabase): WikiDatabase {
+  const baseMaps = Array.isArray(rawDb.hotspotMaps)
+    ? rawDb.hotspotMaps
+    : SEED_WIKI_DATA.hotspotMaps;
+
   return {
     ...rawDb,
     pages: Array.isArray(rawDb.pages) ? rawDb.pages : SEED_WIKI_DATA.pages,
     categories: Array.isArray(rawDb.categories)
       ? rawDb.categories
       : SEED_WIKI_DATA.categories,
-    hotspotMaps: Array.isArray(rawDb.hotspotMaps)
-      ? rawDb.hotspotMaps
-      : SEED_WIKI_DATA.hotspotMaps,
+    hotspotMaps: ensureRealmMaps(baseMaps),
     relations: Array.isArray(rawDb.relations)
       ? rawDb.relations
       : SEED_WIKI_DATA.relations,
@@ -132,6 +187,51 @@ export function saveServerWikiDatabase(nextDb: WikiDatabase): WikiDatabase {
   return normalized;
 }
 
+export function togglePageFlame(input: {
+  slug: string;
+  voterKey: string;
+}): { ok: true; slug: string; flames: number; flamedBy: string[]; hasFlamed: boolean } | { ok: false; statusCode: number; error: string } {
+  const db = loadServerWikiDatabase();
+  const idx = db.pages.findIndex((p) => p.slug === input.slug);
+  if (idx === -1) {
+    return { ok: false, statusCode: 404, error: 'Wiki-Seite nicht gefunden.' };
+  }
+
+  const page = db.pages[idx];
+  const currentFlamedBy = Array.isArray(page.flamedBy) ? [...page.flamedBy] : [];
+  const existingIdx = currentFlamedBy.indexOf(input.voterKey);
+  let nextFlames = typeof page.flames === 'number' ? page.flames : 0;
+  let hasFlamed = false;
+
+  if (existingIdx >= 0) {
+    currentFlamedBy.splice(existingIdx, 1);
+    nextFlames = Math.max(0, nextFlames - 1);
+    hasFlamed = false;
+  } else {
+    currentFlamedBy.push(input.voterKey);
+    nextFlames += 1;
+    hasFlamed = true;
+  }
+
+  const updatedPage: WikiPage = {
+    ...page,
+    flames: nextFlames,
+    flamedBy: currentFlamedBy,
+  };
+
+  const nextPages = [...db.pages];
+  nextPages[idx] = updatedPage;
+  saveServerWikiDatabase({ ...db, pages: nextPages });
+
+  return {
+    ok: true,
+    slug: input.slug,
+    flames: nextFlames,
+    flamedBy: currentFlamedBy,
+    hasFlamed,
+  };
+}
+
 export function loadPhysicalMediaIndex(): MediaAsset[] {
   if (globalWikiState.__aapMediaIndexCache) {
     return globalWikiState.__aapMediaIndexCache;
@@ -143,8 +243,17 @@ export function loadPhysicalMediaIndex(): MediaAsset[] {
       const raw = fs.readFileSync(safePath, 'utf8');
       const parsed = JSON.parse(raw) as MediaAsset[];
       if (Array.isArray(parsed)) {
-        globalWikiState.__aapMediaIndexCache = parsed;
-        return parsed;
+        globalWikiState.__aapMediaIndexCache = parsed.map((item) => ({
+          ...item,
+          sourceType:
+            item.sourceType ||
+            (item.isPlaceholder
+              ? 'temp'
+              : item.url.startsWith('http://') || item.url.startsWith('https://')
+                ? 'link'
+                : 'upload'),
+        }));
+        return globalWikiState.__aapMediaIndexCache;
       }
     }
   } catch {
@@ -177,7 +286,16 @@ function savePhysicalMediaIndex(items: MediaAsset[]): void {
 export function listAllMediaAssets(): MediaAsset[] {
   const physical = loadPhysicalMediaIndex();
   const physicalIds = new Set(physical.map((m) => m.id));
-  return [...physical, ...SEED_MEDIA_ASSETS.filter((m) => !physicalIds.has(m.id))];
+  const replacedTempUrls = new Set(
+    physical.flatMap((m) => (m.tags || []).filter((t) => t.startsWith('replaces:')).map((t) => t.slice(9)))
+  );
+  const seedItems: MediaAsset[] = SEED_MEDIA_ASSETS.filter(
+    (m) => !physicalIds.has(m.id) && !replacedTempUrls.has(m.url)
+  ).map((m) => ({
+    ...m,
+    sourceType: 'temp',
+  }));
+  return [...physical, ...seedItems];
 }
 
 function sanitizeBaseName(name: string): string {
@@ -199,6 +317,7 @@ export function savePhysicalImageUpload(input: {
   caption?: string;
   category: MediaAssetCategory;
   uploadedBy: string;
+  extraTags?: string[];
 }): { ok: true; asset: MediaAsset } | { ok: false; statusCode: number; error: string } {
   const ext = MIME_EXTENSION_MAP[input.mimeType.toLowerCase()];
   if (!ext) {
@@ -251,8 +370,9 @@ export function savePhysicalImageUpload(input: {
     uploadedAt: new Date().toISOString(),
     fileSizeBytes: buffer.length,
     isPlaceholder: false,
+    sourceType: 'upload',
     category: input.category || 'misc',
-    tags: ['Lokal/Server gespeichert'],
+    tags: ['Lokal/Server gespeichert', ...(input.extraTags || [])],
   };
 
   const current = loadPhysicalMediaIndex();
@@ -260,12 +380,124 @@ export function savePhysicalImageUpload(input: {
   return { ok: true, asset };
 }
 
+export function registerExternalMediaLink(input: {
+  url: string;
+  title: string;
+  caption?: string;
+  category: MediaAssetCategory;
+  uploadedBy: string;
+}): { ok: true; asset: MediaAsset } | { ok: false; statusCode: number; error: string } {
+  const rawUrl = input.url.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return { ok: false, statusCode: 400, error: 'Bitte eine gültige http(s)-Bild-URL angeben.' };
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return { ok: false, statusCode: 400, error: 'Nur http:// oder https:// Bild-Links sind erlaubt.' };
+  }
+
+  const hostname = parsed.hostname.toLowerCase();
+  if (
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '::1' ||
+    hostname.startsWith('169.254.') ||
+    hostname.startsWith('10.') ||
+    hostname.startsWith('192.168.')
+  ) {
+    return { ok: false, statusCode: 400, error: 'Interne Netzwerk-URLs sind nicht zulässig.' };
+  }
+
+  const current = loadPhysicalMediaIndex();
+  const existing = current.find((m) => m.url === rawUrl);
+  if (existing) {
+    return { ok: true, asset: existing };
+  }
+
+  const asset: MediaAsset = {
+    id: `media-link-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+    filename: sanitizeBaseName(parsed.pathname.split('/').pop() || input.title || 'link-image'),
+    url: rawUrl,
+    title: input.title.trim() || parsed.hostname,
+    caption: input.caption?.trim() || undefined,
+    uploadedBy: input.uploadedBy || 'Admin',
+    uploadedAt: new Date().toISOString(),
+    isPlaceholder: false,
+    sourceType: 'link',
+    category: input.category || 'misc',
+    tags: ['Externer Link'],
+  };
+
+  savePhysicalMediaIndex([asset, ...current]);
+  return { ok: true, asset };
+}
+
+export function replaceImageUrlAcrossDatabase(oldUrl: string, newUrl: string): WikiDatabase {
+  const db = loadServerWikiDatabase();
+  const nextPages = db.pages.map((page) => ({
+    ...page,
+    featuredImage: page.featuredImage === oldUrl ? newUrl : page.featuredImage,
+    background:
+      page.background?.imageUrl === oldUrl
+        ? { ...page.background, imageUrl: newUrl }
+        : page.background,
+    blocks: page.blocks.map((block) => {
+      if (block.type === 'image' && block.url === oldUrl) {
+        return { ...block, url: newUrl };
+      }
+      if (block.type === 'infobox') {
+        return {
+          ...block,
+          tabs: block.tabs.map((t) => (t.imageUrl === oldUrl ? { ...t, imageUrl: newUrl } : t)),
+        };
+      }
+      if (block.type === 'gallery') {
+        return {
+          ...block,
+          items: block.items.map((item) => (item.url === oldUrl ? { ...item, url: newUrl } : item)),
+        };
+      }
+      if (block.type === 'hotspot_map' && block.customMap?.imageUrl === oldUrl) {
+        return {
+          ...block,
+          customMap: { ...block.customMap, imageUrl: newUrl },
+        };
+      }
+      return block;
+    }),
+  }));
+
+  const nextMaps = db.hotspotMaps.map((m) =>
+    m.imageUrl === oldUrl ? { ...m, imageUrl: newUrl, updatedAt: new Date().toISOString() } : m
+  );
+
+  const nextSiteConfig = db.siteConfig
+    ? {
+        ...db.siteConfig,
+        heroBackdropUrl:
+          db.siteConfig.heroBackdropUrl === oldUrl ? newUrl : db.siteConfig.heroBackdropUrl,
+        ringWorks: db.siteConfig.ringWorks?.map((w) =>
+          w.image === oldUrl ? { ...w, image: newUrl } : w
+        ),
+      }
+    : undefined;
+
+  return saveServerWikiDatabase({
+    ...db,
+    pages: nextPages,
+    hotspotMaps: nextMaps,
+    siteConfig: nextSiteConfig,
+  });
+}
+
 export function deletePhysicalMediaAsset(assetId: string): boolean {
   const current = loadPhysicalMediaIndex();
   const target = current.find((m) => m.id === assetId);
   if (!target) return false;
 
-  if (target.filename && /^[a-zA-Z0-9._-]+$/.test(target.filename)) {
+  if (target.sourceType !== 'link' && target.filename && /^[a-zA-Z0-9._-]+$/.test(target.filename)) {
     try {
       const filePath = assertInsideDir(
         path.resolve(UPLOADS_DIR, target.filename),

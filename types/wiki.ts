@@ -11,6 +11,7 @@ export interface InfoboxField {
   id: string;
   key: string;
   value: string;
+  isDivider?: boolean;
 }
 
 export interface GalleryItem {
@@ -35,6 +36,7 @@ export interface TimelineEntry {
   title: string;
   detail: string;
   linkSlug?: string;
+  accentColor?: string;
 }
 
 export interface SectionTabItem {
@@ -44,6 +46,25 @@ export interface SectionTabItem {
   body: string;
 }
 
+export interface CustomGraphNode {
+  id: string;
+  label: string;
+  color: string;
+  linkSlug?: string;
+  x?: number;
+  y?: number;
+  note?: string;
+}
+
+export interface CustomGraphEdge {
+  id: string;
+  sourceId: string;
+  targetId: string;
+  label: string;
+  color?: string;
+  dashed?: boolean;
+}
+
 export interface WikiPageColorScheme {
   enabled: boolean;
   presetId?: string;
@@ -51,13 +72,20 @@ export interface WikiPageColorScheme {
   surfaceColor: string;
   accentPrimary: string;
   accentSecondary: string;
+  panelBorderColor?: string;
+  textColor?: string;
+  linkColor?: string;
+  missingLinkColor?: string;
 }
+
+export type ImageFitMode = 'cover' | 'contain';
+export type ImageAspectRatio = 'auto' | '1:1' | '4:3' | '16:9' | '3:4' | 'custom';
 
 export type WikiBlock =
   | {
       id: string;
       type: 'heading';
-      level: 2 | 3;
+      level: 1 | 2 | 3 | 4;
       text: string;
     }
   | {
@@ -86,6 +114,11 @@ export type WikiBlock =
       align: 'left' | 'right' | 'center' | 'wide';
       widthPx?: number;
       wrapText?: boolean;
+      fitMode?: ImageFitMode;
+      noBackground?: boolean;
+      hideCaption?: boolean;
+      aspectRatio?: ImageAspectRatio;
+      customHeightPx?: number;
     }
   | {
       id: string;
@@ -93,6 +126,7 @@ export type WikiBlock =
       kind: 'summary' | 'note' | 'lore';
       title: string;
       text: string;
+      collapsedByDefault?: boolean;
     }
   | {
       id: string;
@@ -121,6 +155,8 @@ export type WikiBlock =
       type: 'hotspot_map';
       mapId: string;
       title?: string;
+      mapMode?: 'global' | 'custom';
+      customMap?: HotspotMap;
     }
   | {
       id: string;
@@ -132,6 +168,7 @@ export type WikiBlock =
       id: string;
       type: 'timeline';
       title?: string;
+      layout?: 'vertical' | 'compact';
       entries: TimelineEntry[];
     }
   | {
@@ -139,12 +176,38 @@ export type WikiBlock =
       type: 'tabs';
       title?: string;
       tabs: SectionTabItem[];
+    }
+  | {
+      id: string;
+      type: 'lore_graph';
+      title?: string;
+      heightPx?: number;
+      nodes: CustomGraphNode[];
+      edges: CustomGraphEdge[];
     };
+
+export type BackgroundGradientVariant =
+  | 'radial-aura'
+  | 'diagonal-split'
+  | 'conic-vortex'
+  | 'mesh-duo'
+  | 'aurora-waves'
+  | 'duotone-horizon';
+
+export type BackgroundPatternType =
+  | 'none'
+  | 'dots'
+  | 'grid'
+  | 'diagonal-stripes'
+  | 'hex';
 
 export interface WikiPageBackground {
   mode: 'default' | 'gradient' | 'image';
   color?: string;
   secondaryColor?: string;
+  gradientVariant?: BackgroundGradientVariant;
+  pattern?: BackgroundPatternType;
+  patternOpacity?: number;
   imageUrl?: string;
   overlayOpacity?: number;
   blur?: boolean;
@@ -176,6 +239,7 @@ export interface WikiPage {
   background?: WikiPageBackground;
   colorScheme?: WikiPageColorScheme;
   flames?: number;
+  flamedBy?: string[];
   status: 'published' | 'draft';
   blocks: WikiBlock[];
   updatedAt: string;
@@ -204,6 +268,7 @@ export interface HotspotMap {
   title: string;
   description: string;
   imageUrl: string;
+  realm?: 'overworld' | 'underworld';
   spots: HotspotSpot[];
   updatedAt: string;
 }
@@ -271,6 +336,35 @@ export interface CrystalPortalNode {
   targetValue: string;
 }
 
+export interface SiteSagaItem {
+  id: string;
+  number: string;
+  title: string;
+  subtitle: string;
+  summary: string;
+  tags: string[];
+  targetSlug: string;
+}
+
+export interface SiteRingWorkItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  category: string;
+  image: string;
+  badge: string;
+  slug: string;
+}
+
+export interface SiteChannelItem {
+  id: string;
+  platform: string;
+  handle: string;
+  description: string;
+  url: string;
+  accent: string;
+}
+
 export interface SiteConfig {
   heroKicker: string;
   heroHeadline: string;
@@ -283,6 +377,29 @@ export interface SiteConfig {
   spotlightSlug: string;
   crystals: CrystalPortalNode[];
   headerNav: HeaderNavDropdown[];
+  aboutKicker?: string;
+  aboutHeadline?: string;
+  aboutParagraphs?: string[];
+  universeKicker?: string;
+  universeHeadline?: string;
+  universeParagraphs?: string[];
+  universeStats?: { id: string; value: string; label: string }[];
+  sagasKicker?: string;
+  sagasHeadline?: string;
+  sagasSubtitle?: string;
+  sagas?: SiteSagaItem[];
+  ringKicker?: string;
+  ringHeadline?: string;
+  ringSubtitle?: string;
+  ringWorks?: SiteRingWorkItem[];
+  featuredKicker?: string;
+  featuredHeadline?: string;
+  featuredIntro?: string;
+  quoteText?: string;
+  channelsKicker?: string;
+  channelsHeadline?: string;
+  channelsSubtitle?: string;
+  officialChannels?: SiteChannelItem[];
 }
 
 export interface WikiDatabase {

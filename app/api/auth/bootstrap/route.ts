@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { bootstrapFirstAdminAccount } from '@/lib/server/auth-store';
+import { bootstrapFirstAdminAccount, buildSessionCookieHeader } from '@/lib/server/auth-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: result.error }, { status: result.statusCode });
     }
 
-    return NextResponse.json(
+    const res = NextResponse.json(
       {
         token: result.token,
         user: result.user,
@@ -29,6 +29,8 @@ export async function POST(req: NextRequest) {
       },
       { headers: { 'Cache-Control': 'no-store' } }
     );
+    res.headers.append('Set-Cookie', buildSessionCookieHeader(req, result.token));
+    return res;
   } catch {
     return NextResponse.json(
       { error: 'Ungültige Anfrage bei der Erst-Einrichtung.' },

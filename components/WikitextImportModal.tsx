@@ -10,18 +10,30 @@ interface WikitextImportModalProps {
   onClose: () => void;
 }
 
-const SAMPLE_FANDOM_CODE = `{{Infobox_Charakter|Name=Kommandant Nix|Alias=Der Eiserne Wächter|Zugehörigkeit=[[Untergrundreich Bad Vöslau]]|Beruf=Kommandant der [[Elite-Soldaten|ES]]|Geburtsort=GP City|Spezies=Mensch|Geschlecht=Männlich|Bild=temp-aap-hero.svg|Bildunterschrift=Im Einsatz in Bad Vöslau}}
+const SAMPLE_FANDOM_CODE = `{{Infobox_Charakter|Name=Lu Yeet|Alias=Depri Yeet (von Heinz),
+Generalsekretär Yeet (SKB),
+L.Y. (Projekt Loros Y)|Verwandte=Niemand
+(Genetische Übereinstimmungen mit Loros von Pitten)|Zugehörigkeit=[[Horny Heinz Cooperation]] / Y-Fraktion / [[Untergrundreich Bad Vöslau|Bad Vöslau]]|Beruf=Auftragsmörder / Staatssekretär|Spezies=Magier, Mensch|Geschlecht=Männlich|Bild=<tabber>
+In Film=[[Datei:LuY22.png]]|-|
+In Konzept=[[Datei:LuYAnime.png]]|-|
+</tabber>}}
 
-== Spoilerfrei ==
-Kommandant Nix befehligt die Elite-Soldaten des [[Untergrundreich Bad Vöslau]] und ist bekannt für sein unerbittliches Temperament. Nur [[Rodriguez Sanchez]] vermag ihn im Zorn zu beruhigen.
+Lu Yeet ist ein zentraler Akteur verschiedener Handlungsstränge und Verwalter der [[Horny Heinz Cooperation]].
 
-=== Erscheinungsbild ===
-Schwere Obsidian-Rüstung mit karmesinroten Rangabzeichen.
+== Lu Yeet ==
 
-== Spoilerwarnung ==
+<div class="mw-collapsible mw-collapsed" data-expandtext="Zusammenfassung anzeigen" data-collapsetext="Zusammenfassung ausblenden" style="margin-top:10px;">
+<div style="background:#5c0000; padding:10px; border-radius:5px; border:1px solid #3a0000; color:white;">
+<span style="color:white;">'''Zusammenfassung:''' Vor seinem 14. Lebensjahr ist Lu Yeets Erinnerung vollständig entfallen. Später traf er über Karl Andson auf Heinz Rüdiger und baute die Verwaltung der Horny Heinz Cooperation auf.</span>
 
-=== Geheime Akte ===
-Im Verborgenen bewacht Nix einen der tiefen Zugänge zur [[Ewige Bibliothek]].
+<span style="color:white;">Lu Yeet tritt in drei Outfits auf: '''Depri Yeet''', '''Mr. Yeeterson''' und '''Lu Yeet'''.</span>
+</div>
+</div>
+
+=== Fähigkeiten ===
+==== '''- Übernatürliche Reflexe''' ====
+* Erhöhte Reaktionsgeschwindigkeit
+* Taktische Analyse
 
 [[Kategorie:Hauptcharaktere]]
 [[Kategorie:Eigen]]`;
@@ -58,7 +70,7 @@ export function WikitextImportModal({
             <span className="block text-[11px] font-semibold tracking-[0.2em] uppercase text-[#4AB91E]">
               Fandom Migration
             </span>
-            <h2 className="mt-0.5 font-display italic text-2xl font-semibold text-[#F2EDE8]">
+            <h2 className="mt-0.5 font-display text-2xl font-semibold text-[#F2EDE8]">
               Wikitext in visuelle Blöcke umwandeln
             </h2>
           </div>
@@ -78,8 +90,10 @@ export function WikitextImportModal({
               Füge klassischen Fandom-Quelltext ein (inkl.{' '}
               <code className="text-[#5CD62E]">{'{{Infobox_Charakter}}'}</code>,{' '}
               <code className="text-[#5CD62E]">{'<tabber>'}</code>,{' '}
-              <code className="text-[#5CD62E]">{'== Spoilerwarnung =='}</code>,{' '}
-              <code className="text-[#5CD62E]">{'[[Links]]'}</code>). Der Parser wandelt alles automatisch in bearbeitbare Blöcke um.
+              <code className="text-[#5CD62E]">{'mw-collapsible'}</code>{' '}
+              Zusammenfassungen,{' '}
+              <code className="text-[#5CD62E]">{'= H1 =..==== H4 ===='}</code>,{' '}
+              <code className="text-[#5CD62E]">{'[[Datei:...]]'}</code>). Unbekannte Dateinamen werden automatisch mit Temp-Artworks verknüpft.
             </p>
             <button
               type="button"
@@ -87,7 +101,7 @@ export function WikitextImportModal({
               className="aap-shadow-control inline-flex items-center gap-1.5 rounded-full bg-[#131110] px-3.5 py-1.5 text-xs font-medium text-[#5CD62E] hover:border-[#4AB91E] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Beispiel laden</span>
+              <span>Lu Yeet Beispiel laden</span>
             </button>
           </div>
 
@@ -95,7 +109,7 @@ export function WikitextImportModal({
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
             rows={10}
-            placeholder="{{Infobox_Charakter|Name=...|...}}&#10;&#10;== Spoilerfrei ==&#10;Text mit [[WikiLink]]..."
+            placeholder="{{Infobox_Charakter|Name=...|...}}&#10;&#10;== Abschnitt ==&#10;<div class=&quot;mw-collapsible mw-collapsed&quot;>...</div>&#10;Text mit [[WikiLink]]..."
             className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] p-4 font-mono text-xs leading-relaxed text-[#F2EDE8] placeholder:text-[#F2EDE8]/30 focus:border-[#4AB91E] focus:outline-none"
           />
 
@@ -106,7 +120,7 @@ export function WikitextImportModal({
                   <FileCode2 className="h-4 w-4 text-[#4AB91E]" />
                   <span>
                     Erkannt: {preview.blocks.length} Blöcke
-                    {preview.title ? ` · Titel „${preview.title}“` : ''}
+                    {preview.title ? ` · Titel "${preview.title}"` : ''}
                   </span>
                 </div>
                 {preview.categories.length > 0 && (
@@ -127,6 +141,10 @@ export function WikitextImportModal({
                       ? `Infobox (${b.fields.length} Felder, ${b.tabs.length} Tabs)`
                       : b.type === 'heading'
                       ? `H${b.level}: ${b.text}`
+                      : b.type === 'callout'
+                      ? b.kind === 'summary'
+                        ? `Zusammenfassung (${b.collapsedByDefault ? 'eingeklappt' : 'offen'})`
+                        : `${b.title || 'Hinweisbox'}`
                       : b.type === 'spoiler'
                       ? 'Spoiler-Gate'
                       : b.type === 'gallery'
@@ -136,7 +154,7 @@ export function WikitextImportModal({
                       : b.type === 'quote'
                       ? 'Zitat'
                       : b.type === 'image'
-                      ? 'Bild'
+                      ? `Bild (${b.align})`
                       : 'Absatz'}
                   </span>
                 ))}

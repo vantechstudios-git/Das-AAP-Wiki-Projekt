@@ -100,7 +100,7 @@ export function CategoriesView({
             <p className="text-xs font-semibold tracking-[0.14em] uppercase text-[#F0715E]">
               Kategorie-Übersicht · <span className="tabular-nums">{matched.length} Einträge</span>
             </p>
-            <h1 className="mt-1 font-display italic text-4xl font-semibold text-[#F2EDE8] sm:text-5xl">
+            <h1 className="mt-1 font-display text-4xl font-semibold text-[#F2EDE8] sm:text-5xl">
               {activeCategory.name}
             </h1>
 
@@ -156,7 +156,7 @@ export function CategoriesView({
                 <p className="text-xs font-medium text-[#F2EDE8]/55">
                   {p.categories.join(' · ')}
                 </p>
-                <h2 className="mt-2 font-display italic text-2xl font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
+                <h2 className="mt-2 font-display text-2xl font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
                   {p.title}
                 </h2>
                 <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#F2EDE8]/65">
@@ -180,7 +180,7 @@ export function CategoriesView({
           <p className="grad-text inline-block text-xs font-semibold tracking-[0.2em] uppercase">
             Archiv-Systematik
           </p>
-          <h1 className="mt-1 font-display italic text-4xl font-semibold text-[#F2EDE8] sm:text-5xl">
+          <h1 className="mt-1 font-display text-4xl font-semibold text-[#F2EDE8] sm:text-5xl">
             Kategorien
           </h1>
         </div>
@@ -223,7 +223,7 @@ export function CategoriesView({
           className="aap-top-accent aap-shadow-panel space-y-4 rounded-2xl bg-[#0A0908] p-5"
         >
           <div className="flex items-center justify-between">
-            <h3 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
+            <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
               Neue Kategorie anlegen
             </h3>
             <button
@@ -275,7 +275,7 @@ export function CategoriesView({
                   </span>
                   <span className="tabular-nums font-medium">{count} Artikel</span>
                 </div>
-                <h2 className="mt-2 font-display italic text-2xl font-semibold text-[#F2EDE8]">
+                <h2 className="mt-2 font-display text-2xl font-semibold text-[#F2EDE8]">
                   {cat.name}
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-[#F2EDE8]/65">

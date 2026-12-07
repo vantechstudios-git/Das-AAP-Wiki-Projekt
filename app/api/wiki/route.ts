@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyBearerToken } from '@/lib/server/auth-store';
+import { isTrustedMutationRequest, verifyRequestAuth } from '@/lib/server/auth-store';
 import {
   getServerStorageStats,
   loadServerWikiDatabase,
@@ -10,7 +10,7 @@ import { WikiDatabase } from '@/types/wiki';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  const admin = verifyBearerToken(req.headers.get('authorization'));
+  const admin = verifyRequestAuth(req);
   const db = loadServerWikiDatabase();
 
   // Only send draft pages to authenticated collective admins
@@ -32,7 +32,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PUT(req: NextRequest) {
-  const admin = verifyBearerToken(req.headers.get('authorization'));
+  if (!isTrustedMutationRequest(req)) {
+    return NextResponse.json({ error: 'Ungültige Herkunft der Anfrage.' }, { status: 403 });
+  }
+  const admin = verifyRequestAuth(req);
   if (!admin || admin.role !== 'admin') {
     return NextResponse.json(
       { error: 'Admin-Authentifizierung erforderlich.' },

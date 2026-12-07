@@ -1,5 +1,9 @@
 import {
+  CustomGraphEdge,
+  CustomGraphNode,
   GalleryItem,
+  ImageAspectRatio,
+  ImageFitMode,
   InfoboxField,
   InfoboxTab,
   SectionTabItem,
@@ -18,8 +22,8 @@ function uid(prefix: string): string {
 
 /**
  * Serializes a WikiPage into the clean, human-readable AAP Source Markup format.
- * Zero HTML noise — built specifically for easy manual editing, summaries, maps, color schemes,
- * positioned images, rotation galleries, stat bars, timelines, and section tabs.
+ * Zero HTML noise - built specifically for easy manual editing, summaries, maps, color schemes,
+ * positioned images, rotation galleries, stat bars, timelines, section tabs, and custom lore graphs.
  */
 export function serializePageToAapSource(page: WikiPage): string {
   const lines: string[] = [];
@@ -34,18 +38,35 @@ export function serializePageToAapSource(page: WikiPage): string {
   if (page.summary) lines.push(`@zusammenfassung: ${page.summary}`);
   if (page.featuredImage) lines.push(`@titelbild: ${page.featuredImage}`);
   if (page.colorScheme?.enabled) {
-    lines.push(
-      `@farbschema: ${page.colorScheme.canvasColor} | ${page.colorScheme.surfaceColor} | ${page.colorScheme.accentPrimary} | ${page.colorScheme.accentSecondary}`
-    );
+    const schemeParts = [
+      page.colorScheme.canvasColor,
+      page.colorScheme.surfaceColor,
+      page.colorScheme.accentPrimary,
+      page.colorScheme.accentSecondary,
+      page.colorScheme.panelBorderColor || '#26211B',
+      page.colorScheme.textColor || '#F2EDE8',
+      page.colorScheme.linkColor || '#5CD62E',
+      page.colorScheme.missingLinkColor || '#F0715E',
+    ];
+    lines.push(`@farbschema: ${schemeParts.join(' | ')}`);
   }
   lines.push('');
 
   for (const block of page.blocks) {
     switch (block.type) {
-      case 'heading':
-        lines.push(`${block.level === 2 ? '##' : '###'} ${block.text}`);
+      case 'heading': {
+        const prefix =
+          block.level === 1
+            ? '#'
+            : block.level === 2
+            ? '##'
+            : block.level === 3
+            ? '###'
+            : '####';
+        lines.push(`${prefix} ${block.text}`);
         lines.push('');
         break;
+      }
 
       case 'paragraph':
         lines.push(block.text.trim());
@@ -55,7 +76,7 @@ export function serializePageToAapSource(page: WikiPage): string {
       case 'quote':
         lines.push(
           `> ${block.text.trim()}${
-            block.attribution ? ` — ${block.attribution.trim()}` : ''
+            block.attribution ? ` -- ${block.attribution.trim()}` : ''
           }`
         );
         lines.push('');
@@ -75,7 +96,12 @@ export function serializePageToAapSource(page: WikiPage): string {
             : block.kind === 'lore'
             ? 'lore'
             : 'hinweis';
-        lines.push(`[[${tag}: ${block.title} | ${block.text}]]`);
+        const cleanText = block.text.replace(/\n+/g, ' \\n ');
+        const collapsedSuffix =
+          block.collapsedByDefault !== undefined
+            ? ` | zugeklappt: ${block.collapsedByDefault ? 'ja' : 'nein'}`
+            : '';
+        lines.push(`[[${tag}: ${block.title} | ${cleanText}${collapsedSuffix}]]`);
         lines.push('');
         break;
       }
@@ -85,6 +111,13 @@ export function serializePageToAapSource(page: WikiPage): string {
         parts.push(`position: ${block.align}`);
         if (block.wrapText) parts.push('umfluss: ein');
         if (block.widthPx) parts.push(`breite: ${block.widthPx}`);
+        if (block.fitMode) parts.push(`darstellung: ${block.fitMode}`);
+        if (block.noBackground) parts.push('ohne-hintergrund: ein');
+        if (block.hideCaption) parts.push('bildname-aus: ein');
+        if (block.aspectRatio && block.aspectRatio !== 'auto') {
+          parts.push(`format: ${block.aspectRatio}`);
+        }
+        if (block.customHeightPx) parts.push(`hoehe: ${block.customHeightPx}`);
         if (block.alt) parts.push(`alt: ${block.alt}`);
         if (block.caption) parts.push(`beschreibung: ${block.caption}`);
         lines.push(`[[bild: ${parts.join(' | ')}]]`);
@@ -105,7 +138,9 @@ export function serializePageToAapSource(page: WikiPage): string {
         break;
 
       case 'infobox':
-        lines.push(`[[infobox: ${block.templateName}`);
+        lines.push(
+          `[[infobox: ${block.templateName}${block.widthPx ? ` | breite: ${block.widthPx}` : ''}`
+        );
         lines.push(`Titel: ${block.title}`);
         for (const tab of block.tabs) {
           lines.push(
@@ -113,7 +148,11 @@ export function serializePageToAapSource(page: WikiPage): string {
           );
         }
         for (const fld of block.fields) {
-          lines.push(`${fld.key}: ${fld.value}`);
+          if (fld.isDivider) {
+            lines.push(`--- ${fld.key} ---`);
+          } else {
+            lines.push(`${fld.key}: ${fld.value.replace(/\n/g, ' \\n ')}`);
+          }
         }
         lines.push(']]');
         lines.push('');
@@ -146,12 +185,16 @@ export function serializePageToAapSource(page: WikiPage): string {
         break;
 
       case 'timeline':
-        lines.push(`[[chronik:${block.title ? ` ${block.title}` : ''}`);
+        lines.push(
+          `[[chronik:${block.title ? ` ${block.title}` : ''}${
+            block.layout === 'compact' ? ' | layout: compact' : ''
+          }`
+        );
         for (const entry of block.entries) {
           lines.push(
             `${entry.era} :: ${entry.title} :: ${entry.detail}${
               entry.linkSlug ? ` :: ${entry.linkSlug}` : ''
-            }`
+            }${entry.accentColor ? ` :: ${entry.accentColor}` : ''}`
           );
         }
         lines.push(']]');
@@ -162,7 +205,31 @@ export function serializePageToAapSource(page: WikiPage): string {
         lines.push(`[[reiter:${block.title ? ` ${block.title}` : ''}`);
         for (const t of block.tabs) {
           lines.push(
-            `${t.label} :: ${t.heading || ''} :: ${t.body.replace(/\n+/g, ' ')}`
+            `${t.label} :: ${t.heading || ''} :: ${t.body.replace(/\n+/g, ' \\n ')}`
+          );
+        }
+        lines.push(']]');
+        lines.push('');
+        break;
+
+      case 'lore_graph':
+        lines.push(
+          `[[graph:${block.title ? ` ${block.title}` : ''}${
+            block.heightPx ? ` | hoehe: ${block.heightPx}` : ''
+          }`
+        );
+        for (const node of block.nodes) {
+          lines.push(
+            `knoten: ${node.id} :: ${node.label} :: ${node.color}${
+              node.linkSlug ? ` :: ${node.linkSlug}` : ''
+            }`
+          );
+        }
+        for (const edge of block.edges) {
+          lines.push(
+            `verbindung: ${edge.sourceId} -> ${edge.targetId} :: ${edge.label}${
+              edge.color ? ` :: ${edge.color}` : ''
+            }${edge.dashed ? ' :: dashed' : ''}`
           );
         }
         lines.push(']]');
@@ -180,6 +247,15 @@ const VALID_TYPES = new Set<WikiPageType>([
   'location',
   'system',
   'hub',
+]);
+
+const VALID_ASPECT_RATIOS = new Set<ImageAspectRatio>([
+  'auto',
+  '1:1',
+  '4:3',
+  '16:9',
+  '3:4',
+  'custom',
 ]);
 
 /**
@@ -268,6 +344,10 @@ export function parseAapSourceToPage(
               surfaceColor: cols[1],
               accentPrimary: cols[2],
               accentSecondary: cols[3],
+              panelBorderColor: cols[4] || undefined,
+              textColor: cols[5] || undefined,
+              linkColor: cols[6] || undefined,
+              missingLinkColor: cols[7] || undefined,
             };
           } else if (val.toLowerCase() === 'aus' || val.toLowerCase() === 'standard') {
             colorScheme = undefined;
@@ -304,7 +384,15 @@ export function parseAapSourceToPage(
         blockLines[0] = blockLines[0].replace(/\]\]$/, '').trim();
       }
 
-      const templateName = blockLines[0] || 'Infobox Charakter';
+      const headerParts = (blockLines[0] || 'Infobox Charakter').split('|').map((s) => s.trim());
+      const templateName = headerParts[0] || 'Infobox Charakter';
+      let widthPx: number | undefined;
+      const widthPart = headerParts.find((p) => /^breite\s*:/i.test(p));
+      if (widthPart) {
+        const w = parseInt(widthPart.replace(/^breite\s*:/i, '').trim(), 10);
+        if (!Number.isNaN(w) && w >= 220 && w <= 560) widthPx = w;
+      }
+
       let boxTitle = title || 'Infobox';
       const tabs: InfoboxTab[] = [];
       const fields: InfoboxField[] = [];
@@ -327,13 +415,21 @@ export function parseAapSourceToPage(
               caption: cap || undefined,
             });
           }
+        } else if (/^---\s*(.+?)\s*---$/.test(entry)) {
+          const divMatch = entry.match(/^---\s*(.+?)\s*---$/);
+          fields.push({
+            id: uid('div'),
+            key: divMatch ? divMatch[1].trim() : 'Bereich',
+            value: '',
+            isDivider: true,
+          });
         } else {
           const cIdx = entry.indexOf(':');
           if (cIdx > 0) {
             fields.push({
               id: uid('fld'),
               key: entry.slice(0, cIdx).trim(),
-              value: entry.slice(cIdx + 1).trim(),
+              value: entry.slice(cIdx + 1).trim().replace(/\\n/g, '\n'),
             });
           }
         }
@@ -346,6 +442,7 @@ export function parseAapSourceToPage(
         title: boxTitle,
         tabs,
         fields,
+        widthPx,
       });
       i += 1;
       continue;
@@ -457,13 +554,19 @@ export function parseAapSourceToPage(
       continue;
     }
 
-    // Multi-line Timeline block: [[chronik: Titel \n Jahr :: Titel :: Detail :: link \n ]]
+    // Multi-line Timeline block: [[chronik: Titel | layout: compact \n Jahr :: Titel :: Detail :: link :: #color \n ]]
     if (/^\[\[chronik:/i.test(trimmed)) {
       flushParagraph();
-      const tlTitle = trimmed
+      const headerRaw = trimmed
         .replace(/^\[\[chronik:/i, '')
         .replace(/\]\]$/, '')
         .trim();
+      const headerSegs = headerRaw.split('|').map((s) => s.trim());
+      const tlTitle = headerSegs[0] || '';
+      const layoutSeg = headerSegs.find((s) => /^layout\s*:/i.test(s));
+      const layout: 'vertical' | 'compact' =
+        layoutSeg && /compact/i.test(layoutSeg) ? 'compact' : 'vertical';
+
       const entries: TimelineEntry[] = [];
       if (!trimmed.endsWith(']]')) {
         i += 1;
@@ -473,13 +576,19 @@ export function parseAapSourceToPage(
             break;
           }
           if (inner.includes('::')) {
-            const [era, eTitle, detail, slg] = inner.split('::').map((s) => s.trim());
+            const [era, eTitle, detail, slg, acc] = inner.split('::').map((s) => s.trim());
             entries.push({
               id: uid('tl'),
               era: era || 'Ära',
               title: eTitle || 'Ereignis',
               detail: detail || '',
-              linkSlug: slg ? slugifyTitle(slg) : undefined,
+              linkSlug: slg && !slg.startsWith('#') ? slugifyTitle(slg) : undefined,
+              accentColor:
+                acc && acc.startsWith('#')
+                  ? acc
+                  : slg && slg.startsWith('#')
+                  ? slg
+                  : undefined,
             });
           }
           i += 1;
@@ -489,6 +598,7 @@ export function parseAapSourceToPage(
         id: uid('timeline'),
         type: 'timeline',
         title: tlTitle || undefined,
+        layout,
         entries,
       });
       i += 1;
@@ -516,7 +626,7 @@ export function parseAapSourceToPage(
               id: uid('rt'),
               label: lbl || 'Reiter',
               heading: hd || undefined,
-              body: rest.join(' :: ') || '',
+              body: (rest.join(' :: ') || '').replace(/\\n/g, '\n'),
             });
           }
           i += 1;
@@ -527,6 +637,82 @@ export function parseAapSourceToPage(
         type: 'tabs',
         title: tabsTitle || undefined,
         tabs: tabsList,
+      });
+      i += 1;
+      continue;
+    }
+
+    // Multi-line Custom Lore Graph block: [[graph: Titel | hoehe: 420 \n knoten: ... \n verbindung: ... \n ]]
+    if (/^\[\[graph:/i.test(trimmed)) {
+      flushParagraph();
+      const headerRaw = trimmed
+        .replace(/^\[\[graph:/i, '')
+        .replace(/\]\]$/, '')
+        .trim();
+      const headerParts = headerRaw.split('|').map((s) => s.trim());
+      const graphTitle = headerParts[0] || undefined;
+      let heightPx: number | undefined;
+      const heightSeg = headerParts.find((p) => /^hoehe\s*:/i.test(p));
+      if (heightSeg) {
+        const h = parseInt(heightSeg.replace(/^hoehe\s*:/i, '').trim(), 10);
+        if (!Number.isNaN(h) && h >= 260 && h <= 800) heightPx = h;
+      }
+
+      const nodes: CustomGraphNode[] = [];
+      const edges: CustomGraphEdge[] = [];
+      if (!trimmed.endsWith(']]')) {
+        i += 1;
+        while (i < rawLines.length) {
+          const inner = rawLines[i].trim();
+          if (inner === ']]' || inner.endsWith(']]')) {
+            break;
+          }
+          if (/^knoten\s*:/i.test(inner)) {
+            const rest = inner.replace(/^knoten\s*:/i, '').trim();
+            const [id, lbl, col, slg] = rest.split('::').map((s) => s.trim());
+            if (id && lbl) {
+              nodes.push({
+                id,
+                label: lbl,
+                color: col || '#4AB91E',
+                linkSlug: slg || undefined,
+              });
+            }
+          } else if (/^verbindung\s*:/i.test(inner)) {
+            const rest = inner.replace(/^verbindung\s*:/i, '').trim();
+            const arrowIdx = rest.indexOf('->');
+            if (arrowIdx > 0) {
+              const sourceId = rest.slice(0, arrowIdx).trim();
+              const rhs = rest.slice(arrowIdx + 2).trim();
+              const segs = rhs.split('::').map((s) => s.trim());
+              const targetId = segs[0] || '';
+              const label = segs[1] || '';
+              const opt1 = segs[2];
+              const opt2 = segs[3];
+              const dashed = opt1 === 'dashed' || opt2 === 'dashed';
+              const color = opt1 && opt1 !== 'dashed' ? opt1 : undefined;
+              if (sourceId && targetId) {
+                edges.push({
+                  id: uid('ge'),
+                  sourceId,
+                  targetId,
+                  label,
+                  color,
+                  dashed: dashed || undefined,
+                });
+              }
+            }
+          }
+          i += 1;
+        }
+      }
+      blocks.push({
+        id: uid('graph'),
+        type: 'lore_graph',
+        title: graphTitle,
+        heightPx,
+        nodes,
+        edges,
       });
       i += 1;
       continue;
@@ -545,6 +731,11 @@ export function parseAapSourceToPage(
         let align: 'left' | 'right' | 'center' | 'wide' = 'center';
         let widthPx: number | undefined;
         let wrapText = false;
+        let fitMode: ImageFitMode | undefined;
+        let noBackground = false;
+        let hideCaption = false;
+        let aspectRatio: ImageAspectRatio | undefined;
+        let customHeightPx: number | undefined;
         let alt = title || 'Abbildung';
         let caption: string | undefined;
 
@@ -565,6 +756,21 @@ export function parseAapSourceToPage(
             if (!Number.isNaN(num) && num >= 140 && num <= 900) {
               widthPx = num;
             }
+          } else if (k === 'darstellung' || k === 'fit') {
+            if (v === 'cover' || v === 'contain') fitMode = v;
+          } else if (k === 'ohne-hintergrund' || k === 'nobg') {
+            noBackground = v === 'ein' || v === 'true' || v === 'ja';
+          } else if (k === 'bildname-aus' || k === 'hidecaption') {
+            hideCaption = v === 'ein' || v === 'true' || v === 'ja';
+          } else if (k === 'format' || k === 'aspect') {
+            if (VALID_ASPECT_RATIOS.has(v as ImageAspectRatio)) {
+              aspectRatio = v as ImageAspectRatio;
+            }
+          } else if (k === 'hoehe' || k === 'height') {
+            const hNum = parseInt(v, 10);
+            if (!Number.isNaN(hNum) && hNum >= 120 && hNum <= 900) {
+              customHeightPx = hNum;
+            }
           } else if (k === 'alt') {
             alt = v;
           } else if (k === 'beschreibung' || k === 'caption') {
@@ -581,6 +787,11 @@ export function parseAapSourceToPage(
           align,
           widthPx,
           wrapText: wrapText || undefined,
+          fitMode,
+          noBackground: noBackground || undefined,
+          hideCaption: hideCaption || undefined,
+          aspectRatio,
+          customHeightPx,
         });
         i += 1;
         continue;
@@ -621,7 +832,19 @@ export function parseAapSourceToPage(
 
       if (tag === 'zusammenfassung' || tag === 'hinweis' || tag === 'lore') {
         flushParagraph();
-        const [boxTitle, ...rest] = body.split('|').map((s) => s.trim());
+        const segs = body.split('|').map((s) => s.trim());
+        const boxTitle = segs[0];
+        let collapsedByDefault: boolean | undefined;
+        const textSegs: string[] = [];
+        for (let sIdx = 1; sIdx < segs.length; sIdx++) {
+          const seg = segs[sIdx];
+          if (/^zugeklappt\s*:/i.test(seg)) {
+            const val = seg.replace(/^zugeklappt\s*:/i, '').trim().toLowerCase();
+            collapsedByDefault = val === 'ja' || val === 'true' || val === 'ein';
+          } else {
+            textSegs.push(seg);
+          }
+        }
         const kind =
           tag === 'zusammenfassung'
             ? 'summary'
@@ -639,14 +862,32 @@ export function parseAapSourceToPage(
               : kind === 'lore'
               ? 'Lore-Kontext'
               : 'Hinweis'),
-          text: rest.join(' | ') || '',
+          text: textSegs.join(' | ').replace(/\\n/g, '\n') || '',
+          collapsedByDefault:
+            collapsedByDefault !== undefined
+              ? collapsedByDefault
+              : kind === 'summary'
+              ? true
+              : undefined,
         });
         i += 1;
         continue;
       }
     }
 
-    // Headings ## or ###
+    // Headings # .. ####
+    if (trimmed.startsWith('#### ')) {
+      flushParagraph();
+      blocks.push({
+        id: uid('h'),
+        type: 'heading',
+        level: 4,
+        text: trimmed.slice(5).trim(),
+      });
+      i += 1;
+      continue;
+    }
+
     if (trimmed.startsWith('### ')) {
       flushParagraph();
       blocks.push({
@@ -671,11 +912,23 @@ export function parseAapSourceToPage(
       continue;
     }
 
+    if (trimmed.startsWith('# ')) {
+      flushParagraph();
+      blocks.push({
+        id: uid('h'),
+        type: 'heading',
+        level: 1,
+        text: trimmed.slice(2).trim(),
+      });
+      i += 1;
+      continue;
+    }
+
     // Quotes >
     if (trimmed.startsWith('> ')) {
       flushParagraph();
       const rawQuote = trimmed.slice(2).trim();
-      const sepMatch = rawQuote.match(/^(.*?)\s+(?:—|--|\|)\s+([^—|]+)$/);
+      const sepMatch = rawQuote.match(/^(.*?)\s+(?:\u2014|--|\|)\s+([^\u2014|]+)$/);
       blocks.push({
         id: uid('q'),
         type: 'quote',

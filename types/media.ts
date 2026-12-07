@@ -32,6 +32,7 @@ export interface MediaAsset {
    * so placeholder assets are never mistaken for final production renders.
    */
   isPlaceholder: boolean;
+  sourceType?: 'temp' | 'upload' | 'link';
   category: MediaAssetCategory;
   tags?: string[];
 }

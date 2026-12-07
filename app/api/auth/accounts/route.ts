@@ -1,14 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   clearKollektivAccountPassword,
+  isTrustedMutationRequest,
   setKollektivAccountPassword,
-  verifyBearerToken,
+  verifyRequestAuth,
 } from '@/lib/server/auth-store';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
-  const actor = verifyBearerToken(req.headers.get('authorization'));
+  if (!isTrustedMutationRequest(req)) {
+    return NextResponse.json({ error: 'Ungültige Herkunft der Anfrage.' }, { status: 403 });
+  }
+  const actor = verifyRequestAuth(req);
   if (!actor || actor.role !== 'admin') {
     return NextResponse.json(
       { error: 'Admin-Authentifizierung erforderlich.' },

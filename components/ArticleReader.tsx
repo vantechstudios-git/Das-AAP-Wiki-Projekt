@@ -8,7 +8,13 @@ import {
   WikiPageType,
   WikiRevision,
 } from '@/types/wiki';
-import { extractWikiLinksFromText, InlineWikiText, slugifyTitle } from '@/lib/inline-markup';
+import {
+  extractWikiLinksFromText,
+  InlineWikiText,
+  RichBoxContent,
+  slugifyTitle,
+  stripInlineMarkup,
+} from '@/lib/inline-markup';
 import { withBasePath } from '@/lib/assets';
 import { InfoboxCard } from './InfoboxCard';
 import { WikiImage } from './WikiImage';
@@ -18,6 +24,7 @@ import {
   BarChart3,
   Bookmark,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -28,6 +35,7 @@ import {
   ListTree,
   Maximize2,
   Minimize2,
+  Network,
   Pencil,
   RotateCcw,
   Shield,
@@ -40,12 +48,18 @@ interface ArticleReaderProps {
   allPages: WikiPage[];
   hotspotMaps: HotspotMap[];
   knownSlugs: Map<string, string>;
+  activeFlameVoterKey?: string;
   theaterMode?: boolean;
   onToggleTheaterMode?: () => void;
   onEditPage?: () => void;
   onRestoreRevision?: (revision: WikiRevision) => void;
   onNavigatePage: (slug: string, missingTitle?: string) => void;
-  onFlamePage?: (slug: string) => number | Promise<number>;
+  onFlamePage?: (
+    slug: string
+  ) =>
+    | number
+    | { flames: number; hasFlamed: boolean }
+    | Promise<number | { flames: number; hasFlamed: boolean }>;
   onNavigateCategory: (categoryName: string) => void;
 }
 
@@ -83,11 +97,11 @@ function RotationGalleryBlock({
       <div className="mb-3 flex items-center justify-between gap-3">
         <div>
           {block.title && (
-            <h4 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
+            <h4 className="font-display text-xl font-semibold">
               {block.title}
             </h4>
           )}
-          <p className="text-[11px] text-[#F2EDE8]/50">
+          <p className="text-[11px] opacity-55">
             Ziehen oder Pfeile nutzen · {activeIdx + 1} / {count}
           </p>
         </div>
@@ -184,12 +198,12 @@ function RotationGalleryBlock({
       {block.items[activeIdx] && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="min-w-0">
-            <span className="font-semibold text-[#F2EDE8]">
+            <span className="font-semibold">
               {block.items[activeIdx].label}
             </span>
             {block.items[activeIdx].caption && (
-              <span className="ml-2 text-[#F2EDE8]/60">
-                — {block.items[activeIdx].caption}
+              <span className="ml-2 opacity-65">
+                · {block.items[activeIdx].caption}
               </span>
             )}
           </div>
@@ -197,7 +211,7 @@ function RotationGalleryBlock({
             <button
               type="button"
               onClick={() => onNavigatePage(block.items[activeIdx].linkSlug!)}
-              className="aap-gradient-bg a-button rounded-lg px-3 py-1 text-[11px] font-semibold text-white cursor-pointer"
+              className="aap-gradient-bg rounded-lg px-3 py-1 text-[11px] font-semibold text-white cursor-pointer"
             >
               Seite öffnen
             </button>
@@ -229,7 +243,7 @@ function GalleryRenderer({
     return (
       <div className="aap-themed-card aap-shadow-panel my-8 clear-both rounded-2xl bg-[#0A0908] p-4">
         {block.title && (
-          <h4 className="mb-3 font-display italic text-xl font-semibold text-[#F2EDE8]">
+          <h4 className="mb-3 font-display text-xl font-semibold">
             {block.title}
           </h4>
         )}
@@ -248,7 +262,7 @@ function GalleryRenderer({
               <p className="text-xs font-medium text-[#F2EDE8]/65 tabular-nums">
                 {safeIdx + 1} / {block.items.length}
               </p>
-              <p className="mt-1 font-display italic text-2xl font-semibold">
+              <p className="mt-1 font-display text-2xl font-semibold">
                 {active.label}
               </p>
               {active.caption && (
@@ -293,7 +307,7 @@ function GalleryRenderer({
   return (
     <div className="my-8 clear-both">
       {block.title && (
-        <h4 className="mb-3 font-display italic text-xl font-semibold text-[#F2EDE8]">
+        <h4 className="mb-3 font-display text-xl font-semibold">
           {block.title}
         </h4>
       )}
@@ -314,18 +328,244 @@ function GalleryRenderer({
                 <button
                   type="button"
                   onClick={() => onNavigatePage(item.linkSlug!)}
-                  className="text-left text-xs font-semibold text-[#5CD62E] hover:text-[#F2EDE8] hover:underline cursor-pointer"
+                  className="aap-wiki-link text-left text-xs font-semibold text-[var(--page-link,#5CD62E)] hover:underline cursor-pointer"
                 >
                   {item.label}
                 </button>
               ) : (
-                <p className="text-xs font-semibold text-[#F2EDE8]">{item.label}</p>
+                <p className="text-xs font-semibold">{item.label}</p>
+              )}
+              {item.caption && (
+                <p className="mt-0.5 text-[11px] opacity-65">{item.caption}</p>
               )}
             </div>
           </div>
         ))}
       </div>
     </div>
+  );
+}
+
+function CalloutBlockRenderer({
+  block,
+  knownSlugs,
+  onNavigatePage,
+}: {
+  block: Extract<WikiBlock, { type: 'callout' }>;
+  knownSlugs: Map<string, string>;
+  onNavigatePage: (slug: string, missingTitle?: string) => void;
+}) {
+  const isSummary = block.kind === 'summary';
+  const defaultCollapsed = isSummary ? (block.collapsedByDefault ?? true) : Boolean(block.collapsedByDefault);
+  const [expanded, setExpanded] = useState(!defaultCollapsed);
+
+  const toneStyles =
+    block.kind === 'summary'
+      ? 'aap-themed-summary border-[#4AB91E]/35 bg-[#4AB91E]/[0.07]'
+      : block.kind === 'lore'
+      ? 'aap-themed-card border-[#C4170A]/35 bg-[#C4170A]/[0.07]'
+      : 'aap-themed-card aap-shadow-panel bg-[#0A0908]/80';
+
+  const kickerColor =
+    block.kind === 'summary'
+      ? 'aap-themed-accent text-[#5CD62E]'
+      : block.kind === 'lore'
+      ? 'text-[#F0715E]'
+      : 'opacity-70';
+
+  const kindLabel =
+    block.kind === 'summary'
+      ? 'Zusammenfassung'
+      : block.kind === 'lore'
+      ? 'Lore-Kontext'
+      : 'Hinweis';
+
+  const canCollapse = isSummary || block.collapsedByDefault !== undefined;
+
+  return (
+    <div className={`my-6 clear-both rounded-xl border p-5 shadow-lg ${toneStyles}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <span className={`block text-[11px] font-semibold uppercase tracking-wider ${kickerColor}`}>
+            {kindLabel}
+          </span>
+          {block.title && (
+            <h4 className="mt-1 font-display text-xl font-semibold">
+              {block.title}
+            </h4>
+          )}
+        </div>
+        {canCollapse && (
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            className="aap-shadow-control inline-flex items-center gap-1.5 rounded-lg bg-black/45 px-3 py-1.5 text-[11px] font-semibold hover:border-[#4AB91E] whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                expanded ? 'rotate-180' : ''
+              }`}
+            />
+            <span>{expanded ? 'Zuklappen' : 'Aufklappen'}</span>
+          </button>
+        )}
+      </div>
+
+      {(!canCollapse || expanded) && (
+        <div className="mt-3 opacity-88">
+          <RichBoxContent
+            text={block.text}
+            knownSlugs={knownSlugs}
+            onNavigatePage={onNavigatePage}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CustomLoreGraphRenderer({
+  block,
+  onNavigatePage,
+}: {
+  block: Extract<WikiBlock, { type: 'lore_graph' }>;
+  onNavigatePage: (slug: string) => void;
+}) {
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const heightPx = Math.max(240, Math.min(640, block.heightPx || 360));
+
+  const positionedNodes = useMemo(() => {
+    const count = Math.max(1, block.nodes.length);
+    return block.nodes.map((node, idx) => {
+      const angle = (idx / count) * Math.PI * 2 - Math.PI / 2;
+      const defaultX = 50 + Math.cos(angle) * 34;
+      const defaultY = 50 + Math.sin(angle) * 34;
+      return {
+        ...node,
+        px: typeof node.x === 'number' ? node.x : defaultX,
+        py: typeof node.y === 'number' ? node.y : defaultY,
+      };
+    });
+  }, [block.nodes]);
+
+  const nodeMap = useMemo(
+    () => new Map(positionedNodes.map((n) => [n.id, n])),
+    [positionedNodes]
+  );
+
+  const selectedNode = selectedNodeId ? nodeMap.get(selectedNodeId) || null : null;
+
+  return (
+    <section className="aap-themed-card aap-shadow-panel my-7 clear-both rounded-2xl bg-[#0A0908]/92 p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Network className="h-4 w-4 aap-themed-accent text-[#5CD62E]" />
+          <h4 className="font-display text-xl font-semibold">
+            {block.title || 'Beziehungs- und Lore-Graph'}
+          </h4>
+        </div>
+        <span className="text-[11px] opacity-60 tabular-nums">
+          {block.nodes.length} Knoten · {block.edges.length} Verbindungen
+        </span>
+      </div>
+
+      <div
+        style={{ height: `${heightPx}px` }}
+        className="aap-shadow-inset relative w-full overflow-hidden rounded-xl bg-[#070605]"
+      >
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full">
+          {block.edges.map((edge) => {
+            const from = nodeMap.get(edge.sourceId);
+            const to = nodeMap.get(edge.targetId);
+            if (!from || !to) return null;
+            const midX = (from.px + to.px) / 2;
+            const midY = (from.py + to.py) / 2;
+            const strokeColor = edge.color || '#5CD62E';
+            return (
+              <g key={edge.id}>
+                <line
+                  x1={from.px}
+                  y1={from.py}
+                  x2={to.px}
+                  y2={to.py}
+                  stroke={strokeColor}
+                  strokeWidth="0.65"
+                  strokeOpacity="0.72"
+                  strokeDasharray={edge.dashed ? '2 1.4' : undefined}
+                />
+                {edge.label && (
+                  <text
+                    x={midX}
+                    y={midY - 1}
+                    textAnchor="middle"
+                    fill="#F2EDE8"
+                    fillOpacity="0.82"
+                    fontSize="2.7"
+                    fontWeight="600"
+                  >
+                    {edge.label}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+
+        {positionedNodes.map((node) => {
+          const isSelected = selectedNodeId === node.id;
+          return (
+            <button
+              key={node.id}
+              type="button"
+              onClick={() => {
+                if (node.linkSlug && (!node.note || isSelected)) {
+                  onNavigatePage(node.linkSlug);
+                } else {
+                  setSelectedNodeId(isSelected ? null : node.id);
+                }
+              }}
+              style={{
+                left: `${node.px}%`,
+                top: `${node.py}%`,
+                borderColor: node.color || '#4AB91E',
+              }}
+              className={`aap-shadow-control absolute -translate-x-1/2 -translate-y-1/2 rounded-xl border-2 bg-[#131110]/95 px-3 py-1.5 text-center transition-transform hover:scale-105 cursor-pointer ${
+                isSelected ? 'ring-2 ring-white/70 scale-105 z-20' : 'z-10'
+              }`}
+            >
+              <span
+                className="mr-1.5 inline-block h-2 w-2 rounded-full align-middle"
+                style={{ backgroundColor: node.color || '#4AB91E' }}
+              />
+              <span className="text-xs font-semibold text-[#F2EDE8] whitespace-nowrap">
+                {node.label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {selectedNode && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/80 bg-black/35 px-4 py-2.5 text-xs">
+          <div className="min-w-0">
+            <span className="font-semibold">{selectedNode.label}</span>
+            {selectedNode.note && (
+              <p className="mt-0.5 opacity-75">{selectedNode.note}</p>
+            )}
+          </div>
+          {selectedNode.linkSlug && (
+            <button
+              type="button"
+              onClick={() => onNavigatePage(selectedNode.linkSlug!)}
+              className="aap-gradient-bg rounded-lg px-3 py-1.5 text-[11px] font-semibold text-white whitespace-nowrap cursor-pointer"
+            >
+              Artikel öffnen
+            </button>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -347,8 +587,8 @@ function TabsBlockRenderer({
     <section className="aap-themed-card aap-shadow-panel my-7 clear-both rounded-2xl bg-[#0A0908]/90 p-5">
       {block.title && (
         <div className="mb-3 flex items-center gap-2">
-          <Layers className="h-4 w-4 text-[#5CD62E]" />
-          <h4 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
+          <Layers className="h-4 w-4 aap-themed-accent text-[#5CD62E]" />
+          <h4 className="font-display text-xl font-semibold">
             {block.title}
           </h4>
         </div>
@@ -380,17 +620,17 @@ function TabsBlockRenderer({
 
       <div className="space-y-2">
         {current.heading && (
-          <h5 className="font-display italic text-lg font-semibold text-[#F2EDE8]">
+          <h5 className="font-display text-lg font-semibold">
             {current.heading}
           </h5>
         )}
-        <p className="text-sm leading-relaxed text-[#F2EDE8]/84">
-          <InlineWikiText
+        <div className="opacity-86">
+          <RichBoxContent
             text={current.body}
             knownSlugs={knownSlugs}
             onNavigatePage={onNavigatePage}
           />
-        </p>
+        </div>
       </div>
     </section>
   );
@@ -401,6 +641,7 @@ export function ArticleReader({
   allPages,
   hotspotMaps,
   knownSlugs,
+  activeFlameVoterKey,
   theaterMode = false,
   onToggleTheaterMode,
   onEditPage,
@@ -416,40 +657,53 @@ export function ArticleReader({
   const [copiedSlug, setCopiedSlug] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
 
-  // Flame emoji tribute counter
-  const [flameDelta, setFlameDelta] = useState(0);
-  const [hasFlamed, setHasFlamed] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return Boolean(localStorage.getItem(`aap_flamed_${page.slug}`));
-    }
-    return false;
-  });
+  const serverHasFlamed = Boolean(
+    activeFlameVoterKey && (page.flamedBy || []).includes(activeFlameVoterKey)
+  );
+  const [optimisticFlame, setOptimisticFlame] = useState<{
+    flames: number;
+    hasFlamed: boolean;
+  } | null>(null);
+  const [flamePending, setFlamePending] = useState(false);
   const [flameAnimating, setFlameAnimating] = useState(false);
   const [flameToast, setFlameToast] = useState<string | null>(null);
 
-  const localFlames = (page.flames || 0) + flameDelta;
+  const hasFlamed = optimisticFlame ? optimisticFlame.hasFlamed : serverHasFlamed;
+  const localFlames = optimisticFlame ? optimisticFlame.flames : page.flames || 0;
 
   const handleGiveFlame = async () => {
+    if (flamePending) return;
     setFlameAnimating(true);
-    setTimeout(() => setFlameAnimating(false), 850);
+    setTimeout(() => setFlameAnimating(false), 750);
 
-    setFlameDelta((d) => d + 1);
-    setHasFlamed(true);
-
-    if (typeof window !== 'undefined') {
-      const currentStored = parseInt(localStorage.getItem(`aap_flamed_${page.slug}`) || '0', 10);
-      localStorage.setItem(`aap_flamed_${page.slug}`, String(currentStored + 1));
-    }
-
-    setFlameToast('🔥 Flamme entzündet! Dem Charakter Tribut gezollt.');
-    setTimeout(() => setFlameToast(null), 3000);
+    const prevState = { flames: localFlames, hasFlamed };
+    const nextHasFlamed = !hasFlamed;
+    const nextFlames = Math.max(0, localFlames + (nextHasFlamed ? 1 : -1));
+    setOptimisticFlame({ flames: nextFlames, hasFlamed: nextHasFlamed });
+    setFlamePending(true);
 
     if (onFlamePage) {
       try {
-        await onFlamePage(page.slug);
+        const res = await onFlamePage(page.slug);
+        if (typeof res === 'number') {
+          setOptimisticFlame({ flames: res, hasFlamed: nextHasFlamed });
+        } else if (res && typeof res.flames === 'number') {
+          setOptimisticFlame({ flames: res.flames, hasFlamed: res.hasFlamed });
+        }
+        setFlameToast(
+          nextHasFlamed
+            ? 'Flamme geschenkt! Pro Konto & Seite zählt genau eine Flamme.'
+            : 'Flamme zurückgezogen.'
+        );
       } catch {
-        // Handled gracefully
+        setOptimisticFlame(prevState);
+        setFlameToast('Flamme konnte nicht gespeichert werden.');
+      } finally {
+        setFlamePending(false);
+        setTimeout(() => setFlameToast(null), 2600);
       }
+    } else {
+      setFlamePending(false);
     }
   };
 
@@ -469,7 +723,7 @@ export function ArticleReader({
       .map((h) => ({
         id: h.id,
         level: h.level,
-        text: h.text,
+        text: stripInlineMarkup(h.text),
       }));
   }, [page.blocks]);
 
@@ -501,6 +755,10 @@ export function ArticleReader({
           ) {
             return true;
           }
+        } else if (b.type === 'lore_graph') {
+          if (b.nodes.some((n) => n.linkSlug === page.slug)) {
+            return true;
+          }
         }
       }
       return false;
@@ -523,27 +781,66 @@ export function ArticleReader({
 
   const renderBlock = (block: WikiBlock) => {
     switch (block.type) {
-      case 'heading':
+      case 'heading': {
+        if (block.level === 1) {
+          return (
+            <h1
+              key={block.id}
+              id={block.id}
+              className="mt-10 mb-5 border-b-2 border-black/85 pb-2.5 font-display text-4xl font-bold sm:text-5xl scroll-mt-32"
+            >
+              <InlineWikiText
+                text={block.text}
+                knownSlugs={knownSlugs}
+                onNavigatePage={onNavigatePage}
+              />
+            </h1>
+          );
+        }
         if (block.level === 2) {
           return (
             <h2
               key={block.id}
               id={block.id}
-              className="mt-10 mb-4 flex items-center gap-3 border-b border-black/80 pb-2 font-display italic text-3xl font-semibold text-[#F2EDE8] sm:text-4xl scroll-mt-32"
+              className="mt-10 mb-4 flex items-center gap-3 border-b border-black/80 pb-2 font-display text-3xl font-semibold sm:text-4xl scroll-mt-32"
             >
-              <span>{block.text}</span>
+              <InlineWikiText
+                text={block.text}
+                knownSlugs={knownSlugs}
+                onNavigatePage={onNavigatePage}
+              />
             </h2>
+          );
+        }
+        if (block.level === 4) {
+          return (
+            <h4
+              key={block.id}
+              id={block.id}
+              className="mt-5 mb-2 font-display text-lg font-semibold uppercase tracking-wide opacity-90 scroll-mt-32"
+            >
+              <InlineWikiText
+                text={block.text}
+                knownSlugs={knownSlugs}
+                onNavigatePage={onNavigatePage}
+              />
+            </h4>
           );
         }
         return (
           <h3
             key={block.id}
             id={block.id}
-            className="mt-7 mb-3 font-display italic text-2xl font-semibold text-[#F2EDE8] scroll-mt-32"
+            className="mt-7 mb-3 font-display text-2xl font-semibold scroll-mt-32"
           >
-            {block.text}
+            <InlineWikiText
+              text={block.text}
+              knownSlugs={knownSlugs}
+              onNavigatePage={onNavigatePage}
+            />
           </h3>
         );
+      }
 
       case 'paragraph':
         return (
@@ -551,7 +848,7 @@ export function ArticleReader({
             {block.text.split(/\n{2,}/).map((para, i) => (
               <p
                 key={i}
-                className="max-w-[68ch] text-[15.5px] leading-[1.82] tracking-[0.005em] text-[#F2EDE8]/84"
+                className="max-w-[68ch] text-[15.5px] leading-[1.82] tracking-[0.005em] opacity-90 whitespace-pre-line"
               >
                 <InlineWikiText
                   text={para}
@@ -569,7 +866,7 @@ export function ArticleReader({
             key={block.id}
             className="aap-themed-card aap-shadow-panel my-7 clear-both max-w-[64ch] rounded-xl bg-[#0A0908]/90 px-6 py-5"
           >
-            <p className="font-display italic text-xl leading-relaxed text-[#F2EDE8]/92">
+            <p className="font-display text-xl leading-relaxed opacity-95">
               „
               <InlineWikiText
                 text={block.text}
@@ -579,8 +876,8 @@ export function ArticleReader({
               “
             </p>
             {block.attribution && (
-              <footer className="mt-2.5 text-xs font-semibold text-[#F2EDE8]/55">
-                — {block.attribution}
+              <footer className="mt-2.5 text-xs font-semibold opacity-60">
+                - {block.attribution}
               </footer>
             )}
           </blockquote>
@@ -591,7 +888,7 @@ export function ArticleReader({
         return (
           <ListTag
             key={block.id}
-            className={`my-4 max-w-[68ch] space-y-2.5 pl-5 text-[15px] leading-[1.75] text-[#F2EDE8]/84 ${
+            className={`my-4 max-w-[68ch] space-y-2.5 pl-5 text-[15px] leading-[1.75] opacity-90 ${
               block.ordered ? 'list-decimal' : 'list-disc marker:text-[#C4170A]'
             }`}
           >
@@ -638,53 +935,25 @@ export function ArticleReader({
               alt={block.alt || page.title}
               caption={block.caption}
               aspectClass={block.align === 'wide' ? 'aspect-[16/9]' : 'aspect-[4/3]'}
+              aspectRatio={block.aspectRatio}
+              customHeightPx={block.customHeightPx}
+              fitMode={block.fitMode}
+              noBackground={block.noBackground}
+              hideCaption={block.hideCaption}
             />
           </div>
         );
       }
 
-      case 'callout': {
-        const toneStyles =
-          block.kind === 'summary'
-            ? 'border-[#4AB91E]/35 bg-[#4AB91E]/[0.07]'
-            : block.kind === 'lore'
-            ? 'border-[#C4170A]/35 bg-[#C4170A]/[0.07]'
-            : 'aap-themed-card aap-shadow-panel bg-[#0A0908]/80';
-        const kickerColor =
-          block.kind === 'summary'
-            ? 'text-[#5CD62E]'
-            : block.kind === 'lore'
-            ? 'text-[#F0715E]'
-            : 'text-[#F2EDE8]/70';
-        const kindLabel =
-          block.kind === 'summary'
-            ? 'Zusammenfassung'
-            : block.kind === 'lore'
-            ? 'Lore-Kontext'
-            : 'Hinweis';
+      case 'callout':
         return (
-          <div
+          <CalloutBlockRenderer
             key={block.id}
-            className={`my-6 clear-both rounded-xl border p-5 shadow-lg ${toneStyles}`}
-          >
-            <span className={`block text-[11px] font-semibold uppercase tracking-wider ${kickerColor}`}>
-              {kindLabel}
-            </span>
-            {block.title && (
-              <h4 className="mt-1 font-display italic text-xl font-semibold text-[#F2EDE8]">
-                {block.title}
-              </h4>
-            )}
-            <p className="mt-2 text-sm leading-relaxed text-[#F2EDE8]/80">
-              <InlineWikiText
-                text={block.text}
-                knownSlugs={knownSlugs}
-                onNavigatePage={onNavigatePage}
-              />
-            </p>
-          </div>
+            block={block}
+            knownSlugs={knownSlugs}
+            onNavigatePage={onNavigatePage}
+          />
         );
-      }
 
       case 'gallery':
         return (
@@ -702,8 +971,8 @@ export function ArticleReader({
             className="aap-themed-card aap-shadow-panel my-7 clear-both rounded-2xl bg-[#0A0908]/92 p-5"
           >
             <div className="mb-4 flex items-center gap-2">
-              <BarChart3 className="h-4 w-4 text-[#5CD62E]" />
-              <h4 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
+              <BarChart3 className="h-4 w-4 aap-themed-accent text-[#5CD62E]" />
+              <h4 className="font-display text-xl font-semibold">
                 {block.title || 'Fähigkeiten & Werte'}
               </h4>
             </div>
@@ -714,8 +983,8 @@ export function ArticleReader({
                 return (
                   <div key={item.id}>
                     <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
-                      <span className="font-semibold text-[#F2EDE8]">{item.label}</span>
-                      <span className="font-mono text-[11px] text-[#5CD62E] tabular-nums">
+                      <span className="font-semibold">{item.label}</span>
+                      <span className="font-mono text-[11px] aap-themed-accent text-[#5CD62E] tabular-nums">
                         {item.value} / {maxVal}
                       </span>
                     </div>
@@ -726,7 +995,7 @@ export function ArticleReader({
                       />
                     </div>
                     {item.note && (
-                      <p className="mt-1 text-[11px] text-[#F2EDE8]/55">{item.note}</p>
+                      <p className="mt-1 text-[11px] opacity-60">{item.note}</p>
                     )}
                   </div>
                 );
@@ -735,7 +1004,8 @@ export function ArticleReader({
           </section>
         );
 
-      case 'timeline':
+      case 'timeline': {
+        const isCompact = block.layout === 'compact';
         return (
           <section
             key={block.id}
@@ -743,46 +1013,102 @@ export function ArticleReader({
           >
             <div className="mb-4 flex items-center gap-2">
               <Clock className="h-4 w-4 text-[#F0715E]" />
-              <h4 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
+              <h4 className="font-display text-xl font-semibold">
                 {block.title || 'Chronik & Wendepunkte'}
               </h4>
             </div>
-            <ol className="relative space-y-5 border-l-2 border-black/90 pl-5">
-              {block.entries.map((entry) => (
-                <li key={entry.id} className="relative">
-                  <span className="aap-gradient-bg absolute -left-[27px] top-1.5 h-3 w-3 rounded-full ring-2 ring-[#0A0908]" />
-                  <span className="block text-[11px] font-semibold tracking-wider uppercase text-[#5CD62E] tabular-nums">
-                    {entry.era}
-                  </span>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                    <h5 className="font-display italic text-lg font-semibold text-[#F2EDE8]">
-                      {entry.title}
-                    </h5>
-                    {entry.linkSlug && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigatePage(entry.linkSlug!)}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5CD62E] hover:underline cursor-pointer"
-                      >
-                        <span>Artikel</span>
-                        <ArrowRight className="h-3 w-3" />
-                      </button>
+            {isCompact ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {block.entries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="rounded-xl border border-black/80 bg-black/35 p-3.5"
+                    style={
+                      entry.accentColor
+                        ? { borderLeftColor: entry.accentColor, borderLeftWidth: '3px' }
+                        : undefined
+                    }
+                  >
+                    <span
+                      className="block text-[11px] font-semibold tracking-wider uppercase tabular-nums"
+                      style={entry.accentColor ? { color: entry.accentColor } : undefined}
+                    >
+                      {entry.era}
+                    </span>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                      <h5 className="font-display text-lg font-semibold">
+                        {entry.title}
+                      </h5>
+                      {entry.linkSlug && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigatePage(entry.linkSlug!)}
+                          className="aap-wiki-link inline-flex items-center gap-1 text-[11px] font-semibold hover:underline cursor-pointer"
+                        >
+                          <span>Artikel</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                    {entry.detail && (
+                      <p className="mt-1 text-xs leading-relaxed opacity-80 whitespace-pre-line">
+                        <InlineWikiText
+                          text={entry.detail}
+                          knownSlugs={knownSlugs}
+                          onNavigatePage={onNavigatePage}
+                        />
+                      </p>
                     )}
                   </div>
-                  {entry.detail && (
-                    <p className="mt-1 text-xs leading-relaxed text-[#F2EDE8]/78">
-                      <InlineWikiText
-                        text={entry.detail}
-                        knownSlugs={knownSlugs}
-                        onNavigatePage={onNavigatePage}
-                      />
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ol>
+                ))}
+              </div>
+            ) : (
+              <ol className="relative space-y-5 border-l-2 border-black/90 pl-5">
+                {block.entries.map((entry) => (
+                  <li key={entry.id} className="relative">
+                    <span
+                      className={`${
+                        entry.accentColor ? '' : 'aap-gradient-bg'
+                      } absolute -left-[27px] top-1.5 h-3 w-3 rounded-full ring-2 ring-[#0A0908]`}
+                      style={entry.accentColor ? { backgroundColor: entry.accentColor } : undefined}
+                    />
+                    <span
+                      className="block text-[11px] font-semibold tracking-wider uppercase aap-themed-accent text-[#5CD62E] tabular-nums"
+                      style={entry.accentColor ? { color: entry.accentColor } : undefined}
+                    >
+                      {entry.era}
+                    </span>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                      <h5 className="font-display text-lg font-semibold">
+                        {entry.title}
+                      </h5>
+                      {entry.linkSlug && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigatePage(entry.linkSlug!)}
+                          className="aap-wiki-link inline-flex items-center gap-1 text-[11px] font-semibold hover:underline cursor-pointer"
+                        >
+                          <span>Artikel</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                    {entry.detail && (
+                      <p className="mt-1 text-xs leading-relaxed opacity-80 whitespace-pre-line">
+                        <InlineWikiText
+                          text={entry.detail}
+                          knownSlugs={knownSlugs}
+                          onNavigatePage={onNavigatePage}
+                        />
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
           </section>
         );
+      }
 
       case 'tabs':
         return (
@@ -794,13 +1120,26 @@ export function ArticleReader({
           />
         );
 
+      case 'lore_graph':
+        return (
+          <CustomLoreGraphRenderer
+            key={block.id}
+            block={block}
+            onNavigatePage={(slug) => onNavigatePage(slug)}
+          />
+        );
+
       case 'hotspot_map': {
-        const map = hotspotMaps.find((m) => m.id === block.mapId) || hotspotMaps[0];
-        if (!map) return null;
+        const customOrGlobalMap =
+          block.mapMode === 'custom' && block.customMap
+            ? block.customMap
+            : hotspotMaps.find((m) => m.id === block.mapId) || hotspotMaps[0];
+        if (!customOrGlobalMap) return null;
         return (
           <div key={block.id} className="my-8 clear-both">
             <HotspotMapView
-              hotspotMap={map}
+              hotspotMaps={[customOrGlobalMap]}
+              hotspotMap={customOrGlobalMap}
               pages={allPages}
               onNavigatePage={(slug) => onNavigatePage(slug)}
             />
@@ -823,22 +1162,22 @@ export function ArticleReader({
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <ListTree className="h-3.5 w-3.5 text-[#5CD62E]" />
-            <span className="text-xs font-semibold text-[#F2EDE8]">Inhaltsverzeichnis</span>
+            <ListTree className="h-3.5 w-3.5 aap-themed-accent text-[#5CD62E]" />
+            <span className="text-xs font-semibold">Inhaltsverzeichnis</span>
           </div>
           <div className="flex items-center gap-2 text-[11px]">
             <button
               type="button"
               onClick={() => setTocPosition((p) => (p === 'inline' ? 'top' : 'inline'))}
               title="Position wechseln: Im Text auf Infobox-Höhe oder oben als Leiste"
-              className="text-[#F2EDE8]/60 hover:text-[#5CD62E] cursor-pointer"
+              className="opacity-65 hover:opacity-100 cursor-pointer"
             >
               [{tocPosition === 'inline' ? 'Position: Im Text' : 'Position: Oben'}]
             </button>
             <button
               type="button"
               onClick={() => setTocExpanded((v) => !v)}
-              className="font-medium text-[#5CD62E] hover:underline cursor-pointer"
+              className="font-medium aap-themed-accent text-[#5CD62E] hover:underline cursor-pointer"
             >
               [{tocExpanded ? 'Ausblenden' : 'Anzeigen'}]
             </button>
@@ -846,23 +1185,26 @@ export function ArticleReader({
         </div>
         {tocExpanded && (
           <ol className="mt-3 space-y-1.5 border-t border-black/80 pt-2.5 text-xs">
-            {headings.map((h, i) => (
-              <li
-                key={h.id}
-                className={
-                  h.level === 3
-                    ? 'pl-4 text-[#F2EDE8]/65'
-                    : 'font-semibold text-[#F2EDE8]'
-                }
-              >
-                <a
-                  href={`#${h.id}`}
-                  className="hover:text-[#5CD62E] hover:underline tabular-nums"
-                >
-                  {i + 1}. {h.text}
-                </a>
-              </li>
-            ))}
+            {headings.map((h, i) => {
+              const indentClass =
+                h.level === 4
+                  ? 'pl-8 opacity-65'
+                  : h.level === 3
+                  ? 'pl-4 opacity-75'
+                  : h.level === 1
+                  ? 'font-bold'
+                  : 'font-semibold';
+              return (
+                <li key={h.id} className={indentClass}>
+                  <a
+                    href={`#${h.id}`}
+                    className="hover:underline tabular-nums"
+                  >
+                    {i + 1}. {h.text}
+                  </a>
+                </li>
+              );
+            })}
           </ol>
         )}
       </nav>
@@ -939,7 +1281,7 @@ export function ArticleReader({
 
           {includeRelatedRail && relatedPages.length > 0 && (
             <div className="aap-themed-card aap-shadow-panel rounded-xl bg-[#0A0908]/90 p-4">
-              <p className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#F2EDE8]/50">
+              <p className="text-[11px] font-semibold tracking-[0.18em] uppercase opacity-55">
                 Wichtige Artikel
               </p>
               <ul className="mt-3 divide-y divide-black/75 text-xs">
@@ -951,10 +1293,10 @@ export function ArticleReader({
                       className="group flex w-full items-center justify-between gap-2 text-left cursor-pointer"
                     >
                       <div className="min-w-0">
-                        <span className="block truncate font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
+                        <span className="block truncate font-semibold group-hover:text-[#5CD62E]">
                           {rp.title}
                         </span>
-                        <span className="block truncate text-[11px] text-[#F2EDE8]/50">
+                        <span className="block truncate text-[11px] opacity-55">
                           {PAGE_TYPE_LABEL[rp.pageType]}
                         </span>
                       </div>
@@ -1041,7 +1383,7 @@ export function ArticleReader({
         <header className="border-b border-black/80 pb-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#F2EDE8]/60">
+              <div className="flex flex-wrap items-center gap-2 text-xs opacity-70">
                 <span className="font-semibold text-[#F0715E]">
                   {PAGE_TYPE_LABEL[page.pageType]}
                 </span>
@@ -1052,7 +1394,7 @@ export function ArticleReader({
                     <button
                       type="button"
                       onClick={() => onNavigateCategory(cat)}
-                      className="hover:text-[#5CD62E] hover:underline cursor-pointer"
+                      className="hover:underline cursor-pointer"
                     >
                       {cat}
                     </button>
@@ -1068,11 +1410,11 @@ export function ArticleReader({
                 )}
               </div>
 
-              <h1 className="headline-balance mt-3 max-w-3xl font-display italic text-4xl font-semibold tracking-tight text-[#F2EDE8] sm:text-5xl">
+              <h1 className="headline-balance mt-3 max-w-3xl font-display text-4xl font-semibold tracking-tight sm:text-5xl">
                 {page.title}
               </h1>
               {page.subtitle && (
-                <p className="mt-2 max-w-2xl text-base text-[#F2EDE8]/68">
+                <p className="mt-2 max-w-2xl text-base opacity-75">
                   {page.subtitle}
                 </p>
               )}
@@ -1150,7 +1492,7 @@ export function ArticleReader({
                 <button
                   type="button"
                   onClick={() => setHistoryOpen(false)}
-                  className="text-xs text-[#F2EDE8]/55 hover:text-[#F2EDE8] cursor-pointer"
+                  className="text-xs opacity-60 hover:opacity-100 cursor-pointer"
                 >
                   Schließen
                 </button>
@@ -1162,8 +1504,8 @@ export function ArticleReader({
                     className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
                   >
                     <div className="min-w-0">
-                      <p className="font-medium text-[#F2EDE8]">{rev.note || 'Überarbeitung'}</p>
-                      <p className="text-[11px] text-[#F2EDE8]/50 tabular-nums">
+                      <p className="font-medium">{rev.note || 'Überarbeitung'}</p>
+                      <p className="text-[11px] opacity-55 tabular-nums">
                         {new Date(rev.createdAt).toLocaleString('de-AT')} · {rev.blocks.length} Blöcke
                       </p>
                     </div>
@@ -1203,10 +1545,10 @@ export function ArticleReader({
                 <div className="flex items-start gap-3">
                   <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-[#E62310]" />
                   <div>
-                    <h2 className="font-display italic text-2xl font-semibold text-[#F2EDE8]">
+                    <h2 className="font-display text-2xl font-semibold">
                       {spoilerBlock.title}
                     </h2>
-                    <p className="mt-1 text-sm text-[#F2EDE8]/68">
+                    <p className="mt-1 text-sm opacity-70">
                       {spoilerBlock.warningText}
                     </p>
                   </div>
@@ -1237,7 +1579,7 @@ export function ArticleReader({
           </section>
         )}
 
-        {/* AAP Kanon-Flamme 🔥 Widget */}
+        {/* AAP Kanon-Flamme Widget (1x pro User/Konto pro Seite) */}
         <section className="aap-top-accent aap-themed-card aap-shadow-panel my-10 overflow-hidden rounded-2xl border border-[#C4170A]/35 bg-gradient-to-r from-[#170E0A]/95 via-[#0D0B0A]/95 to-[#15110B]/95 p-6 backdrop-blur-md">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-5">
             <div className="flex items-center gap-4 text-center sm:text-left">
@@ -1255,17 +1597,17 @@ export function ArticleReader({
               </div>
               <div>
                 <div className="flex items-center justify-center sm:justify-start gap-2">
-                  <span className="font-display italic text-2xl font-bold text-[#F2EDE8] tabular-nums">
+                  <span className="font-display text-2xl font-bold tabular-nums">
                     {localFlames}
                   </span>
-                  <span className="font-display italic text-lg font-semibold text-[#F0715E]">
+                  <span className="font-display text-lg font-semibold text-[#F0715E]">
                     {localFlames === 1 ? 'Kanon-Flamme' : 'Kanon-Flammen'}
                   </span>
                 </div>
-                <p className="mt-0.5 text-xs text-[#F2EDE8]/68">
+                <p className="mt-0.5 text-xs opacity-70">
                   {hasFlamed
-                    ? 'Du hast dieser Seite eine Flamme gewidmet! Klicke erneut, um mehr Energie hinzuzufügen.'
-                    : 'Zolle diesem Eintrag Respekt und entzünde eine Flamme für die Community.'}
+                    ? 'Du hast dieser Seite bereits deine Flamme geschenkt (1x pro User).'
+                    : 'Zolle diesem Eintrag Respekt und entzünde eine Flamme (1x pro User).'}
                 </p>
               </div>
             </div>
@@ -1273,14 +1615,19 @@ export function ArticleReader({
             <div className="flex flex-col items-center sm:items-end gap-2 shrink-0">
               <button
                 type="button"
+                disabled={flamePending}
                 onClick={handleGiveFlame}
-                className="aap-shadow-control inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#C4170A] to-[#D97706] px-5 py-2.5 text-xs font-bold text-white transition-all hover:scale-105 hover:shadow-[0_0_24px_rgba(196,23,10,0.4)] active:scale-95 cursor-pointer"
+                className={`aap-shadow-control inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-xs font-bold transition-all active:scale-95 cursor-pointer disabled:opacity-60 ${
+                  hasFlamed
+                    ? 'border-[#4AB91E]/60 bg-[#4AB91E]/20 text-[#5CD62E] hover:bg-[#4AB91E]/30'
+                    : 'bg-gradient-to-r from-[#C4170A] to-[#D97706] text-white hover:scale-105 hover:shadow-[0_0_24px_rgba(196,23,10,0.4)]'
+                }`}
               >
                 <span className="text-base select-none">🔥</span>
-                <span>{hasFlamed ? 'Flamme weiter anfachen (+1)' : 'Flamme entzünden (+1)'}</span>
+                <span>{hasFlamed ? 'Flamme geschenkt ✓' : 'Flamme schenken'}</span>
               </button>
               {flameToast && (
-                <span className="text-[11px] font-semibold text-[#5CD62E] animate-fade-in">
+                <span className="text-[11px] font-semibold text-[#5CD62E]">
                   {flameToast}
                 </span>
               )}
@@ -1291,7 +1638,7 @@ export function ArticleReader({
         {/* Backlinks */}
         {backlinks.length > 0 && (
           <aside className="mt-14 border-t border-black/80 pt-6">
-            <p className="text-xs font-semibold text-[#F2EDE8]/55">
+            <p className="text-xs font-semibold opacity-60">
               Verlinkt von ({backlinks.length})
             </p>
             <div className="mt-2.5 flex flex-wrap gap-x-5 gap-y-2">
@@ -1300,7 +1647,7 @@ export function ArticleReader({
                   key={b.slug}
                   type="button"
                   onClick={() => onNavigatePage(b.slug)}
-                  className="text-sm font-medium text-[#5CD62E] hover:text-[#F2EDE8] hover:underline cursor-pointer"
+                  className="aap-wiki-link text-sm font-medium hover:underline cursor-pointer"
                 >
                   {b.title}
                 </button>
@@ -1310,7 +1657,7 @@ export function ArticleReader({
         )}
 
         {/* Categories Footer */}
-        <footer className="mt-8 border-t border-black/80 pt-4 text-xs text-[#F2EDE8]/55">
+        <footer className="mt-8 border-t border-black/80 pt-4 text-xs opacity-65">
           <span>Kategorien: </span>
           {page.categories.length > 0 ? (
             page.categories.map((cat, idx) => (
@@ -1319,7 +1666,7 @@ export function ArticleReader({
                 <button
                   type="button"
                   onClick={() => onNavigateCategory(cat)}
-                  className="font-medium text-[#F2EDE8] hover:text-[#5CD62E] hover:underline cursor-pointer"
+                  className="font-medium hover:text-[#5CD62E] hover:underline cursor-pointer"
                 >
                   {cat}
                 </button>

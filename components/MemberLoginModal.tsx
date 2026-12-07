@@ -276,10 +276,10 @@ export function MemberLoginModal({
                 Austrian Anime Productions
               </span>
               <span className="aap-shadow-control rounded-full bg-[#0A0908] px-2.5 py-0.5 text-[10px] text-[#F2EDE8]/70">
-                8 Admin-Accounts · Passwortgeschützt
+                {KOLLEKTIV_ACCOUNTS.length} Admin-Accounts · Passwortgeschützt
               </span>
             </div>
-            <h2 className="mt-1 font-display italic text-2xl sm:text-3xl font-semibold text-[#F2EDE8]">
+            <h2 className="mt-1 font-display text-2xl sm:text-3xl font-semibold text-[#F2EDE8]">
               {isLoggedIn
                 ? 'Admin- & Passwort-Verwaltung'
                 : needsBootstrap
@@ -302,9 +302,10 @@ export function MemberLoginModal({
           {/* Status / Security Info */}
           <div className="aap-shadow-inset rounded-xl bg-[#0A0908]/65 p-4 leading-relaxed text-[#F2EDE8]/75">
             <p>
-              <strong className="text-[#F2EDE8]">Geschützter Admin-Zugang:</strong> Alle 8 Kollektiv-Mitglieder
-              besitzen eigene Admin-Konten mit individuellem, serverseitig gehashtem Passwort. Öffentliche Besucher
-              sehen ausschließlich die schreibgeschützte Leseansicht.
+              <strong className="text-[#F2EDE8]">Geschützter Admin-Zugang:</strong> Alle{' '}
+              {KOLLEKTIV_ACCOUNTS.length} Kollektiv-Mitglieder besitzen eigene Admin-Konten mit individuellem,
+              serverseitig gehashtem Passwort. Öffentliche Besucher sehen ausschließlich die schreibgeschützte
+              Leseansicht.
             </p>
           </div>
 
@@ -394,7 +395,8 @@ export function MemberLoginModal({
 
               <p className="text-[11px] text-[#F2EDE8]/65 leading-relaxed">
                 Es ist noch kein Konto-Passwort hinterlegt. Lege jetzt das Passwort für deinen ersten Admin-Account
-                fest — danach kannst du eingeloggt die Passwörter für alle übrigen 7 Kollektiv-Konten vergeben.
+                fest. Danach kannst du eingeloggt die Passwörter für alle übrigen{' '}
+                {Math.max(1, KOLLEKTIV_ACCOUNTS.length - 1)} Kollektiv-Konten vergeben.
               </p>
 
               <div className="space-y-3">
@@ -409,7 +411,7 @@ export function MemberLoginModal({
                   >
                     {KOLLEKTIV_ACCOUNTS.map((acc) => (
                       <option key={acc.id} value={acc.username}>
-                        {acc.username} — {acc.title}
+                        {acc.username} ({acc.title})
                       </option>
                     ))}
                   </select>
@@ -568,7 +570,7 @@ export function MemberLoginModal({
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <p className="font-display italic text-xl font-semibold text-[#F2EDE8]">
+                        <p className="font-display text-xl font-semibold text-[#F2EDE8]">
                           {user.displayName}
                         </p>
                         <span className="rounded-full bg-[#4AB91E]/20 border border-[#4AB91E]/40 px-2 py-0.5 text-[10px] font-semibold text-[#5CD62E]">

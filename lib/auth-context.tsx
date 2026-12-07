@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   AuthStatusResponse,
   getPermissionsForRole,
@@ -19,6 +19,7 @@ interface AuthContextValue {
   user: WikiUser | null;
   token: string | null;
   isLoggedIn: boolean;
+  sessionChecked: boolean;
   role: UserRole;
   permissions: UserPermissions;
   authStatus: AuthStatusResponse | null;
@@ -27,7 +28,7 @@ interface AuthContextValue {
   bootstrapFirstAdmin: (username: string, password: string) => Promise<AuthActionResult>;
   setAccountPassword: (targetUsername: string, password: string) => Promise<AuthActionResult>;
   clearAccountPassword: (targetUsername: string) => Promise<AuthActionResult>;
-  logout: () => void;
+  logout: () => Promise<void>;
   canEdit: boolean;
   canCreate: boolean;
   canManage: boolean;
@@ -43,9 +44,10 @@ const STATIC_UNAVAILABLE_STATUS: AuthStatusResponse = {
 };
 
 export function WikiAuthProvider({ children }: { children: React.ReactNode }) {
-  // Bearer session token and user live strictly in JS/React memory (never localStorage/sessionStorage)
+  // Active session is maintained via HttpOnly server cookie + optional memory Bearer token
   const [user, setUser] = useState<WikiUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const [sessionChecked, setSessionChecked] = useState(false);
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
 
   const role: UserRole = user?.role || 'guest';
@@ -55,6 +57,7 @@ export function WikiAuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await fetch(withBasePath('/api/auth/status'), {
         cache: 'no-store',
+        credentials: 'include',
       });
       if (!res.ok) {
         setAuthStatus(STATIC_UNAVAILABLE_STATUS);
@@ -73,12 +76,72 @@ export function WikiAuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Restore logged-in session across page reloads via HttpOnly cookie
+  useEffect(() => {
+    let cancelled = false;
+    async function restoreSession() {
+      try {
+        const res = await fetch(withBasePath('/api/auth/session'), {
+          cache: 'no-store',
+          credentials: 'include',
+        });
+        if (!cancelled && res.ok) {
+          const data = (await res.json().catch(() => null)) as { user?: WikiUser; token?: string } | null;
+          if (data?.user) {
+            setUser(data.user);
+            if (data.token) {
+              setToken(data.token);
+            }
+          }
+        }
+      } catch {
+        // Static export or offline
+      } finally {
+        if (!cancelled) {
+          setSessionChecked(true);
+        }
+      }
+    }
+    async function loadInitialStatus() {
+      try {
+        const res = await fetch(withBasePath('/api/auth/status'), {
+          cache: 'no-store',
+          credentials: 'include',
+        });
+        if (cancelled) return;
+        if (!res.ok) {
+          setAuthStatus(STATIC_UNAVAILABLE_STATUS);
+          return;
+        }
+        const data = (await res.json()) as AuthStatusResponse;
+        if (!data || typeof data.serverAuthAvailable !== 'boolean') {
+          setAuthStatus(STATIC_UNAVAILABLE_STATUS);
+          return;
+        }
+        setAuthStatus(data);
+      } catch {
+        if (!cancelled) {
+          setAuthStatus(STATIC_UNAVAILABLE_STATUS);
+        }
+      }
+    }
+    void restoreSession();
+    void loadInitialStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const loginWithPassword = useCallback(
     async (username: string, password: string): Promise<AuthActionResult> => {
       try {
         const res = await fetch(withBasePath('/api/auth/login'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'AAPWiki',
+          },
           body: JSON.stringify({ username, password }),
         });
 
@@ -114,7 +177,11 @@ export function WikiAuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const res = await fetch(withBasePath('/api/auth/bootstrap'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'AAPWiki',
+          },
           body: JSON.stringify({ username, password }),
         });
 
@@ -152,17 +219,23 @@ export function WikiAuthProvider({ children }: { children: React.ReactNode }) {
 
   const setAccountPassword = useCallback(
     async (targetUsername: string, password: string): Promise<AuthActionResult> => {
-      if (!token) {
+      if (!user) {
         return { ok: false, error: 'Keine aktive Admin-Sitzung.' };
       }
 
       try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'AAPWiki',
+        };
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
+
         const res = await fetch(withBasePath('/api/auth/accounts'), {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
+          credentials: 'include',
+          headers,
           body: JSON.stringify({
             action: 'set',
             targetUsername,
@@ -199,22 +272,28 @@ export function WikiAuthProvider({ children }: { children: React.ReactNode }) {
         };
       }
     },
-    [token, refreshAuthStatus]
+    [user, token, refreshAuthStatus]
   );
 
   const clearAccountPassword = useCallback(
     async (targetUsername: string): Promise<AuthActionResult> => {
-      if (!token) {
+      if (!user) {
         return { ok: false, error: 'Keine aktive Admin-Sitzung.' };
       }
 
       try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'AAPWiki',
+        };
+        if (token) {
+          headers.Authorization = `Bearer ${token}`;
+        }
+
         const res = await fetch(withBasePath('/api/auth/accounts'), {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
+          credentials: 'include',
+          headers,
           body: JSON.stringify({
             action: 'clear',
             targetUsername,
@@ -250,18 +329,28 @@ export function WikiAuthProvider({ children }: { children: React.ReactNode }) {
         };
       }
     },
-    [token, refreshAuthStatus]
+    [user, token, refreshAuthStatus]
   );
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
     setUser(null);
     setToken(null);
+    try {
+      await fetch(withBasePath('/api/auth/logout'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'AAPWiki' },
+      });
+    } catch {
+      // Ignore network errors during logout
+    }
   }, []);
 
   const value: AuthContextValue = {
     user,
     token,
-    isLoggedIn: Boolean(user && token),
+    isLoggedIn: Boolean(user),
+    sessionChecked,
     role,
     permissions,
     authStatus,
@@ -287,6 +376,7 @@ export function useWikiAuth(): AuthContextValue {
       user: null,
       token: null,
       isLoggedIn: false,
+      sessionChecked: true,
       role: 'guest',
       permissions,
       authStatus: null,
@@ -295,7 +385,7 @@ export function useWikiAuth(): AuthContextValue {
       bootstrapFirstAdmin: async () => ({ ok: false, error: 'AuthProvider fehlt.' }),
       setAccountPassword: async () => ({ ok: false, error: 'AuthProvider fehlt.' }),
       clearAccountPassword: async () => ({ ok: false, error: 'AuthProvider fehlt.' }),
-      logout: () => {},
+      logout: async () => {},
       canEdit: false,
       canCreate: false,
       canManage: false,

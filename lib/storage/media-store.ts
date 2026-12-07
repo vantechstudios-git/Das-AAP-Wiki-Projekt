@@ -2,23 +2,38 @@
 
 import { withBasePath } from '@/lib/assets';
 import { MediaAsset, MediaAssetCategory, SEED_MEDIA_ASSETS } from '@/types/media';
+import { WikiDatabase } from '@/types/wiki';
 
 const MEDIA_STORAGE_KEY = 'aap_wiki_media_v1';
 
+function normalizeAssetSource(asset: MediaAsset): MediaAsset {
+  if (asset.sourceType) return asset;
+  if (asset.isPlaceholder || asset.url.startsWith('/temp/')) {
+    return { ...asset, sourceType: 'temp' };
+  }
+  if (asset.url.startsWith('http://') || asset.url.startsWith('https://')) {
+    return { ...asset, sourceType: 'link' };
+  }
+  return { ...asset, sourceType: 'upload' };
+}
+
 export function loadMediaAssets(): MediaAsset[] {
+  const seedNormalized = SEED_MEDIA_ASSETS.map(normalizeAssetSource);
   if (typeof window === 'undefined') {
-    return [...SEED_MEDIA_ASSETS];
+    return seedNormalized;
   }
   try {
     const raw = window.localStorage.getItem(MEDIA_STORAGE_KEY);
-    if (!raw) return [...SEED_MEDIA_ASSETS];
+    if (!raw) return seedNormalized;
     const custom = JSON.parse(raw) as MediaAsset[];
-    if (!Array.isArray(custom)) return [...SEED_MEDIA_ASSETS];
-    const seedIds = new Set(SEED_MEDIA_ASSETS.map((m) => m.id));
-    const filteredCustom = custom.filter((m) => m && m.id && !seedIds.has(m.id));
-    return [...filteredCustom, ...SEED_MEDIA_ASSETS];
+    if (!Array.isArray(custom)) return seedNormalized;
+    const seedIds = new Set(seedNormalized.map((m) => m.id));
+    const filteredCustom = custom
+      .filter((m) => m && m.id && !seedIds.has(m.id))
+      .map(normalizeAssetSource);
+    return [...filteredCustom, ...seedNormalized];
   } catch {
-    return [...SEED_MEDIA_ASSETS];
+    return seedNormalized;
   }
 }
 
@@ -27,7 +42,10 @@ export async function fetchMediaAssetsFromServer(): Promise<{
   assets: MediaAsset[];
 }> {
   try {
-    const res = await fetch(withBasePath('/api/media'), { cache: 'no-store' });
+    const res = await fetch(withBasePath('/api/media'), {
+      cache: 'no-store',
+      credentials: 'include',
+    });
     if (!res.ok) {
       return { serverStorageAvailable: false, assets: loadMediaAssets() };
     }
@@ -38,13 +56,24 @@ export async function fetchMediaAssetsFromServer(): Promise<{
     if (data?.serverStorageAvailable && Array.isArray(data.assets)) {
       return {
         serverStorageAvailable: true,
-        assets: data.assets,
+        assets: data.assets.map(normalizeAssetSource),
       };
     }
   } catch {
     // Fallback to browser LocalStorage
   }
   return { serverStorageAvailable: false, assets: loadMediaAssets() };
+}
+
+function buildAuthHeaders(token?: string | null): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'AAPWiki',
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
 }
 
 export async function uploadMediaAsset(input: {
@@ -57,21 +86,21 @@ export async function uploadMediaAsset(input: {
   category: MediaAssetCategory;
   uploadedBy: string;
   token?: string | null;
+  isAuthenticated?: boolean;
 }): Promise<{ asset: MediaAsset; storedOnServer: boolean; error?: string }> {
-  // If we have an active Admin Bearer token and a file data URL, persist physically on PC/server disk
   const isDataUrl = input.urlOrDataUrl.startsWith('data:image/');
-  if (input.token && isDataUrl) {
+  const canUseServer = Boolean(input.token || input.isAuthenticated);
+
+  if (canUseServer && isDataUrl) {
     try {
       const mimeMatch = input.urlOrDataUrl.match(/^data:([^;]+);base64,/i);
-      const mimeType = input.mimeType || mimeMatch?.[1] || 'image/png';
+      const mimeType = input.mimeType || mimeMatch?.[1] || 'image/webp';
       const res = await fetch(withBasePath('/api/media/upload'), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${input.token}`,
-        },
+        credentials: 'include',
+        headers: buildAuthHeaders(input.token),
         body: JSON.stringify({
-          filename: input.filename || `${input.title || 'upload'}.png`,
+          filename: input.filename || `${input.title || 'upload'}.webp`,
           mimeType,
           base64Payload: input.urlOrDataUrl,
           title: input.title,
@@ -84,9 +113,9 @@ export async function uploadMediaAsset(input: {
         error?: string;
       } | null;
       if (res.ok && data?.asset) {
-        return { asset: data.asset, storedOnServer: true };
+        return { asset: normalizeAssetSource(data.asset), storedOnServer: true };
       }
-      if (res.status === 400 || res.status === 401) {
+      if (res.status === 400 || res.status === 401 || res.status === 403) {
         return {
           asset: saveCustomMediaAsset({
             title: input.title,
@@ -102,7 +131,7 @@ export async function uploadMediaAsset(input: {
         };
       }
     } catch {
-      // Fall back to LocalStorage if server endpoint unreachable
+      // Fall back cleanly if endpoint unreachable
     }
   }
 
@@ -118,17 +147,135 @@ export async function uploadMediaAsset(input: {
   return { asset, storedOnServer: false };
 }
 
+export async function registerExternalMediaLinkOnServer(input: {
+  url: string;
+  title: string;
+  caption?: string;
+  category: MediaAssetCategory;
+  uploadedBy: string;
+  token?: string | null;
+  isAuthenticated?: boolean;
+}): Promise<{ asset: MediaAsset; storedOnServer: boolean; error?: string }> {
+  const canUseServer = Boolean(input.token || input.isAuthenticated);
+  if (canUseServer) {
+    try {
+      const res = await fetch(withBasePath('/api/media'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: buildAuthHeaders(input.token),
+        body: JSON.stringify({
+          action: 'add-link',
+          url: input.url,
+          title: input.title,
+          caption: input.caption,
+          category: input.category,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        asset?: MediaAsset;
+        error?: string;
+      } | null;
+      if (res.ok && data?.asset) {
+        return { asset: normalizeAssetSource(data.asset), storedOnServer: true };
+      }
+      if (data?.error) {
+        return {
+          asset: saveCustomMediaAsset({
+            title: input.title,
+            url: input.url,
+            caption: input.caption,
+            category: input.category,
+            uploadedBy: input.uploadedBy,
+            sourceType: 'link',
+          }),
+          storedOnServer: false,
+          error: data.error,
+        };
+      }
+    } catch {
+      // Fall back to LocalStorage
+    }
+  }
+
+  const asset = saveCustomMediaAsset({
+    title: input.title,
+    url: input.url,
+    caption: input.caption,
+    category: input.category,
+    uploadedBy: input.uploadedBy,
+    sourceType: 'link',
+  });
+  return { asset, storedOnServer: false };
+}
+
+export async function replaceTempMediaOnServer(input: {
+  targetUrl: string;
+  filename: string;
+  mimeType: string;
+  base64Payload: string;
+  title: string;
+  caption?: string;
+  category: MediaAssetCategory;
+  token?: string | null;
+}): Promise<{
+  ok: boolean;
+  asset?: MediaAsset;
+  assets?: MediaAsset[];
+  db?: WikiDatabase;
+  error?: string;
+}> {
+  try {
+    const res = await fetch(withBasePath('/api/media'), {
+      method: 'POST',
+      credentials: 'include',
+      headers: buildAuthHeaders(input.token),
+      body: JSON.stringify({
+        action: 'replace-temp',
+        targetUrl: input.targetUrl,
+        filename: input.filename,
+        mimeType: input.mimeType,
+        base64Payload: input.base64Payload,
+        title: input.title,
+        caption: input.caption,
+        category: input.category,
+      }),
+    });
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      asset?: MediaAsset;
+      assets?: MediaAsset[];
+      db?: WikiDatabase;
+      error?: string;
+    } | null;
+    if (!res.ok || !data?.ok || !data.asset) {
+      return { ok: false, error: data?.error || 'Temp-Bild konnte nicht ersetzt werden.' };
+    }
+    return {
+      ok: true,
+      asset: normalizeAssetSource(data.asset),
+      assets: data.assets?.map(normalizeAssetSource),
+      db: data.db,
+    };
+  } catch {
+    return { ok: false, error: 'Server nicht erreichbar.' };
+  }
+}
+
 export async function removeMediaAsset(
   id: string,
-  token?: string | null
+  token?: string | null,
+  isAuthenticated?: boolean
 ): Promise<boolean> {
-  if (token && id.startsWith('media-disk-')) {
+  if ((token || isAuthenticated) && (id.startsWith('media-disk-') || id.startsWith('media-link-'))) {
     try {
+      const headers: Record<string, string> = { 'X-Requested-With': 'AAPWiki' };
+      if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetch(
         withBasePath(`/api/media?id=${encodeURIComponent(id)}`),
         {
           method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` },
+          credentials: 'include',
+          headers,
         }
       );
       if (res.ok) return true;
@@ -148,10 +295,15 @@ export function saveCustomMediaAsset(asset: {
   uploadedBy: string;
   filename?: string;
   fileSizeBytes?: number;
+  sourceType?: 'temp' | 'upload' | 'link';
 }): MediaAsset {
+  const inferredType =
+    asset.sourceType ||
+    (asset.url.startsWith('http://') || asset.url.startsWith('https://') ? 'link' : 'upload');
+
   const newAsset: MediaAsset = {
     id: `media-custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    filename: asset.filename || `upload-${Date.now()}.png`,
+    filename: asset.filename || `upload-${Date.now()}.webp`,
     url: asset.url,
     title: asset.title.trim() || 'Eigenes Medium',
     caption: asset.caption?.trim() || undefined,
@@ -159,6 +311,7 @@ export function saveCustomMediaAsset(asset: {
     uploadedAt: new Date().toISOString(),
     fileSizeBytes: asset.fileSizeBytes,
     isPlaceholder: false,
+    sourceType: inferredType,
     category: asset.category,
   };
 

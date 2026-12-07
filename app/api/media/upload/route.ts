@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyBearerToken } from '@/lib/server/auth-store';
+import { isTrustedMutationRequest, verifyRequestAuth } from '@/lib/server/auth-store';
 import {
   getServerStorageStats,
   listAllMediaAssets,
@@ -12,12 +12,17 @@ export const dynamic = 'force-dynamic';
 const VALID_CATEGORIES = new Set<MediaAssetCategory>([
   'character',
   'work',
+  'location',
   'map',
+  'system',
   'misc',
 ]);
 
 export async function POST(req: NextRequest) {
-  const admin = verifyBearerToken(req.headers.get('authorization'));
+  if (!isTrustedMutationRequest(req)) {
+    return NextResponse.json({ error: 'Ungültige Herkunft der Anfrage.' }, { status: 403 });
+  }
+  const admin = verifyRequestAuth(req);
   if (!admin || admin.role !== 'admin') {
     return NextResponse.json(
       { error: 'Admin-Authentifizierung erforderlich.' },
@@ -35,7 +40,7 @@ export async function POST(req: NextRequest) {
       category?: unknown;
     };
 
-    const filename = typeof body.filename === 'string' ? body.filename : 'upload.png';
+    const filename = typeof body.filename === 'string' ? body.filename : 'upload.webp';
     const mimeType = typeof body.mimeType === 'string' ? body.mimeType : '';
     const base64Payload =
       typeof body.base64Payload === 'string' ? body.base64Payload : '';

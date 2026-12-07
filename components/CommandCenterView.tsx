@@ -16,10 +16,14 @@ import {
 import { MediaAsset, MediaAssetCategory } from '@/types/media';
 import { DEFAULT_SITE_CONFIG, resolveSiteConfig } from '@/lib/site-config';
 import { withBasePath } from '@/lib/assets';
+import { convertImageFileOrUrlToWebp } from '@/lib/image-convert';
+import { slugifyTitle } from '@/lib/slug';
 import {
   fetchMediaAssetsFromServer,
   loadMediaAssets,
+  registerExternalMediaLinkOnServer,
   removeMediaAsset,
+  replaceTempMediaOnServer,
   uploadMediaAsset,
 } from '@/lib/storage/media-store';
 import { useWikiAuth } from '@/lib/auth-context';
@@ -34,9 +38,11 @@ import {
   Eye,
   FileText,
   FolderOpen,
+  FolderTree,
   Gem,
   HardDrive,
   Image as ImageIcon,
+  Link2,
   Menu,
   Pencil,
   Plus,
@@ -44,11 +50,12 @@ import {
   RotateCcw,
   Save,
   Search,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
 
-export type CommandCenterTab = 'storage' | 'pages' | 'header' | 'frontpage';
+export type CommandCenterTab = 'storage' | 'pages' | 'categories' | 'header' | 'frontpage';
 
 interface ServerStatsSummary {
   dataDirLabel: string;
@@ -69,6 +76,11 @@ interface CommandCenterViewProps {
   serverStorageConnected: boolean;
   serverStats: ServerStatsSummary | null;
   onUpdateSiteConfig: (config: SiteConfig) => void;
+  onReplaceDb?: (nextDb: WikiDatabase, toast?: string) => void;
+  onSaveCategories?: (
+    nextCategories: WikiCategory[],
+    renamedPairs?: { oldName: string; newName: string }[]
+  ) => void;
   onOpenEditor: (page: WikiPage) => void;
   onCreatePage: (presetTitle?: string) => void;
   onDuplicatePage: (page: WikiPage) => void;
@@ -115,6 +127,14 @@ const CRYSTAL_TONE_OPTIONS: { value: CrystalTone; label: string; swatch: string 
   { value: 'gold', label: 'Reingold', swatch: '#EAB308' },
 ];
 
+const DEFAULT_TEMP_BY_TYPE: Record<WikiPageType, string> = {
+  character: '/temp/temp-rodriguez-haupt.svg',
+  work: '/temp/temp-der-flexer.svg',
+  location: '/temp/temp-bad-voslau-map.svg',
+  system: '/temp/temp-overload.svg',
+  hub: '/temp/temp-aap-hero.svg',
+};
+
 function formatBytes(bytes: number): string {
   if (!bytes || bytes < 1024) return `${bytes || 0} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -133,6 +153,8 @@ export function CommandCenterView({
   serverStorageConnected,
   serverStats,
   onUpdateSiteConfig,
+  onReplaceDb,
+  onSaveCategories,
   onOpenEditor,
   onCreatePage,
   onDuplicatePage,
@@ -144,7 +166,7 @@ export function CommandCenterView({
   onResetArchive,
   onOpenLoginModal,
 }: CommandCenterViewProps) {
-  const { user, token } = useWikiAuth();
+  const { user, token, isLoggedIn } = useWikiAuth();
   const [internalTab, setInternalTab] = useState<CommandCenterTab>(initialTab);
   const activeTab = controlledTab ?? internalTab;
   const setActiveTab = (tab: CommandCenterTab) => {
@@ -154,16 +176,25 @@ export function CommandCenterView({
 
   // Media / Storage Ledger state
   const [assets, setAssets] = useState<MediaAsset[]>(() => loadMediaAssets());
-  const [mediaFilter, setMediaFilter] = useState<'all' | 'physical' | 'temp'>('all');
+  const [mediaFilter, setMediaFilter] = useState<'all' | 'physical' | 'links' | 'temp'>('all');
   const [mediaSearch, setMediaSearch] = useState('');
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadCaption, setUploadCaption] = useState('');
   const [uploadCategory, setUploadCategory] = useState<MediaAssetCategory>('character');
-  const [pendingDataUrl, setPendingDataUrl] = useState('');
-  const [pendingFilename, setPendingFilename] = useState('');
-  const [pendingMime, setPendingMime] = useState('');
-  const [pendingSize, setPendingSize] = useState<number | undefined>(undefined);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgressText, setUploadProgressText] = useState<string | null>(null);
+
+  // External link media form
+  const [linkUrl, setLinkUrl] = useState('');
+  const [linkTitle, setLinkTitle] = useState('');
+  const [linkCategory, setLinkCategory] = useState<MediaAssetCategory>('character');
+  const [isSavingLink, setIsSavingLink] = useState(false);
+
+  // Replace Temp Asset state
+  const [replacingTempAsset, setReplacingTempAsset] = useState<MediaAsset | null>(null);
+  const replaceTempFileRef = useRef<HTMLInputElement>(null);
+
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const [confirmDeleteAsset, setConfirmDeleteAsset] = useState<string | null>(null);
 
@@ -171,6 +202,14 @@ export function CommandCenterView({
   const [pageSearch, setPageSearch] = useState('');
   const [pageStatusFilter, setPageStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
   const [confirmDeleteSlug, setConfirmDeleteSlug] = useState<string | null>(null);
+
+  // Categories Manager state
+  const [catDrafts, setCatDrafts] = useState<WikiCategory[]>(() =>
+    structuredClone(db.categories)
+  );
+  const [catRenameMap, setCatRenameMap] = useState<Record<string, string>>({});
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatDesc, setNewCatDesc] = useState('');
 
   // Editable SiteConfig (Header + FrontPage + Crystals)
   const [siteDraft, setSiteDraft] = useState<SiteConfig>(() =>
@@ -197,7 +236,7 @@ export function CommandCenterView({
     setStatusMessage(msg);
     setTimeout(() => {
       setStatusMessage((cur) => (cur === msg ? null : cur));
-    }, 3000);
+    }, 4000);
   };
 
   const refreshMedia = async () => {
@@ -226,11 +265,24 @@ export function CommandCenterView({
     return map;
   }, [db.pages]);
 
+  // Count pages missing featuredImage or having empty infobox tab URLs
+  const pagesMissingImagesCount = useMemo(() => {
+    return db.pages.filter((p) => {
+      if (!p.featuredImage) return true;
+      return p.blocks.some(
+        (b) => b.type === 'infobox' && b.tabs.some((t) => !t.imageUrl || !t.imageUrl.trim())
+      );
+    }).length;
+  }, [db.pages]);
+
   const filteredAssets = useMemo(() => {
     const q = mediaSearch.trim().toLowerCase();
     return assets.filter((a) => {
-      if (mediaFilter === 'physical' && a.isPlaceholder) return false;
-      if (mediaFilter === 'temp' && !a.isPlaceholder) return false;
+      const isLink = a.sourceType === 'link' || a.url.startsWith('http://') || a.url.startsWith('https://');
+      const isTemp = a.isPlaceholder || a.sourceType === 'temp';
+      if (mediaFilter === 'physical' && (isTemp || isLink)) return false;
+      if (mediaFilter === 'links' && !isLink) return false;
+      if (mediaFilter === 'temp' && !isTemp) return false;
       if (!q) return true;
       return (
         a.title.toLowerCase().includes(q) ||
@@ -253,61 +305,196 @@ export function CommandCenterView({
     });
   }, [db.pages, pageSearch, pageStatusFilter]);
 
-  const handleSelectUploadFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      flashStatus('Bitte wähle eine gültige Bilddatei.');
-      return;
-    }
-    if (file.size > 4_000_000) {
-      flashStatus('Datei darf maximal 4 MB groß sein.');
-      return;
-    }
-    setPendingFilename(file.name);
-    setPendingMime(file.type);
-    setPendingSize(file.size);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setPendingDataUrl(reader.result);
-        if (!uploadTitle.trim()) {
-          setUploadTitle(file.name.replace(/\.[^.]+$/, ''));
-        }
+  const handleSelectBatchFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const valid: File[] = [];
+    for (let i = 0; i < fileList.length; i += 1) {
+      const f = fileList[i];
+      if (f.type.startsWith('image/') && f.size <= 10_000_000) {
+        valid.push(f);
       }
-    };
-    reader.readAsDataURL(file);
+    }
+    if (valid.length === 0) {
+      flashStatus('Keine gültigen Bilddateien ausgewählt.');
+      return;
+    }
+    setPendingFiles(valid);
+    if (valid.length === 1 && !uploadTitle.trim()) {
+      setUploadTitle(valid[0].name.replace(/\.[^.]+$/, ''));
+    }
   };
 
-  const handlePhysicalUploadSubmit = async (e: React.FormEvent) => {
+  const handleBatchUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pendingDataUrl) {
-      flashStatus('Bitte zuerst eine Bilddatei auswählen.');
+    if (pendingFiles.length === 0) {
+      flashStatus('Bitte zuerst ein oder mehrere Bilder auswählen.');
       return;
     }
     setIsUploading(true);
-    const res = await uploadMediaAsset({
-      title: uploadTitle.trim() || 'Archiv-Upload',
-      caption: uploadCaption.trim() || undefined,
-      urlOrDataUrl: pendingDataUrl,
-      filename: pendingFilename,
-      mimeType: pendingMime,
-      fileSizeBytes: pendingSize,
-      category: uploadCategory,
-      uploadedBy: user?.username || 'Admin',
-      token,
-    });
+    let serverSavedCount = 0;
+    let totalSavedCount = 0;
+
+    for (let i = 0; i < pendingFiles.length; i += 1) {
+      const file = pendingFiles[i];
+      setUploadProgressText(
+        `Konvertiere & speichere (${i + 1}/${pendingFiles.length}): ${file.name}`
+      );
+      try {
+        const converted = await convertImageFileOrUrlToWebp(
+          file,
+          file.name.replace(/\.[^.]+$/, '')
+        );
+        const titleForFile =
+          pendingFiles.length === 1 && uploadTitle.trim()
+            ? uploadTitle.trim()
+            : file.name.replace(/\.[^.]+$/, '');
+        const res = await uploadMediaAsset({
+          title: titleForFile,
+          caption: uploadCaption.trim() || undefined,
+          urlOrDataUrl: converted.dataUrl,
+          filename: converted.filename,
+          mimeType: converted.mimeType,
+          fileSizeBytes: converted.fileSizeBytes,
+          category: uploadCategory,
+          uploadedBy: user?.username || 'Admin',
+          token,
+          isAuthenticated: isLoggedIn,
+        });
+        totalSavedCount += 1;
+        if (res.storedOnServer) serverSavedCount += 1;
+      } catch {
+        // Continue batch cleanly even if one image fails
+      }
+    }
+
     await refreshMedia();
     setIsUploading(false);
-    setPendingDataUrl('');
-    setPendingFilename('');
+    setUploadProgressText(null);
+    setPendingFiles([]);
     setUploadTitle('');
     setUploadCaption('');
     if (imageFileInputRef.current) imageFileInputRef.current.value = '';
     flashStatus(
+      `${totalSavedCount} Bild(er) automatisch als WebP gespeichert (${serverSavedCount} physisch auf Server).`
+    );
+  };
+
+  const handleRegisterExternalLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!linkUrl.trim()) return;
+    setIsSavingLink(true);
+    const res = await registerExternalMediaLinkOnServer({
+      url: linkUrl.trim(),
+      title: linkTitle.trim() || 'Verlinktes Bild',
+      category: linkCategory,
+      uploadedBy: user?.username || 'Admin',
+      token,
+      isAuthenticated: isLoggedIn,
+    });
+    setIsSavingLink(false);
+    if (res.error) {
+      flashStatus(res.error);
+      return;
+    }
+    await refreshMedia();
+    setLinkUrl('');
+    setLinkTitle('');
+    flashStatus(
       res.storedOnServer
-        ? `Bild physisch im Server-/PC-Ordner (${res.asset.filename}) gespeichert.`
-        : 'Bild lokal im Browser-Archiv gespeichert.'
+        ? `Externer Bild-Link „${res.asset.title}“ serverseitig gespeichert.`
+        : `Externer Bild-Link lokal hinzugefügt.`
+    );
+  };
+
+  const handleReplaceTempFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetAsset = replacingTempAsset;
+    e.target.value = '';
+    if (!file || !targetAsset) return;
+
+    try {
+      setUploadProgressText(`Ersetze Temp-Bild ${targetAsset.title} durch WebP...`);
+      const converted = await convertImageFileOrUrlToWebp(
+        file,
+        targetAsset.filename.replace(/^temp-/, '')
+      );
+      const res = await replaceTempMediaOnServer({
+        targetUrl: targetAsset.url,
+        filename: converted.filename,
+        mimeType: converted.mimeType,
+        base64Payload: converted.dataUrl,
+        title: targetAsset.title,
+        caption: targetAsset.caption,
+        category: targetAsset.category,
+        token,
+      });
+
+      if (!res.ok) {
+        flashStatus(res.error || 'Temp-Bild konnte nicht ersetzt werden.');
+      } else {
+        if (res.assets) setAssets(res.assets);
+        else await refreshMedia();
+        if (res.db && onReplaceDb) {
+          onReplaceDb(
+            res.db,
+            `Temp-Bild „${targetAsset.title}“ überall im Wiki durch ${converted.filename} ersetzt.`
+          );
+        } else {
+          flashStatus(`Temp-Bild „${targetAsset.title}“ ersetzt.`);
+        }
+      }
+    } catch {
+      flashStatus('Fehler beim Konvertieren des Ersatz-Bildes.');
+    } finally {
+      setReplacingTempAsset(null);
+      setUploadProgressText(null);
+    }
+  };
+
+  const handleAutoAssignTempImages = () => {
+    if (!onReplaceDb) return;
+    let updatedCount = 0;
+    const nextPages = db.pages.map((p) => {
+      const fallbackUrl = DEFAULT_TEMP_BY_TYPE[p.pageType] || '/temp/temp-aap-hero.svg';
+      let changed = false;
+      let nextFeatured = p.featuredImage;
+      if (!nextFeatured) {
+        nextFeatured = fallbackUrl;
+        changed = true;
+      }
+      const nextBlocks = p.blocks.map((b) => {
+        if (b.type === 'infobox') {
+          const hasEmptyTab = b.tabs.some((t) => !t.imageUrl || !t.imageUrl.trim());
+          if (hasEmptyTab) {
+            changed = true;
+            return {
+              ...b,
+              tabs: b.tabs.map((t) =>
+                !t.imageUrl || !t.imageUrl.trim() ? { ...t, imageUrl: fallbackUrl } : t
+              ),
+            };
+          }
+        }
+        return b;
+      });
+      if (!changed) return p;
+      updatedCount += 1;
+      return {
+        ...p,
+        featuredImage: nextFeatured,
+        blocks: nextBlocks,
+      };
+    });
+
+    if (updatedCount === 0) {
+      flashStatus('Alle Seiten haben bereits ein Bild zugewiesen.');
+      return;
+    }
+
+    onReplaceDb(
+      { ...db, pages: nextPages },
+      `${updatedCount} Artikel ohne Bild automatisch mit Temp-Artworks versehen.`
     );
   };
 
@@ -319,6 +506,60 @@ export function CommandCenterView({
     } catch {
       flashStatus('Kopieren fehlgeschlagen.');
     }
+  };
+
+  // Categories helpers
+  const handleAddCategoryRow = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = newCatName.trim();
+    const slug = slugifyTitle(clean);
+    if (!clean || !slug) return;
+    if (catDrafts.some((c) => c.slug === slug || c.name.toLowerCase() === clean.toLowerCase())) {
+      flashStatus('Diese Kategorie existiert bereits.');
+      return;
+    }
+    setCatDrafts((prev) => [
+      ...prev,
+      {
+        slug,
+        name: clean,
+        description: newCatDesc.trim() || `Kanonische Einträge in der Kategorie ${clean}.`,
+        updatedAt: new Date().toISOString(),
+      },
+    ]);
+    setNewCatName('');
+    setNewCatDesc('');
+  };
+
+  const moveCategoryRow = (idx: number, delta: -1 | 1) => {
+    const target = idx + delta;
+    if (target < 0 || target >= catDrafts.length) return;
+    setCatDrafts((prev) => {
+      const copy = [...prev];
+      const [item] = copy.splice(idx, 1);
+      copy.splice(target, 0, item);
+      return copy;
+    });
+  };
+
+  const handleSaveAllCategories = () => {
+    const renamedPairs: { oldName: string; newName: string }[] = [];
+    const cleaned = catDrafts.map((c) => {
+      const origName = catRenameMap[c.slug];
+      if (origName && origName !== c.name) {
+        renamedPairs.push({ oldName: origName, newName: c.name.trim() || origName });
+      }
+      return {
+        ...c,
+        name: c.name.trim() || origName || c.slug,
+        updatedAt: new Date().toISOString(),
+      };
+    });
+    if (onSaveCategories) {
+      onSaveCategories(cleaned, renamedPairs);
+    }
+    setCatRenameMap({});
+    flashStatus('Wiki-Kategorien gespeichert.');
   };
 
   // Header nav helpers
@@ -412,16 +653,36 @@ export function CommandCenterView({
     flashStatus('Startseite, Kristalle & Header-Navigation gespeichert.');
   };
 
+  const linkAssetsCount = assets.filter(
+    (a) => a.sourceType === 'link' || a.url.startsWith('http://') || a.url.startsWith('https://')
+  ).length;
+  const uploadAssetsCount = assets.filter(
+    (a) =>
+      !a.isPlaceholder &&
+      a.sourceType !== 'link' &&
+      !a.url.startsWith('http://') &&
+      !a.url.startsWith('https://')
+  ).length;
+  const tempAssetsCount = assets.filter((a) => a.isPlaceholder || a.sourceType === 'temp').length;
+
   return (
     <div className="space-y-6 pb-16">
+      <input
+        ref={replaceTempFileRef}
+        type="file"
+        accept="image/*"
+        onChange={handleReplaceTempFilePicked}
+        className="hidden"
+      />
+
       {/* Top Bar */}
       <div className="aap-top-accent aap-shadow-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#131110]/95 p-6">
         <div>
           <span className="block text-[11px] font-semibold tracking-[0.24em] uppercase text-[#5CD62E]">
             Admin-Kommandozentrale · {user?.username}
           </span>
-          <h1 className="mt-1 font-display italic text-3xl font-semibold text-[#F2EDE8] sm:text-4xl">
-            Lager, Seiten &amp; Navigation verwalten
+          <h1 className="mt-1 font-display text-3xl font-semibold text-[#F2EDE8] sm:text-4xl">
+            Lager, Kategorien, Seiten &amp; Startseite
           </h1>
         </div>
 
@@ -446,16 +707,18 @@ export function CommandCenterView({
       </div>
 
       {/* Feedback Banner */}
-      {statusMessage && (
+      {(statusMessage || uploadProgressText) && (
         <div className="flex items-center justify-between rounded-xl border border-[#4AB91E]/50 bg-[#4AB91E]/15 px-4 py-3 text-xs font-semibold text-[#5CD62E]">
-          <span>{statusMessage}</span>
-          <button
-            type="button"
-            onClick={() => setStatusMessage(null)}
-            className="text-white/70 hover:text-white cursor-pointer"
-          >
-            OK
-          </button>
+          <span>{uploadProgressText || statusMessage}</span>
+          {!uploadProgressText && (
+            <button
+              type="button"
+              onClick={() => setStatusMessage(null)}
+              className="text-white/70 hover:text-white cursor-pointer"
+            >
+              OK
+            </button>
+          )}
         </div>
       )}
 
@@ -489,6 +752,19 @@ export function CommandCenterView({
 
         <button
           type="button"
+          onClick={() => setActiveTab('categories')}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === 'categories'
+              ? 'aap-gradient-bg text-white'
+              : 'text-[#F2EDE8]/70 hover:bg-white/[0.04] hover:text-[#F2EDE8]'
+          }`}
+        >
+          <FolderTree className="h-3.5 w-3.5" />
+          <span>Kategorien ({catDrafts.length})</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('header')}
           className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
             activeTab === 'header'
@@ -514,17 +790,17 @@ export function CommandCenterView({
         </button>
       </div>
 
-      {/* TAB 1: PHYSICAL STORAGE & MEDIA */}
+      {/* TAB 1: PHYSICAL STORAGE, BATCH UPLOAD, LINK ASSETS & TEMP IMAGES */}
       {activeTab === 'storage' && (
         <div className="space-y-6">
-          {/* Physical Storage Telemetry Cards */}
+          {/* Storage Info Cards */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-5">
               <div className="flex items-center justify-between text-xs text-[#F2EDE8]/55">
                 <span>Speichermodus</span>
                 <Database className="h-4 w-4 text-[#4AB91E]" />
               </div>
-              <p className="mt-2 font-display italic text-xl font-semibold text-[#F2EDE8]">
+              <p className="mt-2 font-display text-xl font-semibold text-[#F2EDE8]">
                 {serverStorageConnected ? 'Physisch (PC / Server)' : 'Browser-Lokal'}
               </p>
               <p className="mt-1 font-mono text-[11px] text-[#5CD62E]">
@@ -534,24 +810,34 @@ export function CommandCenterView({
 
             <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-5">
               <div className="flex items-center justify-between text-xs text-[#F2EDE8]/55">
-                <span>Seiten-Datenbank</span>
-                <FileText className="h-4 w-4 text-[#F0715E]" />
+                <span>Seiten &amp; Bildabdeckung</span>
+                <Sparkles className="h-4 w-4 text-[#F0715E]" />
               </div>
-              <p className="mt-2 font-display italic text-xl font-semibold text-[#F2EDE8] tabular-nums">
+              <p className="mt-2 font-display text-xl font-semibold text-[#F2EDE8] tabular-nums">
                 {db.pages.length} Seiten
               </p>
-              <p className="mt-1 text-[11px] text-[#F2EDE8]/55 tabular-nums">
-                Dateigröße: {formatBytes(serverStats?.wikiFileBytes || 0)}
-              </p>
+              <div className="mt-2">
+                {pagesMissingImagesCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={handleAutoAssignTempImages}
+                    className="rounded-lg border border-[#4AB91E]/45 bg-[#4AB91E]/15 px-2.5 py-1 text-[11px] font-semibold text-[#5CD62E] hover:bg-[#4AB91E]/25 cursor-pointer"
+                  >
+                    {pagesMissingImagesCount} ohne Bild mit Temp füllen
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-[#5CD62E]">Alle Seiten bebildert</span>
+                )}
+              </div>
             </div>
 
             <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-5">
               <div className="flex items-center justify-between text-xs text-[#F2EDE8]/55">
-                <span>Eigene Bild-Dateien</span>
+                <span>Uploads &amp; Links</span>
                 <FolderOpen className="h-4 w-4 text-[#4AB91E]" />
               </div>
-              <p className="mt-2 font-display italic text-xl font-semibold text-[#F2EDE8] tabular-nums">
-                {assets.filter((a) => !a.isPlaceholder).length} Dateien
+              <p className="mt-2 font-display text-xl font-semibold text-[#F2EDE8] tabular-nums">
+                {uploadAssetsCount} WebP · {linkAssetsCount} Links
               </p>
               <p className="mt-1 font-mono text-[11px] text-[#F2EDE8]/55">
                 {serverStats?.uploadsDirLabel || 'data/uploads/'} ·{' '}
@@ -627,59 +913,62 @@ export function CommandCenterView({
             </div>
           </div>
 
-          {/* Direct Physical Image Upload Form */}
-          <form
-            onSubmit={handlePhysicalUploadSubmit}
-            className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display italic text-2xl font-semibold text-[#F2EDE8]">
-                  Neues Bild direkt im Ordner speichern
-                </h2>
-                <p className="text-xs text-[#F2EDE8]/60 mt-0.5">
-                  Dateien bis 4 MB (PNG, JPG, WebP, GIF, SVG) werden physisch unter{' '}
-                  <code className="text-[#5CD62E]">data/uploads/</code> abgelegt.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={refreshMedia}
-                className="aap-shadow-control inline-flex items-center gap-1.5 rounded-lg bg-[#0A0908] px-3 py-1.5 text-xs text-[#F2EDE8]/75 hover:text-white cursor-pointer"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>Aktualisieren</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
-                  Titel
-                </label>
-                <input
-                  type="text"
-                  value={uploadTitle}
-                  onChange={(e) => setUploadTitle(e.target.value)}
-                  placeholder="z. B. Dimitri Portrait"
-                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
-                  Bereich
-                </label>
-                <select
-                  value={uploadCategory}
-                  onChange={(e) => setUploadCategory(e.target.value as MediaAssetCategory)}
-                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
+          {/* Batch Upload + External Link Registration */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            {/* Batch Multi-File WebP Upload */}
+            <form
+              onSubmit={handleBatchUploadSubmit}
+              className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-2xl font-semibold text-[#F2EDE8]">
+                    Batch-Upload (Auto-WebP)
+                  </h2>
+                  <p className="text-xs text-[#F2EDE8]/60 mt-0.5">
+                    Einzelne oder mehrere Bilder auf einmal wählen. Alles wird automatisch in WebP konvertiert.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={refreshMedia}
+                  className="aap-shadow-control inline-flex items-center gap-1.5 rounded-lg bg-[#0A0908] px-3 py-1.5 text-xs text-[#F2EDE8]/75 hover:text-white cursor-pointer"
                 >
-                  <option value="character">Charaktere</option>
-                  <option value="work">Werke</option>
-                  <option value="map">Karten</option>
-                  <option value="misc">Banner / Sonstiges</option>
-                </select>
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                    Titel (bei Einzelbild)
+                  </label>
+                  <input
+                    type="text"
+                    value={uploadTitle}
+                    onChange={(e) => setUploadTitle(e.target.value)}
+                    placeholder="z. B. Dimitri Portrait"
+                    className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                    Bereich
+                  </label>
+                  <select
+                    value={uploadCategory}
+                    onChange={(e) => setUploadCategory(e.target.value as MediaAssetCategory)}
+                    className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
+                  >
+                    <option value="character">Charaktere</option>
+                    <option value="work">Werke</option>
+                    <option value="location">Schauplätze</option>
+                    <option value="map">Karten</option>
+                    <option value="system">Systeme</option>
+                    <option value="misc">Banner / Sonstiges</option>
+                  </select>
+                </div>
               </div>
 
               <div>
@@ -690,17 +979,18 @@ export function CommandCenterView({
                   type="text"
                   value={uploadCaption}
                   onChange={(e) => setUploadCaption(e.target.value)}
-                  placeholder="Kurze Notiz…"
+                  placeholder="Kurze Notiz..."
                   className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
                 />
               </div>
 
-              <div className="flex items-end gap-2">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
                 <input
                   ref={imageFileInputRef}
                   type="file"
                   accept="image/*"
-                  onChange={handleSelectUploadFile}
+                  multiple
+                  onChange={handleSelectBatchFiles}
                   className="hidden"
                 />
                 <button
@@ -708,29 +998,103 @@ export function CommandCenterView({
                   onClick={() => imageFileInputRef.current?.click()}
                   className="flex-1 rounded-xl border border-dashed border-[#4AB91E]/50 bg-[#0A0908] px-3 py-2 text-xs font-medium text-[#5CD62E] hover:bg-[#4AB91E]/10 truncate cursor-pointer"
                 >
-                  {pendingFilename || 'Datei wählen…'}
+                  {pendingFiles.length > 0
+                    ? `${pendingFiles.length} Datei(en) ausgewählt`
+                    : 'Dateien wählen (Batch möglich)...'}
                 </button>
                 <button
                   type="submit"
-                  disabled={isUploading || !pendingDataUrl}
+                  disabled={isUploading || pendingFiles.length === 0}
                   className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white disabled:opacity-40 cursor-pointer"
                 >
                   <Upload className="h-3.5 w-3.5" />
-                  <span>{isUploading ? 'Speichert…' : 'Ablage'}</span>
+                  <span>{isUploading ? 'Lädt hoch...' : 'Als WebP ablegen'}</span>
                 </button>
               </div>
-            </div>
-          </form>
+            </form>
+
+            {/* Register External Link Asset */}
+            <form
+              onSubmit={handleRegisterExternalLink}
+              className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-4"
+            >
+              <div>
+                <h2 className="font-display text-2xl font-semibold text-[#F2EDE8]">
+                  Verlinktes Bild (URL) hinterlegen
+                </h2>
+                <p className="text-xs text-[#F2EDE8]/60 mt-0.5">
+                  Externe Bild-URLs werden zentral in der Abteilung „Verlinkte Bilder“ auf dem Server gelistet.
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                  Bild-URL (https://...)
+                </label>
+                <input
+                  type="url"
+                  value={linkUrl}
+                  onChange={(e) => setLinkUrl(e.target.value)}
+                  placeholder="https://beispiel.at/bild.webp"
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                    Bezeichnung
+                  </label>
+                  <input
+                    type="text"
+                    value={linkTitle}
+                    onChange={(e) => setLinkTitle(e.target.value)}
+                    placeholder="z. B. Lu Yeet Film-Still"
+                    className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                    Bereich
+                  </label>
+                  <select
+                    value={linkCategory}
+                    onChange={(e) => setLinkCategory(e.target.value as MediaAssetCategory)}
+                    className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
+                  >
+                    <option value="character">Charaktere</option>
+                    <option value="work">Werke</option>
+                    <option value="location">Schauplätze</option>
+                    <option value="map">Karten</option>
+                    <option value="system">Systeme</option>
+                    <option value="misc">Banner / Sonstiges</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="submit"
+                  disabled={isSavingLink || !linkUrl.trim()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#4AB91E]/50 bg-[#4AB91E]/20 px-4 py-2 text-xs font-semibold text-[#5CD62E] hover:bg-[#4AB91E]/30 disabled:opacity-40 cursor-pointer"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  <span>{isSavingLink ? 'Speichert...' : 'Bild-Link speichern'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
 
           {/* Asset Inventory Grid */}
           <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="aap-shadow-inset flex items-center gap-1 rounded-xl bg-[#0A0908] p-1">
+              <div className="aap-shadow-inset flex flex-wrap items-center gap-1 rounded-xl bg-[#0A0908] p-1">
                 {(
                   [
-                    ['all', 'Alle'],
-                    ['physical', 'Eigene Dateien'],
-                    ['temp', 'Temp-Artworks'],
+                    ['all', `Alle (${assets.length})`],
+                    ['physical', `Eigene Uploads (${uploadAssetsCount})`],
+                    ['links', `Verlinkte Bilder (${linkAssetsCount})`],
+                    ['temp', `Temp-Artworks (${tempAssetsCount})`],
                   ] as const
                 ).map(([key, label]) => (
                   <button
@@ -754,7 +1118,7 @@ export function CommandCenterView({
                   type="search"
                   value={mediaSearch}
                   onChange={(e) => setMediaSearch(e.target.value)}
-                  placeholder="Dateiname oder Titel suchen…"
+                  placeholder="Dateiname oder Titel suchen..."
                   className="aap-shadow-inset w-full rounded-full bg-[#0A0908] py-1.5 pr-4 pl-8 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
                 />
               </div>
@@ -763,6 +1127,12 @@ export function CommandCenterView({
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {filteredAssets.map((asset) => {
                 const usedIn = mediaUsageMap.get(asset.url) || [];
+                const isLink =
+                  asset.sourceType === 'link' ||
+                  asset.url.startsWith('http://') ||
+                  asset.url.startsWith('https://');
+                const isTemp = asset.isPlaceholder || asset.sourceType === 'temp';
+
                 return (
                   <div
                     key={asset.id}
@@ -785,16 +1155,18 @@ export function CommandCenterView({
                           </p>
                           <span
                             className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                              asset.isPlaceholder
+                              isTemp
                                 ? 'bg-[#C4170A]/20 text-[#F0715E]'
-                                : 'bg-[#4AB91E]/20 text-[#5CD62E]'
+                                : isLink
+                                  ? 'bg-sky-900/40 text-sky-300'
+                                  : 'bg-[#4AB91E]/20 text-[#5CD62E]'
                             }`}
                           >
-                            {asset.isPlaceholder ? 'TEMP' : 'LOKAL'}
+                            {isTemp ? 'TEMP' : isLink ? 'LINK' : 'WEBP'}
                           </span>
                         </div>
                         <p className="mt-0.5 truncate font-mono text-[10px] text-[#F2EDE8]/45">
-                          {asset.filename}
+                          {isLink ? asset.url : asset.filename}
                           {asset.fileSizeBytes ? ` · ${formatBytes(asset.fileSizeBytes)}` : ''}
                         </p>
                         <p className="mt-1 truncate text-[11px] text-[#F2EDE8]/60">
@@ -804,7 +1176,7 @@ export function CommandCenterView({
                         </p>
                       </div>
 
-                      <div className="mt-2 flex items-center gap-1.5">
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => handleCopyUrl(asset.url)}
@@ -818,15 +1190,29 @@ export function CommandCenterView({
                           <span>{copiedUrl === asset.url ? 'Kopiert' : 'Pfad'}</span>
                         </button>
 
-                        {!asset.isPlaceholder && (
+                        {isTemp && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setReplacingTempAsset(asset);
+                              replaceTempFileRef.current?.click();
+                            }}
+                            className="inline-flex items-center gap-1 rounded-md border border-[#4AB91E]/40 bg-[#4AB91E]/15 px-2 py-1 text-[10px] font-semibold text-[#5CD62E] hover:bg-[#4AB91E]/25 cursor-pointer"
+                          >
+                            <Upload className="h-3 w-3" />
+                            <span>Temp ersetzen</span>
+                          </button>
+                        )}
+
+                        {!isTemp && (
                           confirmDeleteAsset === asset.id ? (
                             <button
                               type="button"
                               onClick={async () => {
-                                await removeMediaAsset(asset.id, token);
+                                await removeMediaAsset(asset.id, token, isLoggedIn);
                                 await refreshMedia();
                                 setConfirmDeleteAsset(null);
-                                flashStatus(`Datei ${asset.filename} gelöscht.`);
+                                flashStatus(`Eintrag ${asset.filename} gelöscht.`);
                               }}
                               className="rounded-md bg-[#C4170A] px-2 py-1 text-[10px] font-semibold text-white cursor-pointer"
                             >
@@ -887,7 +1273,7 @@ export function CommandCenterView({
                   type="search"
                   value={pageSearch}
                   onChange={(e) => setPageSearch(e.target.value)}
-                  placeholder="Seite oder Slug suchen…"
+                  placeholder="Seite oder Slug suchen..."
                   className="aap-shadow-inset w-full rounded-full bg-[#0A0908] py-1.5 pr-4 pl-8 text-xs text-[#F2EDE8] focus:border-[#4AB91E] focus:outline-none"
                 />
               </div>
@@ -911,7 +1297,7 @@ export function CommandCenterView({
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-display italic text-lg font-semibold text-[#F2EDE8]">
+                    <span className="font-display text-lg font-semibold text-[#F2EDE8]">
                       {p.title}
                     </span>
                     <span className="text-[11px] text-[#F2EDE8]/50">
@@ -994,12 +1380,141 @@ export function CommandCenterView({
         </div>
       )}
 
-      {/* TAB 3: HEADER NAVIGATION MANAGEMENT */}
+      {/* TAB 3: CATEGORIES MANAGEMENT */}
+      {activeTab === 'categories' && (
+        <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 pb-4">
+            <div>
+              <h2 className="font-display text-2xl font-semibold text-[#F2EDE8]">
+                Wiki-Kategorien definieren
+              </h2>
+              <p className="text-xs text-[#F2EDE8]/60 mt-0.5">
+                Die Kommandozentrale bestimmt, welche Kategorien es im Wiki gibt. Umbenennungen werden auf allen Seiten übernommen.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleSaveAllCategories}
+              className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+            >
+              <Save className="h-3.5 w-3.5" /> Kategorien speichern
+            </button>
+          </div>
+
+          <form
+            onSubmit={handleAddCategoryRow}
+            className="aap-shadow-inset grid grid-cols-1 gap-3 rounded-xl bg-[#0A0908] p-4 sm:grid-cols-[1fr_1.5fr_auto]"
+          >
+            <input
+              type="text"
+              value={newCatName}
+              onChange={(e) => setNewCatName(e.target.value)}
+              placeholder="Neuer Kategoriename (z. B. Organisationen)"
+              className="aap-shadow-inset rounded-xl bg-[#131110] px-3 py-2 text-xs text-[#F2EDE8]"
+            />
+            <input
+              type="text"
+              value={newCatDesc}
+              onChange={(e) => setNewCatDesc(e.target.value)}
+              placeholder="Beschreibung für die Kategorie-Übersicht..."
+              className="aap-shadow-inset rounded-xl bg-[#131110] px-3 py-2 text-xs text-[#F2EDE8]"
+            />
+            <button
+              type="submit"
+              disabled={!newCatName.trim()}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#4AB91E]/50 bg-[#4AB91E]/15 px-4 py-2 text-xs font-semibold text-[#5CD62E] hover:bg-[#4AB91E]/25 disabled:opacity-40 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" /> Hinzufügen
+            </button>
+          </form>
+
+          <div className="space-y-3">
+            {catDrafts.map((cat, idx) => {
+              const articleCount = db.pages.filter((p) =>
+                p.categories.some((c) => slugifyTitle(c) === slugifyTitle(cat.name))
+              ).length;
+              return (
+                <div
+                  key={cat.slug}
+                  className="aap-shadow-panel flex flex-wrap items-center gap-3 rounded-xl bg-[#0A0908]/90 p-4"
+                >
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => moveCategoryRow(idx, -1)}
+                      className="aap-shadow-control rounded bg-[#131110] p-1 text-[#F2EDE8]/70 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowUp className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === catDrafts.length - 1}
+                      onClick={() => moveCategoryRow(idx, 1)}
+                      className="aap-shadow-control rounded bg-[#131110] p-1 text-[#F2EDE8]/70 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ArrowDown className="h-3 w-3" />
+                    </button>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={cat.name}
+                    onChange={(e) => {
+                      const nextName = e.target.value;
+                      setCatRenameMap((prev) => ({
+                        ...prev,
+                        [cat.slug]: prev[cat.slug] ?? cat.name,
+                      }));
+                      setCatDrafts((prev) =>
+                        prev.map((item) =>
+                          item.slug === cat.slug ? { ...item, name: nextName } : item
+                        )
+                      );
+                    }}
+                    className="aap-shadow-inset w-48 rounded-lg bg-[#131110] px-3 py-1.5 text-xs font-semibold text-[#F2EDE8]"
+                  />
+
+                  <input
+                    type="text"
+                    value={cat.description}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setCatDrafts((prev) =>
+                        prev.map((item) =>
+                          item.slug === cat.slug ? { ...item, description: val } : item
+                        )
+                      );
+                    }}
+                    className="aap-shadow-inset min-w-[200px] flex-1 rounded-lg bg-[#131110] px-3 py-1.5 text-xs text-[#F2EDE8]/85"
+                  />
+
+                  <span className="text-[11px] font-medium text-[#5CD62E] tabular-nums">
+                    {articleCount} Seiten
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCatDrafts((prev) => prev.filter((item) => item.slug !== cat.slug))
+                    }
+                    className="aap-shadow-control rounded-lg bg-[#131110] p-1.5 text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: HEADER NAVIGATION MANAGEMENT */}
       {activeTab === 'header' && (
         <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 pb-4">
             <div>
-              <h2 className="font-display italic text-2xl font-semibold text-[#F2EDE8]">
+              <h2 className="font-display text-2xl font-semibold text-[#F2EDE8]">
                 Header-Navigationsleiste bearbeiten
               </h2>
               <p className="text-xs text-[#F2EDE8]/60 mt-0.5">
@@ -1068,7 +1583,7 @@ export function CommandCenterView({
                     onChange={(e) =>
                       updateHeaderMenu(menu.id, (m) => ({ ...m, label: e.target.value }))
                     }
-                    placeholder="Menüname…"
+                    placeholder="Menüname..."
                     className="aap-shadow-inset min-w-[180px] flex-1 rounded-lg bg-[#131110] px-3 py-1.5 text-xs font-semibold text-[#F2EDE8]"
                   />
 
@@ -1145,7 +1660,7 @@ export function CommandCenterView({
                               ),
                             }))
                           }
-                          placeholder="Link-Text…"
+                          placeholder="Link-Text..."
                           className="aap-shadow-inset min-w-[160px] flex-1 rounded-lg bg-[#131110] px-2.5 py-1 text-xs text-[#F2EDE8]"
                         />
 
@@ -1285,17 +1800,18 @@ export function CommandCenterView({
         </div>
       )}
 
-      {/* TAB 4: FRONTPAGE & CRYSTAL NAVIGATION */}
+      {/* TAB 5: FRONTPAGE FULL EDITOR & CRYSTALS */}
       {activeTab === 'frontpage' && (
         <div className="space-y-6">
-          <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-4">
+          {/* Hero + Intro + Quote + Colors */}
+          <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 pb-4">
               <div>
-                <h2 className="font-display italic text-2xl font-semibold text-[#F2EDE8]">
-                  Startseite &amp; Theme-Verlauf
+                <h2 className="font-display text-2xl font-semibold text-[#F2EDE8]">
+                  Startseite, Texte &amp; Theme-Verlauf
                 </h2>
                 <p className="text-xs text-[#F2EDE8]/60 mt-0.5">
-                  Texte, Hintergrundbild und den dunklen Grün-Rot-Verlauf der Startseite anpassen.
+                  Alle Abschnitte, Titel, Sagas, Zahlen, Fakten und Verlaufsfarben der Startseite bearbeiten.
                 </p>
               </div>
               <button
@@ -1315,9 +1831,7 @@ export function CommandCenterView({
                 <input
                   type="text"
                   value={siteDraft.heroKicker}
-                  onChange={(e) =>
-                    setSiteDraft((p) => ({ ...p, heroKicker: e.target.value }))
-                  }
+                  onChange={(e) => setSiteDraft((p) => ({ ...p, heroKicker: e.target.value }))}
                   className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
                 />
               </div>
@@ -1328,9 +1842,7 @@ export function CommandCenterView({
                 </label>
                 <select
                   value={siteDraft.spotlightSlug}
-                  onChange={(e) =>
-                    setSiteDraft((p) => ({ ...p, spotlightSlug: e.target.value }))
-                  }
+                  onChange={(e) => setSiteDraft((p) => ({ ...p, spotlightSlug: e.target.value }))}
                   className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
                 >
                   {db.pages.map((pg) => (
@@ -1348,23 +1860,31 @@ export function CommandCenterView({
                 <input
                   type="text"
                   value={siteDraft.heroHeadline}
-                  onChange={(e) =>
-                    setSiteDraft((p) => ({ ...p, heroHeadline: e.target.value }))
-                  }
+                  onChange={(e) => setSiteDraft((p) => ({ ...p, heroHeadline: e.target.value }))}
                   className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
                 />
               </div>
 
               <div className="md:col-span-2">
                 <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
-                  Untertitel
+                  Hero Untertitel
                 </label>
                 <textarea
                   rows={2}
                   value={siteDraft.heroSubheadline}
-                  onChange={(e) =>
-                    setSiteDraft((p) => ({ ...p, heroSubheadline: e.target.value }))
-                  }
+                  onChange={(e) => setSiteDraft((p) => ({ ...p, heroSubheadline: e.target.value }))}
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                  Intro-Leitsatz unter dem Hero
+                </label>
+                <input
+                  type="text"
+                  value={siteDraft.introStatement}
+                  onChange={(e) => setSiteDraft((p) => ({ ...p, introStatement: e.target.value }))}
                   className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
                 />
               </div>
@@ -1377,17 +1897,13 @@ export function CommandCenterView({
                   <input
                     type="color"
                     value={siteDraft.gradientPrimary}
-                    onChange={(e) =>
-                      setSiteDraft((p) => ({ ...p, gradientPrimary: e.target.value }))
-                    }
+                    onChange={(e) => setSiteDraft((p) => ({ ...p, gradientPrimary: e.target.value }))}
                     className="aap-shadow-control h-9 w-12 rounded bg-[#0A0908] p-0.5 cursor-pointer"
                   />
                   <input
                     type="text"
                     value={siteDraft.gradientPrimary}
-                    onChange={(e) =>
-                      setSiteDraft((p) => ({ ...p, gradientPrimary: e.target.value }))
-                    }
+                    onChange={(e) => setSiteDraft((p) => ({ ...p, gradientPrimary: e.target.value }))}
                     className="aap-shadow-inset flex-1 rounded-xl bg-[#0A0908] px-3 py-2 font-mono text-xs text-[#F2EDE8]"
                   />
                 </div>
@@ -1402,10 +1918,7 @@ export function CommandCenterView({
                     type="color"
                     value={siteDraft.gradientSecondary}
                     onChange={(e) =>
-                      setSiteDraft((p) => ({
-                        ...p,
-                        gradientSecondary: e.target.value,
-                      }))
+                      setSiteDraft((p) => ({ ...p, gradientSecondary: e.target.value }))
                     }
                     className="aap-shadow-control h-9 w-12 rounded bg-[#0A0908] p-0.5 cursor-pointer"
                   />
@@ -1413,10 +1926,7 @@ export function CommandCenterView({
                     type="text"
                     value={siteDraft.gradientSecondary}
                     onChange={(e) =>
-                      setSiteDraft((p) => ({
-                        ...p,
-                        gradientSecondary: e.target.value,
-                      }))
+                      setSiteDraft((p) => ({ ...p, gradientSecondary: e.target.value }))
                     }
                     className="aap-shadow-inset flex-1 rounded-xl bg-[#0A0908] px-3 py-2 font-mono text-xs text-[#F2EDE8]"
                   />
@@ -1439,15 +1949,250 @@ export function CommandCenterView({
             </div>
           </div>
 
+          {/* About + Universe Text & 4 Fact Tiles */}
+          <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-5">
+            <h3 className="font-display text-xl font-semibold text-[#F2EDE8] border-b border-black/80 pb-3">
+              Sektionen „Was ist die AAP?“ &amp; „Das AAP-Universum“
+            </h3>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                  Was ist die AAP - Überschrift
+                </label>
+                <input
+                  type="text"
+                  value={siteDraft.aboutHeadline || ''}
+                  onChange={(e) => setSiteDraft((p) => ({ ...p, aboutHeadline: e.target.value }))}
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                  Das AAP-Universum - Überschrift
+                </label>
+                <input
+                  type="text"
+                  value={siteDraft.universeHeadline || ''}
+                  onChange={(e) => setSiteDraft((p) => ({ ...p, universeHeadline: e.target.value }))}
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                  „Was ist die AAP“ Absätze (1 pro Zeile)
+                </label>
+                <textarea
+                  rows={4}
+                  value={(siteDraft.aboutParagraphs || []).join('\n\n')}
+                  onChange={(e) =>
+                    setSiteDraft((p) => ({
+                      ...p,
+                      aboutParagraphs: e.target.value.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean),
+                    }))
+                  }
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                  „Das AAP-Universum“ Absätze (1 pro Doppel-Enter)
+                </label>
+                <textarea
+                  rows={4}
+                  value={(siteDraft.universeParagraphs || []).join('\n\n')}
+                  onChange={(e) =>
+                    setSiteDraft((p) => ({
+                      ...p,
+                      universeParagraphs: e.target.value.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean),
+                    }))
+                  }
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {(siteDraft.universeStats || []).map((st, sIdx) => (
+                <div key={st.id} className="aap-shadow-inset rounded-xl bg-[#0A0908] p-3 space-y-2">
+                  <input
+                    type="text"
+                    value={st.label}
+                    onChange={(e) =>
+                      setSiteDraft((p) => ({
+                        ...p,
+                        universeStats: (p.universeStats || []).map((x, idx) =>
+                          idx === sIdx ? { ...x, label: e.target.value } : x
+                        ),
+                      }))
+                    }
+                    placeholder="Fakt-Titel"
+                    className="aap-shadow-inset w-full rounded bg-[#131110] px-2.5 py-1 text-[11px] text-[#F2EDE8]/75"
+                  />
+                  <input
+                    type="text"
+                    value={st.value}
+                    onChange={(e) =>
+                      setSiteDraft((p) => ({
+                        ...p,
+                        universeStats: (p.universeStats || []).map((x, idx) =>
+                          idx === sIdx ? { ...x, value: e.target.value } : x
+                        ),
+                      }))
+                    }
+                    placeholder="Wert"
+                    className="aap-shadow-inset w-full rounded bg-[#131110] px-2.5 py-1 text-xs font-semibold text-[#5CD62E]"
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                Zitat im Footer-Bereich der Startseite
+              </label>
+              <input
+                type="text"
+                value={siteDraft.quoteText || ''}
+                onChange={(e) => setSiteDraft((p) => ({ ...p, quoteText: e.target.value }))}
+                className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
+              />
+            </div>
+          </div>
+
+          {/* Sagas Editor */}
+          <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 pb-3">
+              <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
+                Saga-Karten auf der Startseite ({(siteDraft.sagas || []).length})
+              </h3>
+              <button
+                type="button"
+                onClick={() =>
+                  setSiteDraft((p) => ({
+                    ...p,
+                    sagas: [
+                      ...(p.sagas || []),
+                      {
+                        id: uid('saga'),
+                        number: String((p.sagas?.length || 0) + 1).padStart(2, '0'),
+                        title: 'Neue Saga',
+                        subtitle: 'Untertitel',
+                        summary: 'Kurzbeschreibung...',
+                        tags: ['Kanon'],
+                        targetSlug: db.pages[0]?.slug || 'rodriguez-sanchez',
+                      },
+                    ],
+                  }))
+                }
+                className="inline-flex items-center gap-1 rounded-full border border-[#4AB91E]/50 bg-[#4AB91E]/15 px-3 py-1 text-xs font-semibold text-[#5CD62E] cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" /> Saga hinzufügen
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {(siteDraft.sagas || []).map((saga) => (
+                <div key={saga.id} className="aap-shadow-inset rounded-xl bg-[#0A0908] p-4 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={saga.number}
+                      onChange={(e) =>
+                        setSiteDraft((p) => ({
+                          ...p,
+                          sagas: (p.sagas || []).map((s) =>
+                            s.id === saga.id ? { ...s, number: e.target.value } : s
+                          ),
+                        }))
+                      }
+                      className="aap-shadow-inset w-14 rounded bg-[#131110] px-2 py-1 text-xs font-bold text-[#5CD62E]"
+                    />
+                    <input
+                      type="text"
+                      value={saga.title}
+                      onChange={(e) =>
+                        setSiteDraft((p) => ({
+                          ...p,
+                          sagas: (p.sagas || []).map((s) =>
+                            s.id === saga.id ? { ...s, title: e.target.value } : s
+                          ),
+                        }))
+                      }
+                      className="aap-shadow-inset flex-1 rounded bg-[#131110] px-2.5 py-1 text-xs font-semibold text-[#F2EDE8]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSiteDraft((p) => ({
+                          ...p,
+                          sagas: (p.sagas || []).filter((s) => s.id !== saga.id),
+                        }))
+                      }
+                      className="rounded bg-[#131110] p-1 text-[#F0715E] cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={saga.subtitle}
+                    onChange={(e) =>
+                      setSiteDraft((p) => ({
+                        ...p,
+                        sagas: (p.sagas || []).map((s) =>
+                          s.id === saga.id ? { ...s, subtitle: e.target.value } : s
+                        ),
+                      }))
+                    }
+                    placeholder="Untertitel..."
+                    className="aap-shadow-inset w-full rounded bg-[#131110] px-2.5 py-1 text-xs text-[#F2EDE8]/85"
+                  />
+                  <textarea
+                    rows={2}
+                    value={saga.summary}
+                    onChange={(e) =>
+                      setSiteDraft((p) => ({
+                        ...p,
+                        sagas: (p.sagas || []).map((s) =>
+                          s.id === saga.id ? { ...s, summary: e.target.value } : s
+                        ),
+                      }))
+                    }
+                    className="aap-shadow-inset w-full rounded bg-[#131110] px-2.5 py-1 text-xs text-[#F2EDE8]/75"
+                  />
+                  <select
+                    value={saga.targetSlug}
+                    onChange={(e) =>
+                      setSiteDraft((p) => ({
+                        ...p,
+                        sagas: (p.sagas || []).map((s) =>
+                          s.id === saga.id ? { ...s, targetSlug: e.target.value } : s
+                        ),
+                      }))
+                    }
+                    className="aap-shadow-inset w-full rounded bg-[#131110] px-2.5 py-1 text-xs text-[#F2EDE8]"
+                  >
+                    {db.pages.map((pg) => (
+                      <option key={pg.slug} value={pg.slug}>
+                        Zielseite: {pg.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+            </div>
+          </div>
+
           {/* Crystal Navigation Nodes Editor */}
           <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 pb-4">
               <div>
-                <h2 className="font-display italic text-2xl font-semibold text-[#F2EDE8]">
+                <h2 className="font-display text-2xl font-semibold text-[#F2EDE8]">
                   Universum-Kristalle (Startseiten-Navigation)
                 </h2>
                 <p className="text-xs text-[#F2EDE8]/60 mt-0.5">
-                  Jeder Kristall führt direkt zu Handlung, Werken, Timeline, Charakteren oder neuen Seiten.
+                  Jeder Kristall schwebt im Orbit um die Haupt-Info und verlinkt direkt in Artikel, Kategorien oder Ansichten.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1517,7 +2262,7 @@ export function CommandCenterView({
                       onChange={(e) =>
                         updateCrystal(crys.id, (c) => ({ ...c, title: e.target.value }))
                       }
-                      placeholder="Kristall-Titel…"
+                      placeholder="Kristall-Titel..."
                       className="aap-shadow-inset rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs font-semibold text-[#F2EDE8]"
                     />
                     <input
@@ -1526,7 +2271,7 @@ export function CommandCenterView({
                       onChange={(e) =>
                         updateCrystal(crys.id, (c) => ({ ...c, badge: e.target.value }))
                       }
-                      placeholder="Label (z. B. Kanon / Im Aufbau)…"
+                      placeholder="Label (z. B. Kanon)..."
                       className="aap-shadow-inset rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
                     />
                   </div>
@@ -1537,7 +2282,7 @@ export function CommandCenterView({
                     onChange={(e) =>
                       updateCrystal(crys.id, (c) => ({ ...c, subtitle: e.target.value }))
                     }
-                    placeholder="Kurzer Beschreibungstext…"
+                    placeholder="Kurzer Beschreibungstext..."
                     className="aap-shadow-inset w-full rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
                   />
 

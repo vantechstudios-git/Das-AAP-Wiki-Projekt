@@ -33,7 +33,7 @@ export function InfoboxCard({
         <p className="grad-text inline-block text-[11px] font-semibold tracking-[0.18em] uppercase">
           {templateName}
         </p>
-        <h3 className="mt-1 font-display italic text-2xl font-semibold leading-snug text-[#F2EDE8]">
+        <h3 className="mt-1 font-display text-2xl font-semibold leading-snug">
           {title}
         </h3>
       </div>
@@ -72,34 +72,48 @@ export function InfoboxCard({
           {activeTab && (
             <WikiImage
               src={activeTab.imageUrl}
-              alt={`${title} — ${activeTab.label}`}
+              alt={`${title} (${activeTab.label})`}
               caption={activeTab.caption}
               aspectClass="aspect-[3/4]"
+              fitMode="contain"
             />
           )}
         </div>
       )}
 
-      {/* Definition List Fields */}
+      {/* Definition List Fields & Categorical Dividers */}
       {fields.length > 0 && (
         <dl className="divide-y divide-black/75 text-sm">
-          {fields.map((field) => (
-            <div
-              key={field.id}
-              className="grid grid-cols-[110px_1fr] gap-3 px-4 py-2.5 sm:grid-cols-[120px_1fr]"
-            >
-              <dt className="text-xs font-semibold text-[#F2EDE8]/55 break-words">
-                {field.key}
-              </dt>
-              <dd className="text-xs leading-relaxed text-[#F2EDE8]/90 break-words">
-                <InlineWikiText
-                  text={field.value}
-                  knownSlugs={knownSlugs}
-                  onNavigatePage={onNavigatePage}
-                />
-              </dd>
-            </div>
-          ))}
+          {fields.map((field) => {
+            if (field.isDivider) {
+              return (
+                <div
+                  key={field.id}
+                  className="bg-black/35 px-4 py-2 text-[11px] font-bold tracking-[0.16em] uppercase aap-themed-accent text-[#5CD62E]"
+                >
+                  {field.key || 'Abschnitt'}
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={field.id}
+                className="grid grid-cols-[110px_1fr] gap-3 px-4 py-2.5 sm:grid-cols-[120px_1fr]"
+              >
+                <dt className="text-xs font-semibold opacity-65 break-words">
+                  {field.key}
+                </dt>
+                <dd className="text-xs leading-relaxed opacity-92 break-words whitespace-pre-line">
+                  <InlineWikiText
+                    text={field.value}
+                    knownSlugs={knownSlugs}
+                    onNavigatePage={onNavigatePage}
+                  />
+                </dd>
+              </div>
+            );
+          })}
         </dl>
       )}
     </aside>

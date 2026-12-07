@@ -2,7 +2,7 @@
 
 @theme inline {
   --font-display: "Libre Caslon Condensed", var(--font-cormorant), Georgia, serif;
-  --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-dm-sans), system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
@@ -11,30 +11,33 @@
   --bg-soft: #131110;
   --bg-elevated: #171411;
   --text: #f2ede8;
-  --text-prose: rgba(242, 237, 232, 0.84);
-  --text-dim: rgba(242, 237, 232, 0.65);
-  --text-dimmer: rgba(242, 237, 232, 0.42);
+  --text-prose: rgba(242, 237, 232, 0.88);
+  --text-dim: rgba(242, 237, 232, 0.68);
+  --text-dimmer: rgba(242, 237, 232, 0.44);
   --border: rgba(4, 3, 3, 0.9);
 
   --aap-red: #c4170a;
   --aap-red-hot: #e62310;
   --aap-brown: #7a4a1e;
-  --aap-brown-warm: #9c5a24;
-  --aap-green: #4a8b3a;
+  --aap-brown-warm: #8b4319;
+  --aap-green: #439a24;
   --aap-green-bright: #4ab91e;
 
   --page-canvas: #0a0908;
   --page-surface: #131110;
+  --page-panel-border: rgba(4, 3, 3, 0.9);
+  --page-text: #f2ede8;
+  --page-link: #5cd62e;
+  --page-missing-link: #f0715e;
   --page-accent-1: #c4170a;
   --page-accent-2: #4ab91e;
 
   --aap-gradient: linear-gradient(
     135deg,
     var(--aap-red) 0%,
-    var(--aap-red) 45%,
+    #b72310 26%,
     var(--aap-brown-warm) 50%,
-    var(--aap-brown) 55%,
-    var(--aap-green) 60%,
+    #5d6e29 74%,
     var(--aap-green) 100%
   );
 }
@@ -49,7 +52,8 @@ body {
   font-family: var(--font-sans);
   background-color: var(--bg);
   color: var(--text);
-  font-weight: 300;
+  font-weight: 400;
+  line-height: 1.65;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
@@ -111,16 +115,37 @@ body {
   }
 }
 
+.aap-page-themed {
+  color: var(--page-text);
+}
+
 .aap-page-themed .aap-themed-sheet {
   background-color: color-mix(in srgb, var(--page-surface) 94%, transparent) !important;
+  border-color: var(--page-panel-border) !important;
 }
 
 .aap-page-themed .aap-themed-card {
-  background-color: color-mix(in srgb, var(--page-canvas) 84%, black) !important;
+  background-color: color-mix(in srgb, var(--page-surface) 88%, black) !important;
+  border-color: var(--page-panel-border) !important;
+}
+
+.aap-page-themed .aap-themed-summary {
+  background-color: color-mix(in srgb, var(--page-surface) 82%, var(--page-accent-2) 18%) !important;
+  border-color: color-mix(in srgb, var(--page-accent-2) 45%, transparent) !important;
 }
 
 .aap-page-themed .aap-themed-accent {
   color: var(--page-accent-2);
+}
+
+.aap-page-themed .aap-wiki-link {
+  color: var(--page-link) !important;
+  text-decoration-color: color-mix(in srgb, var(--page-link) 48%, transparent) !important;
+}
+
+.aap-page-themed .aap-wiki-link-missing {
+  color: var(--page-missing-link) !important;
+  text-decoration-color: color-mix(in srgb, var(--page-missing-link) 70%, transparent) !important;
 }
 
 .headline-balance {

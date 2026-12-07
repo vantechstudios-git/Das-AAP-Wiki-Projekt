@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
   authenticateKollektivUser,
+  buildSessionCookieHeader,
   checkRateLimit,
   clearRateLimit,
   recordFailedAttempt,
@@ -42,13 +43,15 @@ export async function POST(req: NextRequest) {
     }
 
     clearRateLimit(rateKey);
-    return NextResponse.json(
+    const res = NextResponse.json(
       {
         token: result.token,
         user: result.user,
       },
       { headers: { 'Cache-Control': 'no-store' } }
     );
+    res.headers.append('Set-Cookie', buildSessionCookieHeader(req, result.token));
+    return res;
   } catch {
     return NextResponse.json(
       { error: 'Anmeldung konnte nicht verarbeitet werden.' },

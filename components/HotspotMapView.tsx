@@ -1,12 +1,24 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { HotspotMap, HotspotSpot, WikiPage } from '@/types/wiki';
 import { withBasePath } from '@/lib/assets';
 import { useWikiAuth } from '@/lib/auth-context';
-import { ArrowRight, Check, MapPin, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { MediaPickerModal } from './MediaPickerModal';
+import {
+  ArrowRight,
+  Check,
+  Image as ImageIcon,
+  Layers,
+  MapPin,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
 
 interface HotspotMapViewProps {
+  hotspotMaps?: HotspotMap[];
   hotspotMap: HotspotMap;
   pages: WikiPage[];
   onNavigatePage: (slug: string) => void;
@@ -14,6 +26,7 @@ interface HotspotMapViewProps {
 }
 
 export function HotspotMapView({
+  hotspotMaps,
   hotspotMap,
   pages,
   onNavigatePage,
@@ -22,20 +35,50 @@ export function HotspotMapView({
   const { permissions } = useWikiAuth();
   const canEditMap = permissions.canManageHotspots && !!onSaveMap;
 
+  const availableMaps = useMemo(
+    () => (hotspotMaps && hotspotMaps.length > 0 ? hotspotMaps : [hotspotMap]),
+    [hotspotMaps, hotspotMap]
+  );
+
+  const [activeMapId, setActiveMapId] = useState<string>(availableMaps[0]?.id || hotspotMap.id);
+  const currentMap = useMemo(
+    () => availableMaps.find((m) => m.id === activeMapId) || availableMaps[0] || hotspotMap,
+    [availableMaps, activeMapId, hotspotMap]
+  );
+
   const [isEditing, setIsEditing] = useState(false);
-  const [draftSpots, setDraftSpots] = useState<HotspotSpot[]>(hotspotMap.spots);
+  const [draftTitle, setDraftTitle] = useState(currentMap.title);
+  const [draftDescription, setDraftDescription] = useState(currentMap.description);
+  const [draftImageUrl, setDraftImageUrl] = useState(currentMap.imageUrl);
+  const [draftSpots, setDraftSpots] = useState<HotspotSpot[]>(currentMap.spots);
   const [clickMode, setClickMode] = useState<'select' | 'add' | 'move'>('select');
   const [selectedSpotId, setSelectedSpotId] = useState<string | null>(
-    hotspotMap.spots[0]?.id || null
+    currentMap.spots[0]?.id || null
   );
+  const [imagePickerOpen, setImagePickerOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const activeSpots = isEditing ? draftSpots : hotspotMap.spots;
+  const handleSwitchMap = (targetMap: HotspotMap) => {
+    setActiveMapId(targetMap.id);
+    setIsEditing(false);
+    setClickMode('select');
+    setDraftTitle(targetMap.title);
+    setDraftDescription(targetMap.description);
+    setDraftImageUrl(targetMap.imageUrl);
+    setDraftSpots(structuredClone(targetMap.spots));
+    setSelectedSpotId(targetMap.spots[0]?.id || null);
+  };
+
+  const activeSpots = isEditing ? draftSpots : currentMap.spots;
+  const activeImageUrl = isEditing ? draftImageUrl : currentMap.imageUrl;
   const selectedSpot =
     activeSpots.find((s) => s.id === selectedSpotId) || activeSpots[0] || null;
 
   const startEditing = () => {
-    setDraftSpots(structuredClone(hotspotMap.spots));
+    setDraftTitle(currentMap.title);
+    setDraftDescription(currentMap.description);
+    setDraftImageUrl(currentMap.imageUrl);
+    setDraftSpots(structuredClone(currentMap.spots));
     setClickMode('select');
     setIsEditing(true);
   };
@@ -48,7 +91,10 @@ export function HotspotMapView({
   const commitEditing = () => {
     if (!onSaveMap) return;
     onSaveMap({
-      ...hotspotMap,
+      ...currentMap,
+      title: draftTitle.trim() || currentMap.title,
+      description: draftDescription.trim(),
+      imageUrl: draftImageUrl || currentMap.imageUrl,
       spots: draftSpots,
       updatedAt: new Date().toISOString(),
     });
@@ -72,7 +118,7 @@ export function HotspotMapView({
         label: 'Neuer Schauplatz',
         summary: 'Kurzbeschreibung des neuen Gebiets oder Bauwerks.',
         targetSlug: pages[0]?.slug || 'rodriguez-sanchez',
-        kind: 'Sektor & Schauplatz',
+        kind: currentMap.realm === 'underworld' ? 'Unterwelt-Sektor' : 'Sektor & Schauplatz',
       };
       setDraftSpots((prev) => [...prev, newSpot]);
       setSelectedSpotId(newSpot.id);
@@ -101,26 +147,76 @@ export function HotspotMapView({
 
   return (
     <section className="aap-top-accent aap-shadow-panel overflow-hidden rounded-2xl bg-[#131110]">
-      {/* Header */}
+      {/* Header + Right-Side Realm Switch (Oberwelt / Unterwelt) */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-black/80 bg-[#0A0908]/45 px-5 py-4">
-        <div>
-          <h3 className="font-display italic text-xl font-semibold text-[#F2EDE8]">
-            {hotspotMap.title}
-          </h3>
-          <p className="mt-0.5 text-xs text-[#F2EDE8]/60">
-            {isEditing
-              ? clickMode === 'add'
-                ? 'Klicke auf die Karte, um einen neuen Pin zu setzen.'
-                : clickMode === 'move'
-                ? 'Klicke auf die Karte, um den ausgewählten Pin zu verschieben.'
-                : 'Wähle einen Pin rechts zum Bearbeiten oder setze einen neuen Pin.'
-              : hotspotMap.description}
-          </p>
+        <div className="min-w-0 flex-1">
+          {isEditing ? (
+            <div className="space-y-1.5 max-w-xl">
+              <input
+                type="text"
+                value={draftTitle}
+                onChange={(e) => setDraftTitle(e.target.value)}
+                className="aap-shadow-inset w-full rounded-lg bg-[#131110] px-3 py-1 font-display text-lg font-semibold text-[#F2EDE8]"
+              />
+              <input
+                type="text"
+                value={draftDescription}
+                onChange={(e) => setDraftDescription(e.target.value)}
+                placeholder="Kartenbeschreibung..."
+                className="aap-shadow-inset w-full rounded-lg bg-[#131110] px-3 py-1 text-xs text-[#F2EDE8]/75"
+              />
+            </div>
+          ) : (
+            <>
+              <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
+                {currentMap.title}
+              </h3>
+              <p className="mt-0.5 text-xs text-[#F2EDE8]/60">
+                {currentMap.description}
+              </p>
+            </>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        {/* Right Side Controls & Oberwelt / Unterwelt Switch */}
+        <div className="flex flex-wrap items-center justify-end gap-2.5">
+          {availableMaps.length > 1 && (
+            <div
+              role="tablist"
+              aria-label="Welt-Ebene umschalten"
+              className="aap-shadow-inset flex items-center gap-1 rounded-xl bg-[#0A0908] p-1"
+            >
+              {availableMaps.map((m) => {
+                const active = m.id === currentMap.id;
+                const label =
+                  m.realm === 'underworld'
+                    ? 'Unterwelt'
+                    : m.realm === 'overworld'
+                    ? 'Oberwelt'
+                    : m.title;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => handleSwitchMap(m)}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      active
+                        ? 'aap-gradient-bg text-white shadow'
+                        : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
+                    }`}
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <span className="text-xs font-semibold text-[#5CD62E] tabular-nums">
-            {activeSpots.length} Schauplätze markiert
+            {activeSpots.length} Schauplätze
           </span>
 
           {canEditMap && !isEditing && (
@@ -130,12 +226,20 @@ export function HotspotMapView({
               className="aap-shadow-control inline-flex items-center gap-1.5 rounded-full bg-[#0A0908] px-3.5 py-1.5 text-xs font-medium text-[#5CD62E] hover:border-[#4AB91E] whitespace-nowrap cursor-pointer"
             >
               <Pencil className="h-3.5 w-3.5" />
-              <span>Orte bearbeiten</span>
+              <span>Ebene bearbeiten</span>
             </button>
           )}
 
           {isEditing && (
             <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setImagePickerOpen(true)}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded-full bg-[#0A0908] px-3 py-1.5 text-xs font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <ImageIcon className="h-3.5 w-3.5 text-[#5CD62E]" />
+                <span>Kartenbild ändern</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setClickMode((m) => (m === 'add' ? 'select' : 'add'))}
@@ -172,6 +276,13 @@ export function HotspotMapView({
       {/* Main Split */}
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px]">
         <div className="p-4 sm:p-5">
+          {isEditing && clickMode !== 'select' && (
+            <p className="mb-2 text-xs font-medium text-[#5CD62E]">
+              {clickMode === 'add'
+                ? 'Klicke jetzt auf die Karte, um einen neuen Pin zu setzen.'
+                : 'Klicke auf die Karte, um den ausgewählten Pin hierhin zu verschieben.'}
+            </p>
+          )}
           <div
             ref={containerRef}
             onClick={handleMapClick}
@@ -182,8 +293,8 @@ export function HotspotMapView({
             }`}
           >
             <img
-              src={withBasePath(hotspotMap.imageUrl)}
-              alt={hotspotMap.title}
+              src={withBasePath(activeImageUrl)}
+              alt={currentMap.title}
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover select-none"
               draggable={false}
@@ -244,7 +355,7 @@ export function HotspotMapView({
                         : 'bg-[#131110] text-[#F2EDE8]/75'
                     }`}
                   >
-                    {clickMode === 'move' ? 'Klicke auf Karte…' : 'Position ändern'}
+                    {clickMode === 'move' ? 'Klicke auf Karte...' : 'Position ändern'}
                   </button>
                   <button
                     type="button"
@@ -310,28 +421,34 @@ export function HotspotMapView({
                 <p className="text-xs font-semibold tracking-[0.14em] uppercase text-[#4AB91E]">
                   {selectedSpot.kind}
                 </p>
-                <h4 className="mt-1 font-display italic text-2xl font-semibold text-[#F2EDE8]">
+                <h4 className="mt-1 font-display text-2xl font-semibold text-[#F2EDE8]">
                   {selectedSpot.label}
                 </h4>
               </div>
               <p className="text-sm leading-relaxed text-[#F2EDE8]/70">
                 {selectedSpot.summary}
               </p>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => onNavigatePage(selectedSpot.targetSlug)}
-                  className="aap-gradient-bg inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <span>Artikel im Wiki öffnen</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
+              {selectedSpot.targetSlug && (
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => onNavigatePage(selectedSpot.targetSlug)}
+                    className="aap-gradient-bg inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <span>Artikel im Wiki öffnen</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="flex flex-col items-center justify-center py-10 text-center text-sm text-[#F2EDE8]/55">
               <MapPin className="mb-2 h-5 w-5" />
-              <span>Wähle einen Punkt auf der Karte aus.</span>
+              <span>
+                {isEditing
+                  ? 'Setze mit "Neuer Pin" den ersten Marker auf dieser Ebene.'
+                  : 'Auf dieser Ebene sind noch keine Schauplätze markiert.'}
+              </span>
             </div>
           )}
 
@@ -358,6 +475,17 @@ export function HotspotMapView({
           </div>
         </div>
       </div>
+
+      <MediaPickerModal
+        isOpen={imagePickerOpen}
+        initialCategory="map"
+        selectedUrl={draftImageUrl}
+        onClose={() => setImagePickerOpen(false)}
+        onSelect={(asset) => {
+          setDraftImageUrl(asset.url);
+          setImagePickerOpen(false);
+        }}
+      />
     </section>
   );
 }
