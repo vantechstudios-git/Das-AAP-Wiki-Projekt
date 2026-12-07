@@ -367,13 +367,15 @@ export function CommandCenterView({
           dataUrl = converted.dataUrl;
           finalFilename = converted.filename;
           finalMime = converted.mimeType;
-        } else {
+        } else if (mType === 'image') {
           dataUrl = await new Promise<string>((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => resolve(reader.result as string);
             reader.onerror = reject;
             reader.readAsDataURL(file);
           });
+          finalMime = file.type;
+        } else {
           finalMime = file.type || (mType === 'video' ? 'video/mp4' : 'audio/mpeg');
         }
 
@@ -384,7 +386,8 @@ export function CommandCenterView({
         const res = await uploadMediaAsset({
           title: titleForFile,
           caption: uploadCaption.trim() || undefined,
-          urlOrDataUrl: dataUrl,
+          urlOrDataUrl: dataUrl || undefined,
+          file: mType === 'image' ? undefined : file,
           filename: finalFilename,
           mimeType: finalMime,
           fileSizeBytes: file.size,
@@ -393,7 +396,9 @@ export function CommandCenterView({
           token,
           isAuthenticated: isLoggedIn,
         });
-        totalSavedCount += 1;
+        if (res.asset) {
+          totalSavedCount += 1;
+        }
         if (res.storedOnServer) {
           serverSavedCount += 1;
         } else if (!firstServerError && res.error) {
@@ -576,6 +581,10 @@ export function CommandCenterView({
           token,
           isAuthenticated: isLoggedIn,
         });
+        if (!uploaded.asset) {
+          flashStatus(uploaded.error || 'Medium konnte nicht gespeichert werden.');
+          return;
+        }
         if (!targetAsset.isPlaceholder && targetAsset.sourceType !== 'temp') {
           await removeMediaAsset(targetAsset.id, token, isLoggedIn);
         }
