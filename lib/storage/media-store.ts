@@ -87,11 +87,13 @@ export async function fetchMediaAssetsFromServer(): Promise<{
   return { serverStorageAvailable: false, assets: loadMediaAssets() };
 }
 
-function buildAuthHeaders(token?: string | null): Record<string, string> {
+function buildAuthHeaders(token?: string | null, omitContentType = false): Record<string, string> {
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
     'X-Requested-With': 'AAPWiki',
   };
+  if (!omitContentType) {
+    headers['Content-Type'] = 'application/json';
+  }
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
@@ -100,7 +102,8 @@ function buildAuthHeaders(token?: string | null): Record<string, string> {
 
 export async function uploadMediaAsset(input: {
   title: string;
-  urlOrDataUrl: string;
+  urlOrDataUrl?: string;
+  file?: File;
   filename?: string;
   mimeType?: string;
   fileSizeBytes?: number;
@@ -109,29 +112,57 @@ export async function uploadMediaAsset(input: {
   uploadedBy: string;
   token?: string | null;
   isAuthenticated?: boolean;
-}): Promise<{ asset: MediaAsset; storedOnServer: boolean; error?: string }> {
-  const isDataUrl = input.urlOrDataUrl.startsWith('data:');
+}): Promise<{ asset: MediaAsset | null; storedOnServer: boolean; error?: string }> {
+  const rawUrl = input.urlOrDataUrl || '';
+  const isDataUrl = rawUrl.startsWith('data:');
   const canUseServer = Boolean(input.token || input.isAuthenticated);
+  const canTryLocalFallback =
+    Boolean(rawUrl) &&
+    (!isDataUrl || rawUrl.length <= 2 * 1024 * 1024);
 
-  if (canUseServer && isDataUrl) {
+  if (canUseServer && (input.file || isDataUrl)) {
     try {
-      const mimeMatch = input.urlOrDataUrl.match(/^data:([^;]+);base64,/i);
-      const mimeType = input.mimeType || mimeMatch?.[1] || 'image/webp';
-      const mType = detectMediaType(mimeType);
-      const defaultExt = mType === 'video' ? 'mp4' : mType === 'audio' ? 'mp3' : 'webp';
-      const res = await fetch(withBasePath('/api/media/upload'), {
-        method: 'POST',
-        credentials: 'include',
-        headers: buildAuthHeaders(input.token),
-        body: JSON.stringify({
-          filename: input.filename || `${input.title || 'upload'}.${defaultExt}`,
-          mimeType,
-          base64Payload: input.urlOrDataUrl,
-          title: input.title,
-          caption: input.caption,
-          category: input.category,
-        }),
-      });
+      let res: Response;
+      if (input.file) {
+        const formData = new FormData();
+        formData.append('file', input.file);
+        formData.append('filename', input.filename || input.file.name);
+        formData.append(
+          'mimeType',
+          input.mimeType || input.file.type || 'application/octet-stream'
+        );
+        formData.append('title', input.title);
+        if (input.caption) {
+          formData.append('caption', input.caption);
+        }
+        formData.append('category', input.category);
+
+        res = await fetch(withBasePath('/api/media/upload'), {
+          method: 'POST',
+          credentials: 'include',
+          headers: buildAuthHeaders(input.token, true),
+          body: formData,
+        });
+      } else {
+        const mimeMatch = rawUrl.match(/^data:([^;]+);base64,/i);
+        const mimeType = input.mimeType || mimeMatch?.[1] || 'image/webp';
+        const mType = detectMediaType(mimeType);
+        const defaultExt = mType === 'video' ? 'mp4' : mType === 'audio' ? 'mp3' : 'webp';
+        res = await fetch(withBasePath('/api/media/upload'), {
+          method: 'POST',
+          credentials: 'include',
+          headers: buildAuthHeaders(input.token),
+          body: JSON.stringify({
+            filename: input.filename || `${input.title || 'upload'}.${defaultExt}`,
+            mimeType,
+            base64Payload: rawUrl,
+            title: input.title,
+            caption: input.caption,
+            category: input.category,
+          }),
+        });
+      }
+
       const data = (await res.json().catch(() => null)) as {
         asset?: MediaAsset;
         error?: string;
@@ -146,38 +177,52 @@ export async function uploadMediaAsset(input: {
           : data?.error || `Server-Upload fehlgeschlagen (HTTP ${res.status}).`;
 
       return {
-        asset: saveCustomMediaAsset({
-          title: input.title,
-          url: input.urlOrDataUrl,
-          caption: input.caption,
-          category: input.category,
-          uploadedBy: input.uploadedBy,
-          filename: input.filename,
-          fileSizeBytes: input.fileSizeBytes,
-        }),
+        asset: canTryLocalFallback
+          ? saveCustomMediaAsset({
+              title: input.title,
+              url: rawUrl,
+              caption: input.caption,
+              category: input.category,
+              uploadedBy: input.uploadedBy,
+              filename: input.filename,
+              fileSizeBytes: input.fileSizeBytes,
+            })
+          : null,
         storedOnServer: false,
         error: fallbackError,
       };
     } catch {
       return {
-        asset: saveCustomMediaAsset({
-          title: input.title,
-          url: input.urlOrDataUrl,
-          caption: input.caption,
-          category: input.category,
-          uploadedBy: input.uploadedBy,
-          filename: input.filename,
-          fileSizeBytes: input.fileSizeBytes,
-        }),
+        asset: canTryLocalFallback
+          ? saveCustomMediaAsset({
+              title: input.title,
+              url: rawUrl,
+              caption: input.caption,
+              category: input.category,
+              uploadedBy: input.uploadedBy,
+              filename: input.filename,
+              fileSizeBytes: input.fileSizeBytes,
+            })
+          : null,
         storedOnServer: false,
         error: 'Upload-Endpunkt nicht erreichbar (Netzwerk/Proxy-Fehler).',
       };
     }
   }
 
+  if (!canTryLocalFallback) {
+    return {
+      asset: null,
+      storedOnServer: false,
+      error: canUseServer
+        ? 'Keine gültigen Dateidaten für den Upload.'
+        : 'Für Audio-/Video-Uploads bitte zuerst als Admin anmelden (Dateien sind zu groß für den Browser-Speicher).',
+    };
+  }
+
   const asset = saveCustomMediaAsset({
     title: input.title,
-    url: input.urlOrDataUrl,
+    url: rawUrl,
     caption: input.caption,
     category: input.category,
     uploadedBy: input.uploadedBy,

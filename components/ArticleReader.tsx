@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   HotspotMap,
   WikiBlock,
@@ -700,6 +700,12 @@ function VideoPlayerBlock({
         />
       </div>
 
+      {playbackError && (
+        <p className="mt-2.5 rounded-lg border border-[#C4170A]/40 bg-[#C4170A]/15 px-3 py-1.5 text-xs text-[#F0715E]">
+          {playbackError}
+        </p>
+      )}
+
       {block.caption && (
         <figcaption className="mt-2.5 px-1 text-xs text-[#F2EDE8]/70">
           {block.caption}
@@ -721,6 +727,17 @@ function AudioPlayerBlock({
   const [isMuted, setIsMuted] = useState(false);
   const [volume, setVolume] = useState(1);
   const [isLoop, setIsLoop] = useState(Boolean(block.loop));
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+    setPlaybackError(null);
+    if (audioRef.current) {
+      audioRef.current.load();
+    }
+  }, [block.url]);
 
   const posClass =
     block.align === 'wide'
@@ -738,11 +755,17 @@ function AudioPlayerBlock({
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
   };
 
-  const togglePlay = () => {
+  const togglePlay = async () => {
     if (!audioRef.current) return;
     if (audioRef.current.paused) {
-      audioRef.current.play().catch(() => {});
-      setIsPlaying(true);
+      setPlaybackError(null);
+      try {
+        await audioRef.current.play();
+        setIsPlaying(true);
+      } catch {
+        setIsPlaying(false);
+        setPlaybackError('Audio konnte nicht abgespielt werden (Quelle oder Format prüfen).');
+      }
     } else {
       audioRef.current.pause();
       setIsPlaying(false);
@@ -794,6 +817,7 @@ function AudioPlayerBlock({
       <audio
         ref={audioRef}
         src={withBasePath(block.url)}
+        preload="metadata"
         loop={isLoop}
         onTimeUpdate={() => {
           if (audioRef.current) {
@@ -804,6 +828,11 @@ function AudioPlayerBlock({
           if (audioRef.current) {
             setDuration(audioRef.current.duration);
           }
+        }}
+        onCanPlay={() => setPlaybackError(null)}
+        onError={() => {
+          setIsPlaying(false);
+          setPlaybackError('Audiodatei konnte nicht geladen werden.');
         }}
         onEnded={() => {
           if (!isLoop) setIsPlaying(false);
@@ -901,6 +930,12 @@ function AudioPlayerBlock({
           </button>
         </div>
       </div>
+
+      {playbackError && (
+        <p className="mt-2.5 rounded-lg border border-[#C4170A]/40 bg-[#C4170A]/15 px-3 py-1.5 text-xs text-[#F0715E]">
+          {playbackError}
+        </p>
+      )}
 
       {block.caption && (
         <p className="mt-2.5 border-t border-white/5 pt-2 text-xs text-[#F2EDE8]/60">

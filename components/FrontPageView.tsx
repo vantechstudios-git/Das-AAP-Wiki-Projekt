@@ -714,9 +714,21 @@ export function FrontPageView({
               {siteConfig.ringHeadline || 'Die Werke'}
             </h2>
           </div>
-          <span className="text-xs tracking-[0.22em] uppercase text-[#F2EDE8]/40">
-            ← ziehen &amp; anklicken →
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs tracking-[0.22em] uppercase text-[#F2EDE8]/40">
+              ← ziehen &amp; anklicken →
+            </span>
+            {isAdmin && onEditFrontPage && (
+              <button
+                type="button"
+                onClick={onEditFrontPage}
+                className="aap-shadow-control inline-flex items-center gap-1.5 rounded-full bg-[#131110]/95 px-3 py-1 text-[11px] font-semibold text-[#5CD62E] hover:border-[#4AB91E] hover:bg-[#4AB91E]/15 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Pencil className="h-3 w-3" />
+                <span>3D-Galerie bearbeiten</span>
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="relative w-full" style={{ perspective: '1400px' }}>
@@ -729,7 +741,10 @@ export function FrontPageView({
                 const isCenter = idx === centerIdx;
                 const matchedPage = pages.find((p) => p.slug === work.slug);
                 const exists = Boolean(matchedPage);
-                const cardImage = matchedPage?.featuredImage || work.image;
+                const cardImage =
+                  work.image && !work.image.startsWith('/temp/')
+                    ? work.image
+                    : matchedPage?.featuredImage || work.image;
                 return (
                   <button
                     key={work.id || work.slug}

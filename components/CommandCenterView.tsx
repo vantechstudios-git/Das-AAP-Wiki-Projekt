@@ -8,6 +8,7 @@ import {
   HeaderNavIcon,
   HeaderNavLinkItem,
   SiteConfig,
+  SiteRingWorkItem,
   WikiCategory,
   WikiDatabase,
   WikiPage,
@@ -223,6 +224,7 @@ export function CommandCenterView({
     structuredClone(resolveSiteConfig(db.siteConfig))
   );
   const [heroMediaPickerOpen, setHeroMediaPickerOpen] = useState(false);
+  const [ringWorkPickerTargetId, setRingWorkPickerTargetId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [confirmResetDb, setConfirmResetDb] = useState(false);
 
@@ -787,6 +789,48 @@ export function CommandCenterView({
           icon: 'sparkles',
           targetType: 'view',
           targetValue: 'articles',
+        },
+      ],
+    }));
+  };
+
+  // 3D Ring Gallery helpers
+  const moveRingWork = (idx: number, delta: -1 | 1) => {
+    const list = siteDraft.ringWorks || [];
+    const target = idx + delta;
+    if (target < 0 || target >= list.length) return;
+    setSiteDraft((prev) => {
+      const copy = [...(prev.ringWorks || [])];
+      const [item] = copy.splice(idx, 1);
+      copy.splice(target, 0, item);
+      return { ...prev, ringWorks: copy };
+    });
+  };
+
+  const updateRingWork = (
+    id: string,
+    updater: (w: SiteRingWorkItem) => SiteRingWorkItem
+  ) => {
+    setSiteDraft((prev) => ({
+      ...prev,
+      ringWorks: (prev.ringWorks || []).map((w) => (w.id === id ? updater(w) : w)),
+    }));
+  };
+
+  const addRingWork = () => {
+    const firstPage = db.pages[0];
+    setSiteDraft((prev) => ({
+      ...prev,
+      ringWorks: [
+        ...(prev.ringWorks || []),
+        {
+          id: uid('ring'),
+          title: 'Neues Werk',
+          subtitle: 'Kurzbeschreibung des Projekts...',
+          category: 'Projekt',
+          badge: 'WERK',
+          image: firstPage?.featuredImage || '/temp/temp-der-flexer.svg',
+          slug: firstPage?.slug || 'der-flexer',
         },
       ],
     }));
@@ -2261,6 +2305,206 @@ export function CommandCenterView({
             </div>
           </div>
 
+          {/* 3D Ring Gallery Editor */}
+          <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 pb-4">
+              <div>
+                <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
+                  3D Ring-Galerie auf der Startseite ({(siteDraft.ringWorks || []).length})
+                </h3>
+                <p className="text-xs text-[#F2EDE8]/60 mt-0.5">
+                  Karten, Titel, Cover-Bilder und Ziel-Artikel der interaktiven 3D-Galerie bearbeiten und sortieren.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSiteDraft((p) => ({
+                      ...p,
+                      ringKicker: DEFAULT_SITE_CONFIG.ringKicker,
+                      ringHeadline: DEFAULT_SITE_CONFIG.ringHeadline,
+                      ringSubtitle: DEFAULT_SITE_CONFIG.ringSubtitle,
+                      ringWorks: structuredClone(DEFAULT_SITE_CONFIG.ringWorks || []),
+                    }))
+                  }
+                  className="aap-shadow-control inline-flex items-center gap-1 rounded-full bg-[#0A0908] px-3 py-1 text-xs font-medium text-[#F2EDE8]/80 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
+                >
+                  <RotateCcw className="h-3 w-3" /> Original-Werke laden
+                </button>
+                <button
+                  type="button"
+                  onClick={addRingWork}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#4AB91E]/50 bg-[#4AB91E]/15 px-3 py-1 text-xs font-semibold text-[#5CD62E] hover:bg-[#4AB91E]/25 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Werk hinzufügen
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveSiteConfig}
+                  className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-4 py-1 text-xs font-semibold text-white cursor-pointer"
+                >
+                  <Save className="h-3.5 w-3.5" /> Speichern
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                  Galerie Dachzeile / Kicker
+                </label>
+                <input
+                  type="text"
+                  value={siteDraft.ringKicker || ''}
+                  onChange={(e) => setSiteDraft((p) => ({ ...p, ringKicker: e.target.value }))}
+                  placeholder="z. B. 3D Interaktive Galerie"
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                  Galerie Überschrift
+                </label>
+                <input
+                  type="text"
+                  value={siteDraft.ringHeadline || ''}
+                  onChange={(e) => setSiteDraft((p) => ({ ...p, ringHeadline: e.target.value }))}
+                  placeholder="z. B. Die Werke"
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {(siteDraft.ringWorks || []).map((work, idx) => (
+                <div
+                  key={work.id || `${work.slug}-${idx}`}
+                  className="aap-shadow-inset rounded-xl bg-[#0A0908] p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => moveRingWork(idx, -1)}
+                        className="aap-shadow-control rounded bg-[#131110] p-1 text-[#F2EDE8]/70 disabled:opacity-30 cursor-pointer"
+                        title="Nach vorne"
+                      >
+                        <ArrowUp className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === (siteDraft.ringWorks || []).length - 1}
+                        onClick={() => moveRingWork(idx, 1)}
+                        className="aap-shadow-control rounded bg-[#131110] p-1 text-[#F2EDE8]/70 disabled:opacity-30 cursor-pointer"
+                        title="Nach hinten"
+                      >
+                        <ArrowDown className="h-3 w-3" />
+                      </button>
+                      <span className="text-xs font-semibold text-[#F2EDE8]/70 ml-1">
+                        Karte #{idx + 1}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSiteDraft((p) => ({
+                          ...p,
+                          ringWorks: (p.ringWorks || []).filter((w) => w.id !== work.id),
+                        }))
+                      }
+                      className="aap-shadow-control rounded bg-[#131110] p-1 text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
+                      title="Karte entfernen"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex gap-3">
+                    <div className="relative h-24 w-18 shrink-0 overflow-hidden rounded-lg bg-[#131110]">
+                      <img
+                        src={withBasePath(work.image)}
+                        alt={work.title}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          value={work.title}
+                          onChange={(e) =>
+                            updateRingWork(work.id, (w) => ({ ...w, title: e.target.value }))
+                          }
+                          placeholder="Titel..."
+                          className="aap-shadow-inset rounded bg-[#131110] px-2.5 py-1 text-xs font-semibold text-[#F2EDE8]"
+                        />
+                        <input
+                          type="text"
+                          value={work.category}
+                          onChange={(e) =>
+                            updateRingWork(work.id, (w) => ({ ...w, category: e.target.value }))
+                          }
+                          placeholder="Kategorie (z. B. Film)..."
+                          className="aap-shadow-inset rounded bg-[#131110] px-2.5 py-1 text-xs text-[#5CD62E]"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={work.subtitle || ''}
+                        onChange={(e) =>
+                          updateRingWork(work.id, (w) => ({ ...w, subtitle: e.target.value }))
+                        }
+                        placeholder="Untertitel..."
+                        className="aap-shadow-inset w-full rounded bg-[#131110] px-2.5 py-1 text-xs text-[#F2EDE8]/80"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <select
+                      value={work.slug}
+                      onChange={(e) =>
+                        updateRingWork(work.id, (w) => ({ ...w, slug: e.target.value }))
+                      }
+                      className="aap-shadow-inset rounded bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
+                    >
+                      {!db.pages.some((pg) => pg.slug === work.slug) && (
+                        <option value={work.slug}>Zielseite: {work.slug} (benutzerdefiniert)</option>
+                      )}
+                      {db.pages.map((pg) => (
+                        <option key={pg.slug} value={pg.slug}>
+                          Zielseite: {pg.title}
+                        </option>
+                      ))}
+                    </select>
+
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={work.image}
+                        onChange={(e) =>
+                          updateRingWork(work.id, (w) => ({ ...w, image: e.target.value }))
+                        }
+                        placeholder="Bild-URL..."
+                        className="aap-shadow-inset min-w-0 flex-1 rounded bg-[#131110] px-2.5 py-1.5 font-mono text-[11px] text-[#F2EDE8]/75"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setRingWorkPickerTargetId(work.id)}
+                        className="aap-shadow-control inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8] hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
+                      >
+                        <ImageIcon className="h-3.5 w-3.5" /> Bild
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
           {/* Sagas Editor */}
           <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 pb-3">
@@ -2825,10 +3069,29 @@ export function CommandCenterView({
       <MediaPickerModal
         isOpen={heroMediaPickerOpen}
         initialCategory="misc"
+        allowedMediaType="image"
         selectedUrl={siteDraft.heroBackdropUrl}
         onClose={() => setHeroMediaPickerOpen(false)}
         onSelect={(asset) => {
           setSiteDraft((prev) => ({ ...prev, heroBackdropUrl: asset.url }));
+        }}
+      />
+
+      <MediaPickerModal
+        isOpen={ringWorkPickerTargetId !== null}
+        initialCategory="work"
+        allowedMediaType="image"
+        selectedUrl={
+          (siteDraft.ringWorks || []).find((w) => w.id === ringWorkPickerTargetId)?.image
+        }
+        onClose={() => setRingWorkPickerTargetId(null)}
+        onSelect={(asset) => {
+          if (!ringWorkPickerTargetId) return;
+          updateRingWork(ringWorkPickerTargetId, (w) => ({
+            ...w,
+            image: asset.url,
+          }));
+          setRingWorkPickerTargetId(null);
         }}
       />
     </div>

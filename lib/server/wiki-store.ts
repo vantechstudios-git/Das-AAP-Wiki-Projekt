@@ -28,19 +28,27 @@ const MIME_EXTENSION_MAP: Record<string, string> = {
   'image/svg+xml': 'svg',
   // Videos
   'video/mp4': 'mp4',
+  'video/x-m4v': 'm4v',
   'video/webm': 'webm',
   'video/ogg': 'ogv',
   'video/quicktime': 'mov',
+  'video/x-matroska': 'mkv',
   // Audio
   'audio/mpeg': 'mp3',
+  'audio/x-mpeg': 'mp3',
   'audio/mp3': 'mp3',
   'audio/ogg': 'ogg',
+  'audio/opus': 'opus',
+  'audio/webm': 'weba',
   'audio/wav': 'wav',
+  'audio/wave': 'wav',
   'audio/x-wav': 'wav',
   'audio/aac': 'aac',
   'audio/mp4': 'm4a',
+  'audio/mp4a-latm': 'm4a',
   'audio/x-m4a': 'm4a',
   'audio/flac': 'flac',
+  'audio/x-flac': 'flac',
 };
 
 const EXT_MIME_MAP: Record<string, string> = {
@@ -53,12 +61,16 @@ const EXT_MIME_MAP: Record<string, string> = {
   '.svg': 'image/svg+xml',
   // Videos
   '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
   '.webm': 'video/webm',
   '.ogv': 'video/ogg',
   '.mov': 'video/quicktime',
+  '.mkv': 'video/x-matroska',
   // Audio
   '.mp3': 'audio/mpeg',
   '.ogg': 'audio/ogg',
+  '.opus': 'audio/opus',
+  '.weba': 'audio/webm',
   '.wav': 'audio/wav',
   '.m4a': 'audio/mp4',
   '.aac': 'audio/aac',
@@ -72,9 +84,17 @@ export function detectMediaType(
   if (
     str.startsWith('video/') ||
     str.endsWith('.mp4') ||
+    str.endsWith('.m4v') ||
     str.endsWith('.webm') ||
     str.endsWith('.ogv') ||
-    str.endsWith('.mov')
+    str.endsWith('.mov') ||
+    str.endsWith('.mkv') ||
+    str === 'mp4' ||
+    str === 'm4v' ||
+    str === 'webm' ||
+    str === 'ogv' ||
+    str === 'mov' ||
+    str === 'mkv'
   ) {
     return 'video';
   }
@@ -82,10 +102,20 @@ export function detectMediaType(
     str.startsWith('audio/') ||
     str.endsWith('.mp3') ||
     str.endsWith('.ogg') ||
+    str.endsWith('.opus') ||
+    str.endsWith('.weba') ||
     str.endsWith('.wav') ||
     str.endsWith('.m4a') ||
     str.endsWith('.aac') ||
-    str.endsWith('.flac')
+    str.endsWith('.flac') ||
+    str === 'mp3' ||
+    str === 'ogg' ||
+    str === 'opus' ||
+    str === 'weba' ||
+    str === 'wav' ||
+    str === 'm4a' ||
+    str === 'aac' ||
+    str === 'flac'
   ) {
     return 'audio';
   }
@@ -370,38 +400,40 @@ function sanitizeBaseName(name: string): string {
   return clean || 'aap-asset';
 }
 
-export function savePhysicalImageUpload(input: {
+function resolveUploadExtension(mimeType: string, filename: string): string | null {
+  const normalizedMime = mimeType.split(';')[0].trim().toLowerCase();
+  if (normalizedMime && normalizedMime !== 'application/octet-stream') {
+    const byMime = MIME_EXTENSION_MAP[normalizedMime];
+    if (byMime) return byMime;
+  }
+  const extWithDot = path.extname(filename || '').toLowerCase();
+  if (extWithDot && EXT_MIME_MAP[extWithDot]) {
+    return extWithDot.slice(1);
+  }
+  return null;
+}
+
+export function savePhysicalMediaBuffer(input: {
   filename: string;
   mimeType: string;
-  base64Payload: string;
+  buffer: Buffer;
   title: string;
   caption?: string;
   category: MediaAssetCategory;
   uploadedBy: string;
   extraTags?: string[];
 }): { ok: true; asset: MediaAsset } | { ok: false; statusCode: number; error: string } {
-  const ext = MIME_EXTENSION_MAP[input.mimeType.toLowerCase()];
+  const ext = resolveUploadExtension(input.mimeType, input.filename);
   if (!ext) {
     return {
       ok: false,
       statusCode: 400,
       error:
-        'Dateityp nicht unterstützt (Erlaubt: PNG, JPG, WebP, GIF, SVG, MP4, WebM, MOV, MP3, WAV, OGG, M4A, AAC, FLAC).',
+        'Dateityp nicht unterstützt (Erlaubt: PNG, JPG, WebP, GIF, SVG, MP4, M4V, WebM, MOV, MKV, MP3, WAV, OGG, OPUS, M4A, AAC, FLAC).',
     };
   }
 
-  const strippedBase64 = input.base64Payload.includes(',')
-    ? input.base64Payload.split(',')[1]
-    : input.base64Payload;
-
-  let buffer: Buffer;
-  try {
-    buffer = Buffer.from(strippedBase64.trim(), 'base64');
-  } catch {
-    return { ok: false, statusCode: 400, error: 'Ungültige Dateidaten.' };
-  }
-
-  if (buffer.length === 0 || buffer.length > MAX_UPLOAD_BYTES) {
+  if (input.buffer.length === 0 || input.buffer.length > MAX_UPLOAD_BYTES) {
     return {
       ok: false,
       statusCode: 400,
@@ -420,9 +452,9 @@ export function savePhysicalImageUpload(input: {
   );
 
   ensureDirectories();
-  fs.writeFileSync(targetFile, buffer, { mode: 0o664 });
+  fs.writeFileSync(targetFile, input.buffer, { mode: 0o664 });
 
-  const detected = detectMediaType(ext);
+  const detected = detectMediaType(`.${ext}`);
 
   const asset: MediaAsset = {
     id: `media-disk-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
@@ -432,7 +464,7 @@ export function savePhysicalImageUpload(input: {
     caption: input.caption?.trim() || undefined,
     uploadedBy: input.uploadedBy || 'Admin',
     uploadedAt: new Date().toISOString(),
-    fileSizeBytes: buffer.length,
+    fileSizeBytes: input.buffer.length,
     isPlaceholder: false,
     sourceType: 'upload',
     mediaType: detected,
@@ -447,6 +479,39 @@ export function savePhysicalImageUpload(input: {
   const current = loadPhysicalMediaIndex();
   savePhysicalMediaIndex([asset, ...current]);
   return { ok: true, asset };
+}
+
+export function savePhysicalImageUpload(input: {
+  filename: string;
+  mimeType: string;
+  base64Payload: string;
+  title: string;
+  caption?: string;
+  category: MediaAssetCategory;
+  uploadedBy: string;
+  extraTags?: string[];
+}): { ok: true; asset: MediaAsset } | { ok: false; statusCode: number; error: string } {
+  const strippedBase64 = input.base64Payload.includes(',')
+    ? input.base64Payload.split(',')[1]
+    : input.base64Payload;
+
+  let buffer: Buffer;
+  try {
+    buffer = Buffer.from(strippedBase64.trim(), 'base64');
+  } catch {
+    return { ok: false, statusCode: 400, error: 'Ungültige Dateidaten.' };
+  }
+
+  return savePhysicalMediaBuffer({
+    filename: input.filename,
+    mimeType: input.mimeType,
+    buffer,
+    title: input.title,
+    caption: input.caption,
+    category: input.category,
+    uploadedBy: input.uploadedBy,
+    extraTags: input.extraTags,
+  });
 }
 
 export function registerExternalMediaLink(input: {
@@ -485,6 +550,8 @@ export function registerExternalMediaLink(input: {
     return { ok: true, asset: existing };
   }
 
+  const detected = detectMediaType(rawUrl);
+
   const asset: MediaAsset = {
     id: `media-link-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
     filename: sanitizeBaseName(parsed.pathname.split('/').pop() || input.title || 'link-image'),
@@ -495,8 +562,12 @@ export function registerExternalMediaLink(input: {
     uploadedAt: new Date().toISOString(),
     isPlaceholder: false,
     sourceType: 'link',
+    mediaType: detected,
     category: input.category || 'misc',
-    tags: ['Externer Link'],
+    tags: [
+      'Externer Link',
+      detected === 'video' ? 'Video' : detected === 'audio' ? 'Audio' : 'Bild',
+    ],
   };
 
   savePhysicalMediaIndex([asset, ...current]);
@@ -584,8 +655,9 @@ export function deletePhysicalMediaAsset(assetId: string): boolean {
   return true;
 }
 
-export function readPhysicalMediaFile(filename: string): {
-  buffer: Buffer;
+export function getPhysicalMediaFileInfo(filename: string): {
+  filePath: string;
+  size: number;
   contentType: string;
   isSvg: boolean;
 } | null {
@@ -601,11 +673,30 @@ export function readPhysicalMediaFile(filename: string): {
   if (!contentType) {
     return null;
   }
-  const buffer = fs.readFileSync(safePath);
+  const stat = fs.statSync(safePath);
+  if (!stat.isFile()) {
+    return null;
+  }
   return {
-    buffer,
+    filePath: safePath,
+    size: stat.size,
     contentType,
     isSvg: ext === '.svg',
+  };
+}
+
+export function readPhysicalMediaFile(filename: string): {
+  buffer: Buffer;
+  contentType: string;
+  isSvg: boolean;
+} | null {
+  const info = getPhysicalMediaFileInfo(filename);
+  if (!info) return null;
+  const buffer = fs.readFileSync(info.filePath);
+  return {
+    buffer,
+    contentType: info.contentType,
+    isSvg: info.isSvg,
   };
 }
 

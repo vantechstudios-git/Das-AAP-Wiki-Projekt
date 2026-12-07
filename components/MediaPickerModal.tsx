@@ -47,8 +47,24 @@ interface QueuedFileItem {
   filename: string;
   mimeType: string;
   fileSizeBytes?: number;
-  dataUrl: string;
+  dataUrl?: string;
+  file?: File;
+  previewUrl: string;
   title: string;
+}
+
+function formatBytesShort(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function revokeQueuedPreviews(items: QueuedFileItem[]) {
+  for (const item of items) {
+    if (item.previewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(item.previewUrl);
+    }
+  }
 }
 
 function resolveFileMediaType(file: File): 'image' | 'video' | 'audio' {
@@ -103,7 +119,10 @@ export function MediaPickerModal({
 
   useEffect(() => {
     if (!isOpen) {
-      setQueuedFiles([]);
+      setQueuedFiles((prev) => {
+        revokeQueuedPreviews(prev);
+        return [];
+      });
       setUploadError(null);
       setExternalUrl('');
       setUploadTitle('');
@@ -203,6 +222,7 @@ export function MediaPickerModal({
               mimeType: file.type,
               fileSizeBytes: file.size,
               dataUrl,
+              previewUrl: dataUrl,
               title: file.name.replace(/\.[^.]+$/, ''),
             });
           } else {
@@ -212,6 +232,7 @@ export function MediaPickerModal({
               mimeType: converted.mimeType,
               fileSizeBytes: converted.fileSizeBytes,
               dataUrl: converted.dataUrl,
+              previewUrl: converted.dataUrl,
               title: file.name.replace(/\.[^.]+$/, ''),
             });
           }
@@ -219,33 +240,28 @@ export function MediaPickerModal({
           setUploadError(`Bild-Verarbeitung fehlgeschlagen: ${file.name}`);
         }
       } else {
-        try {
-          const dataUrl = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onload = () => resolve(reader.result as string);
-            reader.onerror = reject;
-            reader.readAsDataURL(file);
-          });
-          prepared.push({
-            filename: file.name,
-            mimeType:
-              file.type && file.type !== 'application/octet-stream'
-                ? file.type
-                : type === 'video'
-                ? 'video/mp4'
-                : 'audio/mpeg',
-            fileSizeBytes: file.size,
-            dataUrl,
-            title: file.name.replace(/\.[^.]+$/, ''),
-          });
-        } catch {
-          setUploadError(`Datei konnte nicht gelesen werden: ${file.name}`);
-        }
+        const previewUrl = URL.createObjectURL(file);
+        prepared.push({
+          filename: file.name,
+          mimeType:
+            file.type && file.type !== 'application/octet-stream'
+              ? file.type
+              : type === 'video'
+              ? 'video/mp4'
+              : 'audio/mpeg',
+          fileSizeBytes: file.size,
+          file,
+          previewUrl,
+          title: file.name.replace(/\.[^.]+$/, ''),
+        });
       }
     }
 
     if (prepared.length > 0) {
-      setQueuedFiles(prepared);
+      setQueuedFiles((prev) => {
+        revokeQueuedPreviews(prev);
+        return prepared;
+      });
       if (prepared.length === 1 && !uploadTitle.trim()) {
         setUploadTitle(prepared[0].title);
       }
@@ -276,6 +292,7 @@ export function MediaPickerModal({
               : item.title,
           caption: uploadCaption.trim() || undefined,
           urlOrDataUrl: item.dataUrl,
+          file: item.file,
           filename: item.filename,
           mimeType: item.mimeType,
           fileSizeBytes: item.fileSizeBytes,
@@ -287,7 +304,7 @@ export function MediaPickerModal({
         if (!uploaded.storedOnServer && uploaded.error && !firstServerError) {
           firstServerError = uploaded.error;
         }
-        if (!lastAsset) {
+        if (!lastAsset && uploaded.asset) {
           lastAsset = uploaded.asset;
         }
       }
@@ -309,7 +326,10 @@ export function MediaPickerModal({
 
     const refreshed = await fetchMediaAssetsFromServer();
     setAssets(refreshed.assets);
-    setQueuedFiles([]);
+    setQueuedFiles((prev) => {
+      revokeQueuedPreviews(prev);
+      return [];
+    });
     setExternalUrl('');
     setUploadTitle('');
     setIsUploading(false);
@@ -337,7 +357,7 @@ export function MediaPickerModal({
     setAssets(refreshed.assets);
   };
 
-  const firstPreview = queuedFiles[0]?.dataUrl || externalUrl.trim();
+  const firstPreview = queuedFiles[0]?.previewUrl || externalUrl.trim();
   const firstQueuedMime = queuedFiles[0]?.mimeType || '';
   const firstPreviewType = firstQueuedMime
     ? detectMediaType(firstQueuedMime)
@@ -671,7 +691,10 @@ export function MediaPickerModal({
                     value={externalUrl}
                     onChange={(e) => {
                       setExternalUrl(e.target.value);
-                      setQueuedFiles([]);
+                      setQueuedFiles((prev) => {
+                        revokeQueuedPreviews(prev);
+                        return [];
+                      });
                     }}
                     placeholder="https://..."
                     className="aap-shadow-inset w-full rounded-xl bg-[#131110] px-3.5 py-2 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/35 focus:border-[#4AB91E] focus:outline-none"
@@ -684,6 +707,8 @@ export function MediaPickerModal({
                   <p className="mb-2 text-xs font-semibold text-[#F2EDE8]/60">
                     {queuedFiles.length > 1
                       ? `Vorschau (${queuedFiles.length} Dateien in Warteschlange)`
+                      : queuedFiles[0]?.fileSizeBytes
+                      ? `Vorschau (${formatBytesShort(queuedFiles[0].fileSizeBytes)})`
                       : 'Vorschau'}
                   </p>
                   <div className="aap-shadow-inset flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-lg bg-[#131110]">
