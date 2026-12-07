@@ -53,7 +53,11 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  Film,
+  Music,
+  Video as VideoIcon,
 } from 'lucide-react';
+import { detectMediaType } from '@/lib/storage/media-store';
 
 export type CommandCenterTab = 'storage' | 'pages' | 'categories' | 'header' | 'frontpage';
 
@@ -179,6 +183,7 @@ export function CommandCenterView({
   // Media / Storage Ledger state
   const [assets, setAssets] = useState<MediaAsset[]>(() => loadMediaAssets());
   const [mediaFilter, setMediaFilter] = useState<'all' | 'physical' | 'links' | 'temp'>('all');
+  const [mediaTypeFilter, setMediaTypeFilter] = useState<'all' | 'image' | 'video' | 'audio'>('all');
   const [mediaSearch, setMediaSearch] = useState('');
   const [uploadTitle, setUploadTitle] = useState('');
   const [uploadCaption, setUploadCaption] = useState('');
@@ -280,6 +285,8 @@ export function CommandCenterView({
   const filteredAssets = useMemo(() => {
     const q = mediaSearch.trim().toLowerCase();
     return assets.filter((a) => {
+      const actualType = a.mediaType || detectMediaType(a.filename || a.url);
+      if (mediaTypeFilter !== 'all' && actualType !== mediaTypeFilter) return false;
       const isLink = a.sourceType === 'link' || a.url.startsWith('http://') || a.url.startsWith('https://');
       const isTemp = a.isPlaceholder || a.sourceType === 'temp';
       if (mediaFilter === 'physical' && (isTemp || isLink)) return false;
@@ -292,7 +299,7 @@ export function CommandCenterView({
         a.url.toLowerCase().includes(q)
       );
     });
-  }, [assets, mediaFilter, mediaSearch]);
+  }, [assets, mediaFilter, mediaTypeFilter, mediaSearch]);
 
   const filteredPages = useMemo(() => {
     const q = pageSearch.trim().toLowerCase();
@@ -1197,28 +1204,53 @@ export function CommandCenterView({
           {/* Asset Inventory Grid */}
           <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="aap-shadow-inset flex flex-wrap items-center gap-1 rounded-xl bg-[#0A0908] p-1">
-                {(
-                  [
-                    ['all', `Alle (${assets.length})`],
-                    ['physical', `Eigene Uploads (${uploadAssetsCount})`],
-                    ['links', `Verlinkte Bilder (${linkAssetsCount})`],
-                    ['temp', `Temp-Artworks (${tempAssetsCount})`],
-                  ] as const
-                ).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => setMediaFilter(key)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium cursor-pointer ${
-                      mediaFilter === key
-                        ? 'aap-gradient-bg text-white'
-                        : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="aap-shadow-inset flex items-center gap-1 rounded-xl bg-[#0A0908] p-1">
+                  {(['all', 'image', 'video', 'audio'] as const).map((mKey) => (
+                    <button
+                      key={mKey}
+                      type="button"
+                      onClick={() => setMediaTypeFilter(mKey)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                        mediaTypeFilter === mKey
+                          ? 'aap-gradient-bg text-white'
+                          : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
+                      }`}
+                    >
+                      {mKey === 'all'
+                        ? 'Alle Medien'
+                        : mKey === 'image'
+                        ? 'Bilder'
+                        : mKey === 'video'
+                        ? 'Videos'
+                        : 'Audio'}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="aap-shadow-inset hidden sm:flex items-center gap-1 rounded-xl bg-[#0A0908] p-1">
+                  {(
+                    [
+                      ['all', `Alle (${assets.length})`],
+                      ['physical', `Uploads (${uploadAssetsCount})`],
+                      ['links', `Links (${linkAssetsCount})`],
+                      ['temp', `Temp (${tempAssetsCount})`],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setMediaFilter(key)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                        mediaFilter === key
+                          ? 'aap-gradient-bg text-white'
+                          : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="relative w-full sm:w-64">
@@ -1242,18 +1274,39 @@ export function CommandCenterView({
                   asset.url.startsWith('https://');
                 const isTemp = asset.isPlaceholder || asset.sourceType === 'temp';
 
+                const itemMediaType = asset.mediaType || detectMediaType(asset.filename || asset.url);
+
                 return (
                   <div
                     key={asset.id}
                     className="aap-shadow-panel flex gap-3.5 rounded-xl bg-[#0A0908]/90 p-3"
                   >
                     <div className="aap-shadow-inset h-24 w-20 shrink-0 overflow-hidden rounded-lg bg-[#131110]">
-                      <img
-                        src={withBasePath(asset.url)}
-                        alt={asset.title}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover"
-                      />
+                      {itemMediaType === 'video' ? (
+                        <div className="relative h-full w-full bg-black">
+                          <video
+                            src={withBasePath(asset.url)}
+                            preload="metadata"
+                            muted
+                            className="h-full w-full object-cover"
+                          />
+                          <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+                            <VideoIcon className="h-4 w-4 text-[#5CD62E]" />
+                          </div>
+                        </div>
+                      ) : itemMediaType === 'audio' ? (
+                        <div className="flex h-full w-full flex-col items-center justify-center bg-[#1a1715] text-[#5CD62E]">
+                          <Music className="h-5 w-5" />
+                          <span className="mt-1 font-mono text-[9px] uppercase">Audio</span>
+                        </div>
+                      ) : (
+                        <img
+                          src={withBasePath(asset.url)}
+                          alt={asset.title}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover"
+                        />
+                      )}
                     </div>
 
                     <div className="min-w-0 flex-1 flex flex-col justify-between">

@@ -5861,6 +5861,27 @@ export function BlockEditor({
       {/* Modals */}
       <MediaPickerModal
         isOpen={mediaTarget !== null}
+        allowedMediaType={
+          mediaTarget?.kind === 'video_block'
+            ? 'video'
+            : mediaTarget?.kind === 'audio_block'
+            ? 'audio'
+            : mediaTarget?.kind === 'image_block' ||
+              mediaTarget?.kind === 'featured_image' ||
+              mediaTarget?.kind === 'page_background' ||
+              mediaTarget?.kind === 'infobox_tab' ||
+              mediaTarget?.kind === 'gallery_item' ||
+              mediaTarget?.kind === 'custom_map_image'
+            ? 'image'
+            : 'all'
+        }
+        initialCategory={
+          mediaTarget?.kind === 'video_block'
+            ? 'misc'
+            : mediaTarget?.kind === 'audio_block'
+            ? 'misc'
+            : 'all'
+        }
         selectedUrl={
           mediaTarget?.kind === 'page_background'
             ? background.imageUrl
