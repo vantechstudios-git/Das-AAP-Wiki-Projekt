@@ -115,23 +115,39 @@ export async function uploadMediaAsset(input: {
       if (res.ok && data?.asset) {
         return { asset: normalizeAssetSource(data.asset), storedOnServer: true };
       }
-      if (res.status === 400 || res.status === 401 || res.status === 403) {
-        return {
-          asset: saveCustomMediaAsset({
-            title: input.title,
-            url: input.urlOrDataUrl,
-            caption: input.caption,
-            category: input.category,
-            uploadedBy: input.uploadedBy,
-            filename: input.filename,
-            fileSizeBytes: input.fileSizeBytes,
-          }),
-          storedOnServer: false,
-          error: data?.error,
-        };
-      }
+
+      const fallbackError =
+        res.status === 413
+          ? 'Datei zu groß fuer Server/Proxy-Limit (HTTP 413).'
+          : data?.error || `Server-Upload fehlgeschlagen (HTTP ${res.status}).`;
+
+      return {
+        asset: saveCustomMediaAsset({
+          title: input.title,
+          url: input.urlOrDataUrl,
+          caption: input.caption,
+          category: input.category,
+          uploadedBy: input.uploadedBy,
+          filename: input.filename,
+          fileSizeBytes: input.fileSizeBytes,
+        }),
+        storedOnServer: false,
+        error: fallbackError,
+      };
     } catch {
-      // Fall back cleanly if endpoint unreachable
+      return {
+        asset: saveCustomMediaAsset({
+          title: input.title,
+          url: input.urlOrDataUrl,
+          caption: input.caption,
+          category: input.category,
+          uploadedBy: input.uploadedBy,
+          filename: input.filename,
+          fileSizeBytes: input.fileSizeBytes,
+        }),
+        storedOnServer: false,
+        error: 'Upload-Endpunkt nicht erreichbar (Netzwerk/Proxy-Fehler).',
+      };
     }
   }
 
@@ -144,7 +160,11 @@ export async function uploadMediaAsset(input: {
     filename: input.filename,
     fileSizeBytes: input.fileSizeBytes,
   });
-  return { asset, storedOnServer: false };
+  return {
+    asset,
+    storedOnServer: false,
+    error: canUseServer ? undefined : 'Nicht angemeldet (nur lokal im Browser gespeichert).',
+  };
 }
 
 export async function registerExternalMediaLinkOnServer(input: {

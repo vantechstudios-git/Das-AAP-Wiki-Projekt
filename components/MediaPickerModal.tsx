@@ -157,6 +157,7 @@ export function MediaPickerModal({
 
     setIsUploading(true);
     let lastAsset: MediaAsset | null = null;
+    let firstServerError: string | null = null;
 
     if (queuedFiles.length > 0) {
       for (let i = 0; i < queuedFiles.length; i += 1) {
@@ -176,6 +177,9 @@ export function MediaPickerModal({
           token,
           isAuthenticated: isLoggedIn,
         });
+        if (!uploaded.storedOnServer && uploaded.error && !firstServerError) {
+          firstServerError = uploaded.error;
+        }
         if (!lastAsset) {
           lastAsset = uploaded.asset;
         }
@@ -190,6 +194,9 @@ export function MediaPickerModal({
         token,
         isAuthenticated: isLoggedIn,
       });
+      if (!reg.storedOnServer && reg.error) {
+        firstServerError = reg.error;
+      }
       lastAsset = reg.asset;
     }
 
@@ -200,6 +207,10 @@ export function MediaPickerModal({
     setUploadTitle('');
     setIsUploading(false);
 
+    if (firstServerError) {
+      setUploadError(firstServerError);
+    }
+
     if (lastAsset) {
       onSelect({
         url: lastAsset.url,
@@ -207,7 +218,9 @@ export function MediaPickerModal({
         caption: lastAsset.caption,
       });
     }
-    onClose();
+    if (!firstServerError) {
+      onClose();
+    }
   };
 
   const handleDeleteCustom = async (id: string, e: React.MouseEvent) => {

@@ -11,7 +11,7 @@ const WIKI_DB_PATH = path.resolve(DATA_DIR, 'wiki-db.json');
 const MEDIA_INDEX_PATH = path.resolve(DATA_DIR, 'media-index.json');
 const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 
-const MAX_UPLOAD_BYTES = 4 * 1024 * 1024; // 4 MB
+const MAX_UPLOAD_BYTES = 8 * 1024 * 1024; // 8 MB
 
 const MIME_EXTENSION_MAP: Record<string, string> = {
   'image/png': 'png',
@@ -57,10 +57,10 @@ function assertInsideDir(targetPath: string, baseDir: string): string {
 
 function ensureDirectories(): void {
   if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o750 });
+    fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o775 });
   }
   if (!fs.existsSync(UPLOADS_DIR)) {
-    fs.mkdirSync(UPLOADS_DIR, { recursive: true, mode: 0o750 });
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true, mode: 0o775 });
   }
 }
 
@@ -358,7 +358,7 @@ export function savePhysicalImageUpload(input: {
   );
 
   ensureDirectories();
-  fs.writeFileSync(targetFile, buffer, { mode: 0o640 });
+  fs.writeFileSync(targetFile, buffer, { mode: 0o664 });
 
   const asset: MediaAsset = {
     id: `media-disk-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyRequestAuth } from '@/lib/server/auth-store';
+import { issueSessionToken, verifyRequestAuth } from '@/lib/server/auth-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Nicht autorisiert.' }, { status: 401 });
   }
   return NextResponse.json(
-    { user },
+    { user, token: issueSessionToken(user) },
     { headers: { 'Cache-Control': 'no-store' } }
   );
 }

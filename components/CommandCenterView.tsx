@@ -334,6 +334,7 @@ export function CommandCenterView({
     setIsUploading(true);
     let serverSavedCount = 0;
     let totalSavedCount = 0;
+    let firstServerError: string | undefined;
 
     for (let i = 0; i < pendingFiles.length; i += 1) {
       const file = pendingFiles[i];
@@ -362,7 +363,11 @@ export function CommandCenterView({
           isAuthenticated: isLoggedIn,
         });
         totalSavedCount += 1;
-        if (res.storedOnServer) serverSavedCount += 1;
+        if (res.storedOnServer) {
+          serverSavedCount += 1;
+        } else if (!firstServerError && res.error) {
+          firstServerError = res.error;
+        }
       } catch {
         // Continue batch cleanly even if one image fails
       }
@@ -376,7 +381,9 @@ export function CommandCenterView({
     setUploadCaption('');
     if (imageFileInputRef.current) imageFileInputRef.current.value = '';
     flashStatus(
-      `${totalSavedCount} Bild(er) automatisch als WebP gespeichert (${serverSavedCount} physisch auf Server).`
+      firstServerError
+        ? `${totalSavedCount} Bild(er) als WebP gespeichert (${serverSavedCount} auf Server). Hinweis: ${firstServerError}`
+        : `${totalSavedCount} Bild(er) automatisch als WebP gespeichert (${serverSavedCount} physisch auf Server).`
     );
   };
 

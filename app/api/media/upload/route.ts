@@ -81,9 +81,23 @@ export async function POST(req: NextRequest) {
       },
       { headers: { 'Cache-Control': 'no-store' } }
     );
-  } catch {
+  } catch (err) {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') {
+      return NextResponse.json(
+        {
+          error: `Keine Schreibrechte auf data/uploads/ (${code}). Bitte Ordnerrechte / PUID & PGID pruefen.`,
+        },
+        { status: 500 }
+      );
+    }
     return NextResponse.json(
-      { error: 'Upload konnte nicht auf dem Server gespeichert werden.' },
+      {
+        error: `Upload konnte nicht auf dem Server gespeichert werden${code ? ` (${code})` : ''}.`,
+      },
       { status: 500 }
     );
   }
