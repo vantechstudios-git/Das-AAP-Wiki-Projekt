@@ -25,7 +25,7 @@ git pull --ff-only origin "${BRANCH}"
 echo "[3/5] Stelle sicher, dass Live-Daten & .env.local erhalten sind..."
 mkdir -p "${APP_DIR}/data"
 if [ -d "${BACKUP_DIR}" ]; then
-  for item in wiki-db.json media-index.json kollektiv-auth.json uploads; do
+  for item in wiki-db.json media-index.json kollektiv-auth.json .session-secret uploads; do
     if [ -e "${BACKUP_DIR}/${item}" ] && [ ! -e "${APP_DIR}/data/${item}" ]; then
       cp -a "${BACKUP_DIR}/${item}" "${APP_DIR}/data/${item}"
     fi
