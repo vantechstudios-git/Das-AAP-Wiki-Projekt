@@ -460,6 +460,7 @@ export interface SiteConfig {
   channelsSubtitle?: string;
   officialChannels?: SiteChannelItem[];
   pageTypes?: PageTypeDefinition[];
+  version?: string;
 }
 
 export interface WikiDatabase {

@@ -24,7 +24,10 @@ export function getPageTypeLabel(
   return found?.label || pageType || 'Artikel';
 }
 
+export const DEFAULT_APP_VERSION = 'Sigma 1.0.0';
+
 export const DEFAULT_SITE_CONFIG: SiteConfig = {
+  version: DEFAULT_APP_VERSION,
   heroKicker: 'AAP Universum',
   heroHeadline: 'Eine Welt. Viele Geschichten. Ein Universum.',
   heroSubheadline:
@@ -409,5 +412,6 @@ export function resolveSiteConfig(input?: Partial<SiteConfig>): SiteConfig {
       input?.pageTypes && Array.isArray(input.pageTypes) && input.pageTypes.length > 0
         ? input.pageTypes
         : DEFAULT_PAGE_TYPES,
+    version: input?.version?.trim() || DEFAULT_APP_VERSION,
   };
 }

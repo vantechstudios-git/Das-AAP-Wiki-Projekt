@@ -28,7 +28,12 @@ import { slugifyTitle } from '@/lib/slug';
 import { SEED_WIKI_DATA } from '@/lib/seed-data';
 import { LocalStorageAdapter } from '@/lib/storage/adapter';
 import { loadMediaAssets } from '@/lib/storage/media-store';
-import { getPageTypeLabel, resolvePageTypes, resolveSiteConfig } from '@/lib/site-config';
+import {
+  DEFAULT_APP_VERSION,
+  getPageTypeLabel,
+  resolvePageTypes,
+  resolveSiteConfig,
+} from '@/lib/site-config';
 import { FrontPageView } from './FrontPageView';
 import { ArticleReader } from './ArticleReader';
 import { BlockEditor } from './BlockEditor';
@@ -2498,7 +2503,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-black/80 pt-8 text-xs text-[#F2EDE8]/45">
               <span>
-                © {currentYear} Austrian Anime Productions · In Zusammenarbeit mit Vantech Studios
+                © {currentYear} Austrian Anime Productions · In Zusammenarbeit mit Vantech Studios · {db.siteConfig?.version || DEFAULT_APP_VERSION}
               </span>
               <div className="flex flex-wrap gap-6 text-[#F2EDE8]/70">
                 <button

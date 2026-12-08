@@ -19,6 +19,7 @@ import {
 } from '@/types/wiki';
 import { MediaAsset, MediaAssetCategory } from '@/types/media';
 import {
+  DEFAULT_APP_VERSION,
   DEFAULT_PAGE_TYPES,
   DEFAULT_SITE_CONFIG,
   getPageTypeLabel,
@@ -1163,9 +1164,15 @@ export function CommandCenterView({
       {/* Top Bar */}
       <div className="aap-top-accent aap-shadow-panel flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#131110]/95 p-6">
         <div>
-          <span className="block text-[11px] font-semibold tracking-[0.24em] uppercase text-[#5CD62E]">
-            Admin-Kommandozentrale · {user?.username}
-          </span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="block text-[11px] font-semibold tracking-[0.24em] uppercase text-[#5CD62E]">
+              Admin-Kommandozentrale · {user?.username}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#5CD62E]/35 bg-[#5CD62E]/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold tracking-wide text-[#5CD62E] shadow-[0_0_12px_rgba(92,214,46,0.18)]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#5CD62E] animate-pulse" />
+              <span>{siteDraft.version || DEFAULT_APP_VERSION}</span>
+            </span>
+          </div>
           <h1 className="mt-1 font-display text-3xl font-semibold text-[#F2EDE8] sm:text-4xl">
             Lager, Kategorien, Seiten &amp; Startseite
           </h1>
@@ -2697,6 +2704,23 @@ export function CommandCenterView({
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label className="mb-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                  <span>Versionscode (Kommandozentrale)</span>
+                  <span className="text-[10px] font-mono text-[#5CD62E]">Startwert: {DEFAULT_APP_VERSION}</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder={DEFAULT_APP_VERSION}
+                  value={siteDraft.version ?? DEFAULT_APP_VERSION}
+                  onChange={(e) => {
+                    setFrontpageDirty(true);
+                    setSiteDraft((p) => ({ ...p, version: e.target.value }));
+                  }}
+                  className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 font-mono text-xs text-[#5CD62E]"
+                />
+              </div>
+
               <div>
                 <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
                   Dachzeile / Kicker
