@@ -150,10 +150,12 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
       slug: 'schwitzerreich',
     },
   ],
-  featuredKicker: 'Einstiegspunkte',
-  featuredHeadline: 'Wichtige Artikel',
+  featuredKicker: 'Aktuell im Wiki',
+  featuredHeadline: 'Neuste Artikel',
   featuredIntro:
-    'Diese kanonischen Dossiers öffnen sofort zentrale Figuren, Systeme und Schauplätze des AAP-Universums.',
+    'Die zuletzt erstellten und aktualisierten Dossiers im AAP-Universum.',
+  recommendedMode: 'interest_random',
+  recommendedSlugs: [],
   quoteText:
     'Jede Geschichte ist eine Tür. Jeder Schauplatz ein Gedanke. Zusammen ergeben sie unsere Welt.',
   channelsKicker: 'Offizielle Links',
@@ -229,8 +231,8 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
       badge: 'Chronik',
       tone: 'amber',
       icon: 'clock',
-      targetType: 'page',
-      targetValue: 'two-falling-mystical-worlds',
+      targetType: 'view',
+      targetValue: 'timeline',
     },
     {
       id: 'crystal-charaktere',
@@ -273,6 +275,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
         { id: 'item-home', label: 'Startseite & Kristalle', targetType: 'view', targetValue: 'home' },
         { id: 'item-articles', label: 'Alle Wiki-Artikel', targetType: 'view', targetValue: 'articles' },
         { id: 'item-categories', label: 'Kategorien-Verzeichnis', targetType: 'view', targetValue: 'categories' },
+        { id: 'item-timeline', label: 'Timeline & Zeitstrahl', targetType: 'view', targetValue: 'timeline' },
         { id: 'item-map', label: 'Interaktive Weltkarte', targetType: 'view', targetValue: 'map' },
         { id: 'item-graph', label: 'Lore-Graph', targetType: 'view', targetValue: 'graph' },
       ],
@@ -358,9 +361,17 @@ export function resolveSiteConfig(input?: Partial<SiteConfig>): SiteConfig {
     }
   }
 
+  const resolvedFeaturedHeadline =
+    !input?.featuredHeadline ||
+    input.featuredHeadline.trim() === 'Wichtige Artikel' ||
+    input.featuredHeadline.trim() === 'Wichtige Artikel im Wiki'
+      ? DEFAULT_SITE_CONFIG.featuredHeadline
+      : input.featuredHeadline;
+
   return {
     ...DEFAULT_SITE_CONFIG,
     ...(input || {}),
+    featuredHeadline: resolvedFeaturedHeadline,
     sagasHeadline: resolvedSagasHeadline,
     sagasSubtitle: resolvedSagasSubtitle,
     crystals:
@@ -388,6 +399,11 @@ export function resolveSiteConfig(input?: Partial<SiteConfig>): SiteConfig {
       input?.ringWorks && Array.isArray(input.ringWorks) && input.ringWorks.length > 0
         ? input.ringWorks
         : DEFAULT_SITE_CONFIG.ringWorks,
+    recommendedMode: input?.recommendedMode || DEFAULT_SITE_CONFIG.recommendedMode,
+    recommendedSlugs:
+      input?.recommendedSlugs && Array.isArray(input.recommendedSlugs)
+        ? input.recommendedSlugs
+        : DEFAULT_SITE_CONFIG.recommendedSlugs,
     officialChannels: resolvedChannels,
     pageTypes:
       input?.pageTypes && Array.isArray(input.pageTypes) && input.pageTypes.length > 0

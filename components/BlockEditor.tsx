@@ -81,6 +81,9 @@ import {
   Video as VideoIcon,
   Music,
   X,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
 } from 'lucide-react';
 
 interface BlockEditorProps {
@@ -215,6 +218,7 @@ type MediaTarget =
   | { kind: 'infobox_tab'; blockId: string; tabId: string }
   | { kind: 'gallery_item'; blockId: string; itemId: string }
   | { kind: 'custom_map_image'; blockId: string }
+  | { kind: 'timeline_entry_image'; blockId: string; entryId: string }
   | null;
 
 interface ActiveFieldRef {
@@ -277,6 +281,9 @@ export function BlockEditor({
   const [tocPosition, setTocPosition] = useState<WikiTocPosition>(
     initialPage.tocPosition || 'inline'
   );
+  const [recommendedSlugs, setRecommendedSlugs] = useState<string[]>(
+    initialPage.recommendedSlugs || []
+  );
   const [blocks, setBlocks] = useState<WikiBlock[]>(() =>
     structuredClone(initialPage.blocks)
   );
@@ -304,8 +311,20 @@ export function BlockEditor({
     itemId: string;
   } | null>(null);
 
-  // Per-page hotspot map pin placement mode
+  // Per-page hotspot map pin placement & zoom/pan state
   const [placingPinBlockId, setPlacingPinBlockId] = useState<string | null>(null);
+  const [customMapZooms, setCustomMapZooms] = useState<Record<string, number>>({});
+  const [customMapPans, setCustomMapPans] = useState<Record<string, { x: number; y: number }>>({});
+  const [draggingMapBlockId, setDraggingMapBlockId] = useState<string | null>(null);
+  const customMapPanDragRef = useRef<{
+    blockId: string;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
+  const customMapLayerRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -339,6 +358,7 @@ export function BlockEditor({
         background: initialPage.background || { mode: 'default' },
         colorScheme: initialPage.colorScheme?.enabled ? initialPage.colorScheme : null,
         tocPosition: initialPage.tocPosition || 'inline',
+        recommendedSlugs: (initialPage.recommendedSlugs || []).filter(Boolean).slice(0, 4),
         blocks: initialPage.blocks,
       }),
     [initialPage]
@@ -362,6 +382,7 @@ export function BlockEditor({
       background,
       colorScheme: colorScheme.enabled ? colorScheme : null,
       tocPosition,
+      recommendedSlugs: recommendedSlugs.filter(Boolean).slice(0, 4),
       blocks,
     });
     return currentSnapshot !== initialSerializedSnapshot;
@@ -380,6 +401,7 @@ export function BlockEditor({
     background,
     colorScheme,
     tocPosition,
+    recommendedSlugs,
     blocks,
     initialSerializedSnapshot,
   ]);
@@ -430,6 +452,9 @@ export function BlockEditor({
     background,
     colorScheme: colorScheme.enabled ? colorScheme : undefined,
     tocPosition,
+    recommendedSlugs: recommendedSlugs.some(Boolean)
+      ? recommendedSlugs.slice(0, 4)
+      : undefined,
     blocks,
     updatedAt: new Date().toISOString(),
     revisions: initialPage.revisions || [],
@@ -938,6 +963,23 @@ export function BlockEditor({
             }
           : b
       );
+    } else if (mediaTarget.kind === 'timeline_entry_image') {
+      updateBlock(mediaTarget.blockId, (b) =>
+        b.type === 'timeline'
+          ? {
+              ...b,
+              entries: b.entries.map((en) =>
+                en.id === mediaTarget.entryId
+                  ? {
+                      ...en,
+                      imageUrl: asset.url,
+                      imageCaption: en.imageCaption || asset.caption || asset.title,
+                    }
+                  : en
+              ),
+            }
+          : b
+      );
     }
     setMediaTarget(null);
   };
@@ -1079,6 +1121,9 @@ export function BlockEditor({
       background,
       colorScheme: effectiveColorScheme,
       tocPosition: effectiveTocPosition,
+      recommendedSlugs: recommendedSlugs.some(Boolean)
+        ? recommendedSlugs.slice(0, 4)
+        : undefined,
       blocks: effectiveBlocks,
       updatedAt: new Date().toISOString(),
       revisions: snapshot,
@@ -1419,164 +1464,240 @@ export function BlockEditor({
         </div>
 
         <div className="space-y-2">
-          {box.fields.map((fld, fIdx) =>
-            fld.isDivider ? (
-              <div
-                key={fld.id}
-                className="flex items-center gap-1.5 rounded-lg border border-[#4AB91E]/35 bg-[#4AB91E]/10 px-2 py-1.5"
-              >
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#5CD62E] shrink-0">
-                  Trenner
-                </span>
-                <input
-                  type="text"
-                  value={fld.key}
-                  onChange={(e) =>
-                    updateBlock(box.id, (b) =>
-                      b.type === 'infobox'
-                        ? {
-                            ...b,
-                            fields: b.fields.map((f) =>
-                              f.id === fld.id ? { ...f, key: e.target.value } : f
-                            ),
-                          }
-                        : b
-                    )
-                  }
-                  placeholder="z. B. Allgemein / Körperliches..."
-                  className="aap-shadow-inset min-w-0 flex-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-semibold text-[#5CD62E]"
-                />
-                <button
-                  type="button"
-                  disabled={fIdx === 0}
-                  onClick={() => moveInfoboxField(box.id, fIdx, -1)}
-                  className="p-0.5 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
-                  aria-label="Hoch"
-                >
-                  <ArrowUp className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  disabled={fIdx === box.fields.length - 1}
-                  onClick={() => moveInfoboxField(box.id, fIdx, 1)}
-                  className="p-0.5 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
-                  aria-label="Runter"
-                >
-                  <ArrowDown className="h-3 w-3" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateBlock(box.id, (b) =>
-                      b.type === 'infobox'
-                        ? { ...b, fields: b.fields.filter((f) => f.id !== fld.id) }
-                        : b
-                    )
-                  }
-                  className="p-0.5 text-[#F0715E] hover:text-white cursor-pointer"
-                  aria-label="Trenner entfernen"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            ) : (
-              <div
-                key={fld.id}
-                className="grid grid-cols-[95px_1fr_auto] items-start gap-1"
-              >
-                <input
-                  type="text"
-                  value={fld.key}
-                  onChange={(e) =>
-                    updateBlock(box.id, (b) =>
-                      b.type === 'infobox'
-                        ? {
-                            ...b,
-                            fields: b.fields.map((f) =>
-                              f.id === fld.id ? { ...f, key: e.target.value } : f
-                            ),
-                          }
-                        : b
-                    )
-                  }
-                  placeholder="Feldname..."
-                  className="aap-shadow-inset min-w-0 rounded bg-[#131110] px-2 py-1.5 text-[11px] font-medium text-[#F2EDE8]"
-                />
-                <textarea
-                  rows={Math.max(1, Math.min(4, fld.value.split('\n').length))}
-                  value={fld.value}
-                  onFocus={(e) =>
-                    registerActiveField(
-                      e.currentTarget,
-                      () => fld.value,
-                      (nextVal) =>
+          {(() => {
+            let underSpoiler = false;
+            return box.fields.map((fld, fIdx) => {
+              if (fld.isSpoiler) {
+                underSpoiler = true;
+                return (
+                  <div
+                    key={fld.id}
+                    className="flex items-center gap-1.5 rounded-lg border border-[#C4170A]/55 bg-[#C4170A]/15 px-2 py-1.5"
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-[#F0715E]" />
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#F0715E] shrink-0">
+                      Spoiler
+                    </span>
+                    <input
+                      type="text"
+                      value={fld.key}
+                      onChange={(e) =>
                         updateBlock(box.id, (b) =>
                           b.type === 'infobox'
                             ? {
                                 ...b,
                                 fields: b.fields.map((f) =>
-                                  f.id === fld.id ? { ...f, value: nextVal } : f
+                                  f.id === fld.id ? { ...f, key: e.target.value } : f
                                 ),
                               }
                             : b
                         )
-                    )
-                  }
-                  onChange={(e) =>
-                    updateBlock(box.id, (b) =>
-                      b.type === 'infobox'
-                        ? {
-                            ...b,
-                            fields: b.fields.map((f) =>
-                              f.id === fld.id ? { ...f, value: e.target.value } : f
-                            ),
-                          }
-                        : b
-                    )
-                  }
-                  placeholder="Wert (mehrzeilig möglich)..."
-                  className="aap-shadow-inset min-w-0 rounded bg-[#131110] px-2 py-1 text-[11px] text-[#F2EDE8] resize-y"
-                />
-                <div className="flex items-center pt-1">
-                  <button
-                    type="button"
-                    disabled={fIdx === 0}
-                    onClick={() => moveInfoboxField(box.id, fIdx, -1)}
-                    className="p-0.5 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
-                    aria-label="Feld hoch"
+                      }
+                      placeholder="z. B. Spoiler-Infos (Akt 3)..."
+                      className="aap-shadow-inset min-w-0 flex-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-semibold text-[#F0715E]"
+                    />
+                    <button
+                      type="button"
+                      disabled={fIdx === 0}
+                      onClick={() => moveInfoboxField(box.id, fIdx, -1)}
+                      className="p-0.5 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
+                      aria-label="Hoch"
+                    >
+                      <ArrowUp className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={fIdx === box.fields.length - 1}
+                      onClick={() => moveInfoboxField(box.id, fIdx, 1)}
+                      className="p-0.5 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
+                      aria-label="Runter"
+                    >
+                      <ArrowDown className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateBlock(box.id, (b) =>
+                          b.type === 'infobox'
+                            ? { ...b, fields: b.fields.filter((f) => f.id !== fld.id) }
+                            : b
+                        )
+                      }
+                      className="p-0.5 text-[#F0715E] hover:text-white cursor-pointer"
+                      aria-label="Spoiler entfernen"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                );
+              }
+
+              if (fld.isDivider) {
+                return (
+                  <div
+                    key={fld.id}
+                    className={`flex items-center gap-1.5 rounded-lg border border-[#4AB91E]/35 bg-[#4AB91E]/10 px-2 py-1.5 ${
+                      underSpoiler ? 'ml-2 border-l-2 border-l-[#C4170A]/70' : ''
+                    }`}
                   >
-                    <ArrowUp className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    disabled={fIdx === box.fields.length - 1}
-                    onClick={() => moveInfoboxField(box.id, fIdx, 1)}
-                    className="p-0.5 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
-                    aria-label="Feld runter"
-                  >
-                    <ArrowDown className="h-3 w-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#5CD62E] shrink-0">
+                      Trenner
+                    </span>
+                    <input
+                      type="text"
+                      value={fld.key}
+                      onChange={(e) =>
+                        updateBlock(box.id, (b) =>
+                          b.type === 'infobox'
+                            ? {
+                                ...b,
+                                fields: b.fields.map((f) =>
+                                  f.id === fld.id ? { ...f, key: e.target.value } : f
+                                ),
+                              }
+                            : b
+                        )
+                      }
+                      placeholder="z. B. Allgemein / Körperliches..."
+                      className="aap-shadow-inset min-w-0 flex-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-semibold text-[#5CD62E]"
+                    />
+                    <button
+                      type="button"
+                      disabled={fIdx === 0}
+                      onClick={() => moveInfoboxField(box.id, fIdx, -1)}
+                      className="p-0.5 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
+                      aria-label="Hoch"
+                    >
+                      <ArrowUp className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={fIdx === box.fields.length - 1}
+                      onClick={() => moveInfoboxField(box.id, fIdx, 1)}
+                      className="p-0.5 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
+                      aria-label="Runter"
+                    >
+                      <ArrowDown className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateBlock(box.id, (b) =>
+                          b.type === 'infobox'
+                            ? { ...b, fields: b.fields.filter((f) => f.id !== fld.id) }
+                            : b
+                        )
+                      }
+                      className="p-0.5 text-[#F0715E] hover:text-white cursor-pointer"
+                      aria-label="Trenner entfernen"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                );
+              }
+
+              return (
+                <div
+                  key={fld.id}
+                  className={`grid grid-cols-[95px_1fr_auto] items-start gap-1 ${
+                    underSpoiler ? 'ml-2 border-l-2 border-[#C4170A]/60 pl-2' : ''
+                  }`}
+                >
+                  <input
+                    type="text"
+                    value={fld.key}
+                    onChange={(e) =>
                       updateBlock(box.id, (b) =>
                         b.type === 'infobox'
-                          ? { ...b, fields: b.fields.filter((f) => f.id !== fld.id) }
+                          ? {
+                              ...b,
+                              fields: b.fields.map((f) =>
+                                f.id === fld.id ? { ...f, key: e.target.value } : f
+                              ),
+                            }
                           : b
                       )
                     }
-                    className="p-0.5 text-[#F0715E] hover:text-white cursor-pointer"
-                    aria-label="Feld entfernen"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
+                    placeholder="Feldname..."
+                    className="aap-shadow-inset min-w-0 rounded bg-[#131110] px-2 py-1.5 text-[11px] font-medium text-[#F2EDE8]"
+                  />
+                  <textarea
+                    rows={Math.max(1, Math.min(4, fld.value.split('\n').length))}
+                    value={fld.value}
+                    onFocus={(e) =>
+                      registerActiveField(
+                        e.currentTarget,
+                        () => fld.value,
+                        (nextVal) =>
+                          updateBlock(box.id, (b) =>
+                            b.type === 'infobox'
+                              ? {
+                                  ...b,
+                                  fields: b.fields.map((f) =>
+                                    f.id === fld.id ? { ...f, value: nextVal } : f
+                                  ),
+                                }
+                              : b
+                          )
+                      )
+                    }
+                    onChange={(e) =>
+                      updateBlock(box.id, (b) =>
+                        b.type === 'infobox'
+                          ? {
+                              ...b,
+                              fields: b.fields.map((f) =>
+                                f.id === fld.id ? { ...f, value: e.target.value } : f
+                              ),
+                            }
+                          : b
+                      )
+                    }
+                    placeholder="Wert (mehrzeilig möglich)..."
+                    className="aap-shadow-inset min-w-0 rounded bg-[#131110] px-2 py-1 text-[11px] text-[#F2EDE8] resize-y"
+                  />
+                  <div className="flex items-center pt-1">
+                    <button
+                      type="button"
+                      disabled={fIdx === 0}
+                      onClick={() => moveInfoboxField(box.id, fIdx, -1)}
+                      className="p-0.5 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
+                      aria-label="Feld hoch"
+                    >
+                      <ArrowUp className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={fIdx === box.fields.length - 1}
+                      onClick={() => moveInfoboxField(box.id, fIdx, 1)}
+                      className="p-0.5 text-[#F2EDE8]/60 hover:text-white disabled:opacity-25 cursor-pointer"
+                      aria-label="Feld runter"
+                    >
+                      <ArrowDown className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateBlock(box.id, (b) =>
+                          b.type === 'infobox'
+                            ? { ...b, fields: b.fields.filter((f) => f.id !== fld.id) }
+                            : b
+                        )
+                      }
+                      className="p-0.5 text-[#F0715E] hover:text-white cursor-pointer"
+                      aria-label="Feld entfernen"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )
-          )}
+              );
+            });
+          })()}
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() =>
@@ -1611,9 +1732,28 @@ export function BlockEditor({
                   : b
               )
             }
-            className="aap-shadow-control rounded-lg bg-[#131110] py-1.5 text-[11px] font-semibold text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
+            className="aap-shadow-control rounded-lg bg-[#131110] py-1.5 text-[11px] font-semibold text-[#F2EDE8]/85 hover:border-[#4AB91E] cursor-pointer"
           >
             + Trenner
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              updateBlock(box.id, (b) =>
+                b.type === 'infobox'
+                  ? {
+                      ...b,
+                      fields: [
+                        ...b.fields,
+                        { id: uid('spoil'), key: 'Spoiler-Infos', value: '', isSpoiler: true },
+                      ],
+                    }
+                  : b
+              )
+            }
+            className="aap-shadow-control rounded-lg border border-[#C4170A]/40 bg-[#131110] py-1.5 text-[11px] font-semibold text-[#F0715E] hover:border-[#C4170A] cursor-pointer"
+          >
+            + Spoiler
           </button>
         </div>
       </div>
@@ -2031,13 +2171,17 @@ export function BlockEditor({
             onChange={(e) =>
               updateBlock(block.id, (b) =>
                 b.type === 'timeline'
-                  ? { ...b, layout: e.target.value as 'vertical' | 'compact' }
+                  ? {
+                      ...b,
+                      layout: e.target.value as 'vertical' | 'alternating' | 'compact',
+                    }
                   : b
               )
             }
             className="aap-shadow-inset rounded-lg bg-[#131110] px-2.5 py-1.5 text-[#F2EDE8]"
           >
-            <option value="vertical">Vertikal-Chronik</option>
+            <option value="vertical">Vertikal (Oben → Unten)</option>
+            <option value="alternating">Zentral-Zeitstrahl (Abwechselnd)</option>
             <option value="compact">Kompakt-Karten (2-spaltig)</option>
           </select>
         </div>
@@ -2064,16 +2208,19 @@ export function BlockEditor({
           }
           className="aap-shadow-control rounded-lg bg-[#131110] px-2.5 py-1 font-semibold text-[#5CD62E] cursor-pointer"
         >
-          + Eintrag
+          + Eintrag am Ende
         </button>
       </div>
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         {block.entries.map((entry, idx) => (
           <div
             key={entry.id}
-            className="aap-shadow-inset rounded-lg bg-[#131110] p-2.5 space-y-1.5"
+            className="aap-shadow-inset rounded-lg bg-[#131110] p-3 space-y-2"
           >
             <div className="flex flex-wrap items-center gap-1.5">
+              <span className="rounded bg-[#0A0908] px-1.5 py-0.5 font-mono text-[10px] text-[#F2EDE8]/50 tabular-nums">
+                #{idx + 1}
+              </span>
               <input
                 type="color"
                 value={entry.accentColor || '#4AB91E'}
@@ -2153,6 +2300,27 @@ export function BlockEditor({
                   </option>
                 ))}
               </select>
+              <button
+                type="button"
+                title="Neuen Punkt direkt danach einfügen"
+                onClick={() =>
+                  updateBlock(block.id, (b) => {
+                    if (b.type !== 'timeline') return b;
+                    const copy = [...b.entries];
+                    copy.splice(idx + 1, 0, {
+                      id: uid('tle'),
+                      era: 'Phase / Datum',
+                      title: 'Neues Ereignis',
+                      detail: '',
+                      accentColor: entry.accentColor || '#4AB91E',
+                    });
+                    return { ...b, entries: copy };
+                  })
+                }
+                className="aap-shadow-control rounded bg-[#0A0908] px-2 py-1 text-[10px] font-semibold text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
+              >
+                + Danach
+              </button>
               <button
                 type="button"
                 disabled={idx === 0}
@@ -2237,6 +2405,80 @@ export function BlockEditor({
               placeholder="Beschreibung..."
               className="aap-shadow-inset w-full rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#F2EDE8]/85"
             />
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-black/70 bg-[#0A0908]/75 p-2">
+              {entry.imageUrl && (
+                <div className="h-12 w-20 shrink-0 overflow-hidden rounded border border-white/10 bg-[#131110]">
+                  <img
+                    src={withBasePath(entry.imageUrl)}
+                    alt={entry.title}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  setMediaTarget({
+                    kind: 'timeline_entry_image',
+                    blockId: block.id,
+                    entryId: entry.id,
+                  })
+                }
+                className="aap-shadow-control inline-flex items-center gap-1.5 rounded bg-[#131110] px-2.5 py-1 text-[11px] font-semibold text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <ImageIcon className="h-3 w-3" />
+                <span>{entry.imageUrl ? 'Bild ändern' : 'Bild hinzufügen'}</span>
+              </button>
+              {entry.imageUrl && (
+                <>
+                  <input
+                    type="text"
+                    value={entry.imageCaption || ''}
+                    onChange={(e) =>
+                      updateBlock(block.id, (b) =>
+                        b.type === 'timeline'
+                          ? {
+                              ...b,
+                              entries: b.entries.map((en) =>
+                                en.id === entry.id
+                                  ? { ...en, imageCaption: e.target.value }
+                                  : en
+                              ),
+                            }
+                          : b
+                      )
+                    }
+                    placeholder="Bildunterschrift (optional)..."
+                    className="aap-shadow-inset min-w-[140px] flex-1 rounded bg-[#131110] px-2 py-1 text-[11px] text-[#F2EDE8]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateBlock(block.id, (b) =>
+                        b.type === 'timeline'
+                          ? {
+                              ...b,
+                              entries: b.entries.map((en) =>
+                                en.id === entry.id
+                                  ? {
+                                      ...en,
+                                      imageUrl: undefined,
+                                      imageCaption: undefined,
+                                    }
+                                  : en
+                              ),
+                            }
+                          : b
+                      )
+                    }
+                    className="rounded bg-[#131110] px-2 py-1 text-[10px] font-semibold text-[#F0715E] hover:bg-[#C4170A]/20 cursor-pointer"
+                  >
+                    Bild entfernen
+                  </button>
+                </>
+              )}
+            </div>
           </div>
         ))}
       </div>
@@ -2655,6 +2897,26 @@ export function BlockEditor({
     };
     const isCustom = block.mapMode === 'custom';
     const isPlacing = placingPinBlockId === block.id;
+    const zoom = customMapZooms[block.id] ?? 1;
+    const pan = customMapPans[block.id] ?? { x: 0, y: 0 };
+
+    const setZoomForBlock = (nextZoomRaw: number) => {
+      const clamped = Math.max(1, Math.min(4, Number(nextZoomRaw.toFixed(2))));
+      setCustomMapZooms((prev) => ({ ...prev, [block.id]: clamped }));
+      if (clamped <= 1) {
+        setCustomMapPans((prev) => ({ ...prev, [block.id]: { x: 0, y: 0 } }));
+      }
+    };
+
+    const clampBlockPan = (nx: number, ny: number, z: number, rect?: DOMRect) => {
+      if (z <= 1 || !rect) return { x: 0, y: 0 };
+      const maxX = ((z - 1) * rect.width) / 2;
+      const maxY = ((z - 1) * rect.height) / 2;
+      return {
+        x: Math.max(-maxX, Math.min(maxX, nx)),
+        y: Math.max(-maxY, Math.min(maxY, ny)),
+      };
+    };
 
     return (
       <div className="space-y-3 text-xs">
@@ -2727,7 +2989,7 @@ export function BlockEditor({
                   )
                 }
                 placeholder="Kartentitel..."
-                className="aap-shadow-inset flex-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
+                className="aap-shadow-inset flex-1 min-w-[160px] rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
               />
               <button
                 type="button"
@@ -2753,16 +3015,108 @@ export function BlockEditor({
               </button>
             </div>
 
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <input
+                type="text"
+                value={customMap.description || ''}
+                onChange={(e) =>
+                  updateBlock(block.id, (b) =>
+                    b.type === 'hotspot_map'
+                      ? {
+                          ...b,
+                          customMap: { ...customMap, description: e.target.value },
+                        }
+                      : b
+                  )
+                }
+                placeholder="Kartenbeschreibung (optional)..."
+                className="aap-shadow-inset min-w-[200px] flex-1 rounded-lg bg-[#131110] px-2.5 py-1.5 text-[11px] text-[#F2EDE8]"
+              />
+              <div className="aap-shadow-inset flex items-center gap-1 rounded-lg bg-[#131110] p-1">
+                <button
+                  type="button"
+                  onClick={() => setZoomForBlock(zoom - 0.5)}
+                  disabled={zoom <= 1}
+                  title="Herauszoomen"
+                  className="rounded p-1 text-[#F2EDE8]/75 hover:bg-black/40 disabled:opacity-30 cursor-pointer"
+                >
+                  <ZoomOut className="h-3.5 w-3.5" />
+                </button>
+                <span className="min-w-[44px] text-center font-mono text-[10px] text-[#5CD62E] tabular-nums">
+                  {Math.round(zoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setZoomForBlock(zoom + 0.5)}
+                  disabled={zoom >= 4}
+                  title="Hineinzoomen"
+                  className="rounded p-1 text-[#F2EDE8]/75 hover:bg-black/40 disabled:opacity-30 cursor-pointer"
+                >
+                  <ZoomIn className="h-3.5 w-3.5" />
+                </button>
+                {zoom > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setZoomForBlock(1)}
+                    title="Zoom zurücksetzen"
+                    className="rounded p-1 text-[#F0715E] hover:bg-black/40 cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div
+              onPointerDown={(e) => {
+                if (zoom <= 1) return;
+                setDraggingMapBlockId(block.id);
+                customMapPanDragRef.current = {
+                  blockId: block.id,
+                  startX: e.clientX,
+                  startY: e.clientY,
+                  originX: pan.x,
+                  originY: pan.y,
+                  moved: false,
+                };
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerMove={(e) => {
+                const drag = customMapPanDragRef.current;
+                if (!drag || drag.blockId !== block.id) return;
+                const dx = e.clientX - drag.startX;
+                const dy = e.clientY - drag.startY;
+                if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+                  drag.moved = true;
+                }
+                const rect = e.currentTarget.getBoundingClientRect();
+                const clamped = clampBlockPan(
+                  drag.originX + dx,
+                  drag.originY + dy,
+                  zoom,
+                  rect
+                );
+                setCustomMapPans((prev) => ({ ...prev, [block.id]: clamped }));
+              }}
+              onPointerUp={() => {
+                setDraggingMapBlockId((cur) => (cur === block.id ? null : cur));
+                setTimeout(() => {
+                  if (customMapPanDragRef.current?.blockId === block.id) {
+                    customMapPanDragRef.current = null;
+                  }
+                }, 40);
+              }}
               onClick={(e) => {
                 if (!isPlacing) return;
-                const rect = e.currentTarget.getBoundingClientRect();
+                if (customMapPanDragRef.current?.moved) return;
+                const layer = customMapLayerRefs.current[block.id] || e.currentTarget;
+                const rect = layer.getBoundingClientRect();
                 const x = Math.round(((e.clientX - rect.left) / rect.width) * 100);
                 const y = Math.round(((e.clientY - rect.top) / rect.height) * 100);
                 const newSpot: HotspotSpot = {
                   id: uid('spot'),
-                  x: Math.max(4, Math.min(96, x)),
-                  y: Math.max(4, Math.min(96, y)),
+                  x: Math.max(2, Math.min(98, x)),
+                  y: Math.max(2, Math.min(98, y)),
                   label: `Pin ${customMap.spots.length + 1}`,
                   summary: '',
                   targetSlug: '',
@@ -2781,27 +3135,49 @@ export function BlockEditor({
                 );
                 setPlacingPinBlockId(null);
               }}
-              className={`aap-shadow-inset relative aspect-[16/9] w-full overflow-hidden rounded-xl bg-[#070605] ${
-                isPlacing ? 'cursor-crosshair ring-2 ring-[#4AB91E]' : ''
+              onDoubleClick={() => setZoomForBlock(zoom >= 2.2 ? 1 : zoom + 0.8)}
+              className={`aap-shadow-inset relative aspect-[16/9] w-full overflow-hidden rounded-xl bg-[#070605] select-none touch-none ${
+                isPlacing
+                  ? 'cursor-crosshair ring-2 ring-[#4AB91E]'
+                  : zoom > 1
+                  ? 'cursor-grab active:cursor-grabbing'
+                  : ''
               }`}
             >
-              <img
-                src={withBasePath(customMap.imageUrl)}
-                alt={customMap.title}
-                referrerPolicy="no-referrer"
-                className="h-full w-full object-cover"
-              />
-              {customMap.spots.map((sp) => (
-                <div
-                  key={sp.id}
-                  style={{ left: `${sp.x}%`, top: `${sp.y}%` }}
-                  className="absolute -translate-x-1/2 -translate-y-1/2"
-                >
-                  <div className="aap-gradient-bg aap-shadow-control flex h-7 w-7 items-center justify-center rounded-full text-white">
-                    <MapPin className="h-3.5 w-3.5" />
+              <div
+                ref={(el) => {
+                  customMapLayerRefs.current[block.id] = el;
+                }}
+                style={{
+                  transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+                  transformOrigin: 'center center',
+                  transition: draggingMapBlockId === block.id ? 'none' : 'transform 180ms ease-out',
+                }}
+                className="relative h-full w-full"
+              >
+                <img
+                  src={withBasePath(customMap.imageUrl)}
+                  alt={customMap.title}
+                  draggable={false}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+                {customMap.spots.map((sp) => (
+                  <div
+                    key={sp.id}
+                    style={{
+                      left: `${sp.x}%`,
+                      top: `${sp.y}%`,
+                      transform: `translate(-50%, -50%) scale(${1 / zoom})`,
+                    }}
+                    className="absolute"
+                  >
+                    <div className="aap-gradient-bg aap-shadow-control flex h-7 w-7 items-center justify-center rounded-full text-white">
+                      <MapPin className="h-3.5 w-3.5" />
+                    </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
 
             {customMap.spots.map((sp) => (
@@ -3590,6 +3966,45 @@ export function BlockEditor({
                       +
                     </button>
                   </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-[#F2EDE8]/80">
+                  „Das könnte dich interessieren“ – 4 Artikel (optional seitenbezogen pinnen)
+                </label>
+                <p className="mb-2 text-[11px] text-[#F2EDE8]/55">
+                  Leer lassen, um automatisch nach Zufall und Interesse zu wählen.
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  {[0, 1, 2, 3].map((slotIdx) => {
+                    const currentVal = recommendedSlugs[slotIdx] || '';
+                    return (
+                      <select
+                        key={slotIdx}
+                        value={currentVal}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setRecommendedSlugs((prev) => {
+                            const next = [...prev];
+                            while (next.length < 4) next.push('');
+                            next[slotIdx] = val;
+                            return next.slice(0, 4);
+                          });
+                        }}
+                        className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3 py-2 text-xs text-[#F2EDE8]"
+                      >
+                        <option value="">Standard (Zufall / Interesse)</option>
+                        {allPages
+                          .filter((pg) => pg.slug !== initialPage.slug)
+                          .map((pg) => (
+                            <option key={pg.slug} value={pg.slug}>
+                              {pg.title}
+                            </option>
+                          ))}
+                      </select>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -6039,7 +6454,8 @@ export function BlockEditor({
               mediaTarget?.kind === 'page_background' ||
               mediaTarget?.kind === 'infobox_tab' ||
               mediaTarget?.kind === 'gallery_item' ||
-              mediaTarget?.kind === 'custom_map_image'
+              mediaTarget?.kind === 'custom_map_image' ||
+              mediaTarget?.kind === 'timeline_entry_image'
             ? 'image'
             : 'all'
         }

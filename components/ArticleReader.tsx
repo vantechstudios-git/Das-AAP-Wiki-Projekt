@@ -21,6 +21,7 @@ import { withBasePath } from '@/lib/assets';
 import { InfoboxCard } from './InfoboxCard';
 import { WikiImage } from './WikiImage';
 import { HotspotMapView } from './HotspotMapView';
+import { VerticalTimelineRenderer } from './TimelineView';
 import {
   ArrowRight,
   BarChart3,
@@ -29,7 +30,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Eye,
   EyeOff,
   History,
@@ -46,6 +46,7 @@ import {
   RotateCcw,
   Shield,
   ShieldAlert,
+  Shuffle,
   Video as VideoIcon,
   Volume2,
   VolumeX,
@@ -59,6 +60,9 @@ interface ArticleReaderProps {
   pageTypes?: PageTypeDefinition[];
   hotspotMaps: HotspotMap[];
   knownSlugs: Map<string, string>;
+  recommendedMode?: 'interest_random' | 'random' | 'interest';
+  recommendedSlugs?: string[];
+  recommendationNonce?: number;
   activeFlameVoterKey?: string;
   theaterMode?: boolean;
   onToggleTheaterMode?: () => void;
@@ -82,6 +86,15 @@ const PAGE_TYPE_LABEL: Record<WikiPageType, string> = {
   hub: 'Portal',
 };
 
+function seededNoise(key: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return ((hash >>> 0) % 10000) / 10000;
+}
+
 function RotationGalleryBlock({
   block,
   onNavigatePage,
@@ -89,139 +102,258 @@ function RotationGalleryBlock({
   block: Extract<WikiBlock, { type: 'gallery' }>;
   onNavigatePage: (slug: string) => void;
 }) {
-  const [angleDeg, setAngleDeg] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const dragStartRef = useRef<{ x: number; startAngle: number } | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const didDragRef = useRef(false);
+  const [centerIdx, setCenterIdx] = useState(() =>
+    Math.floor(block.items.length / 2)
+  );
+  const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
   const count = block.items.length;
-  const stepDeg = count > 0 ? 360 / count : 360;
 
-  const activeIdx = useMemo(() => {
-    if (count === 0) return 0;
-    const raw = Math.round(-angleDeg / stepDeg);
-    return ((raw % count) + count) % count;
-  }, [angleDeg, count, stepDeg]);
+  const scrollToIndex = (targetIdx: number, behavior: ScrollBehavior = 'smooth') => {
+    const track = trackRef.current;
+    if (!track || count === 0) return;
+    const clamped = Math.max(0, Math.min(count - 1, targetIdx));
+    const items = Array.from(track.querySelectorAll<HTMLElement>('.ring-item'));
+    const el = items[clamped];
+    if (!el) return;
+    const targetLeft = el.offsetLeft - track.clientWidth / 2 + el.offsetWidth / 2;
+    track.scrollTo({ left: Math.max(0, targetLeft), behavior });
+  };
 
-  const radius = Math.max(150, Math.min(260, count * 42));
+  useEffect(() => {
+    const stage = stageRef.current;
+    const track = trackRef.current;
+    if (!stage || !track) return;
+
+    const items = Array.from(track.querySelectorAll<HTMLElement>('.ring-item'));
+    let isDown = false;
+    let startX = 0;
+    let scrollLeft = 0;
+
+    const updateRing = () => {
+      const stageRect = stage.getBoundingClientRect();
+      const stageCenter = stageRect.left + stageRect.width / 2;
+      const halfSpan = Math.max(240, stageRect.width * 0.5);
+      let closestIdx = 0;
+      let closestDist = Infinity;
+
+      items.forEach((item, idx) => {
+        const rect = item.getBoundingClientRect();
+        const itemCenter = rect.left + rect.width / 2;
+        const dist = (itemCenter - stageCenter) / halfSpan;
+        const clamped = Math.max(-1.4, Math.min(1.4, dist));
+        const abs = Math.abs(clamped);
+
+        if (abs < closestDist) {
+          closestDist = abs;
+          closestIdx = idx;
+        }
+
+        const rotateY = clamped * -26;
+        const rotateX = abs * 4;
+        const rotateZ = clamped * 2.2;
+        const scale = 1.06 - abs * 0.32;
+        const translateZ = -abs * 165;
+        const translateY = abs * 18;
+        const opacity = Math.max(0.28, 1 - abs * 0.52);
+        const brightness = Math.max(0.38, 1 - abs * 0.42);
+
+        item.style.transform = `perspective(1200px) translate3d(0, ${translateY}px, ${translateZ}px) rotateY(${rotateY}deg) rotateX(${rotateX}deg) rotateZ(${rotateZ}deg) scale(${scale})`;
+        item.style.opacity = opacity.toFixed(3);
+        item.style.filter = `brightness(${brightness.toFixed(3)})`;
+        item.style.zIndex = String(Math.round((1 - abs) * 100));
+      });
+
+      setCenterIdx(closestIdx);
+    };
+
+    const onScroll = () => requestAnimationFrame(updateRing);
+    const onResize = () => requestAnimationFrame(updateRing);
+
+    const onMouseDown = (e: MouseEvent) => {
+      isDown = true;
+      didDragRef.current = false;
+      stage.classList.add('cursor-grabbing');
+      startX = e.pageX - track.offsetLeft;
+      scrollLeft = track.scrollLeft;
+    };
+
+    const onMouseLeave = () => {
+      isDown = false;
+      stage.classList.remove('cursor-grabbing');
+    };
+
+    const onMouseUp = () => {
+      isDown = false;
+      stage.classList.remove('cursor-grabbing');
+    };
+
+    const onMouseMove = (e: MouseEvent) => {
+      if (!isDown) return;
+      e.preventDefault();
+      const x = e.pageX - track.offsetLeft;
+      if (Math.abs(x - startX) > 6) {
+        didDragRef.current = true;
+      }
+      const walk = (x - startX) * 1.7;
+      track.scrollLeft = scrollLeft - walk;
+    };
+
+    track.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onResize);
+    stage.addEventListener('mousedown', onMouseDown);
+    stage.addEventListener('mouseleave', onMouseLeave);
+    stage.addEventListener('mouseup', onMouseUp);
+    stage.addEventListener('mousemove', onMouseMove);
+
+    const middle = items[Math.floor(items.length / 2)] || items[0];
+    if (middle) {
+      const target = middle.offsetLeft - track.clientWidth / 2 + middle.offsetWidth / 2;
+      track.scrollLeft = Math.max(0, target);
+    }
+    requestAnimationFrame(updateRing);
+
+    return () => {
+      track.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onResize);
+      stage.removeEventListener('mousedown', onMouseDown);
+      stage.removeEventListener('mouseleave', onMouseLeave);
+      stage.removeEventListener('mouseup', onMouseUp);
+      stage.removeEventListener('mousemove', onMouseMove);
+    };
+  }, [count]);
+
+  const safeActiveIdx = Math.max(0, Math.min(count - 1, centerIdx));
+  const activeItem = block.items[safeActiveIdx];
+  const lightboxItem = lightboxIdx !== null ? block.items[lightboxIdx] : null;
 
   return (
-    <div className="aap-themed-card aap-shadow-panel my-8 clear-both rounded-2xl bg-[#0A0908]/95 p-5">
-      <div className="mb-3 flex items-center justify-between gap-3">
+    <section className="aap-themed-card aap-shadow-panel my-8 clear-both overflow-hidden rounded-2xl bg-[#0A0908]/95 p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           {block.title && (
-            <h4 className="font-display text-xl font-semibold">
+            <h4 className="font-display text-2xl font-semibold text-[#F2EDE8]">
               {block.title}
             </h4>
           )}
-          <p className="text-[11px] opacity-55">
-            Ziehen oder Pfeile nutzen · {activeIdx + 1} / {count}
+          <p className="text-[11px] tracking-[0.18em] uppercase text-[#F2EDE8]/45">
+            ← ziehen &amp; anklicken → · {safeActiveIdx + 1} / {count}
           </p>
         </div>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setAngleDeg((a) => a + stepDeg)}
+            onClick={() => scrollToIndex(safeActiveIdx - 1)}
+            disabled={safeActiveIdx <= 0}
             aria-label="Vorheriges Objekt"
-            className="aap-shadow-control inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#131110] text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+            className="aap-shadow-control inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#131110] text-[#F2EDE8] hover:border-[#4AB91E] disabled:opacity-35 cursor-pointer"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
           <button
             type="button"
-            onClick={() => setAngleDeg((a) => a - stepDeg)}
+            onClick={() => scrollToIndex(safeActiveIdx + 1)}
+            disabled={safeActiveIdx >= count - 1}
             aria-label="Nächstes Objekt"
-            className="aap-shadow-control inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#131110] text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+            className="aap-shadow-control inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#131110] text-[#F2EDE8] hover:border-[#4AB91E] disabled:opacity-35 cursor-pointer"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
       </div>
 
-      <div
-        onPointerDown={(e) => {
-          dragStartRef.current = { x: e.clientX, startAngle: angleDeg };
-          setDragging(true);
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }}
-        onPointerMove={(e) => {
-          if (!dragStartRef.current) return;
-          const dx = e.clientX - dragStartRef.current.x;
-          setAngleDeg(dragStartRef.current.startAngle + dx * 0.42);
-        }}
-        onPointerUp={() => {
-          dragStartRef.current = null;
-          setDragging(false);
-        }}
-        onPointerCancel={() => {
-          dragStartRef.current = null;
-          setDragging(false);
-        }}
-        className="relative h-[300px] w-full overflow-hidden rounded-xl bg-black/55 select-none touch-none cursor-grab active:cursor-grabbing"
-        style={{ perspective: '950px' }}
-      >
+      <div className="relative w-full" style={{ perspective: '1400px' }}>
         <div
-          className="absolute inset-0 flex items-center justify-center"
-          style={{
-            transformStyle: 'preserve-3d',
-            transform: `translateZ(-${radius}px) rotateY(${angleDeg}deg)`,
-            transition: dragging ? 'none' : 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1)',
-          }}
+          ref={stageRef}
+          className="w-full cursor-grab select-none overflow-hidden"
         >
-          {block.items.map((item, idx) => {
-            const itemAngle = idx * stepDeg;
-            const isFront = idx === activeIdx;
-            return (
-              <div
-                key={item.id}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (isFront && item.linkSlug) {
-                    onNavigatePage(item.linkSlug);
-                  } else {
-                    setAngleDeg(-idx * stepDeg);
-                  }
-                }}
-                style={{
-                  transform: `rotateY(${itemAngle}deg) translateZ(${radius}px)`,
-                  backfaceVisibility: 'hidden',
-                }}
-                className={`aap-shadow-panel absolute w-[190px] overflow-hidden rounded-xl bg-[#131110] p-2 transition-opacity cursor-pointer ${
-                  isFront ? 'ring-2 ring-[#4AB91E]/75 opacity-100' : 'opacity-80 hover:opacity-100'
-                }`}
-              >
-                <div className="aspect-[3/4] overflow-hidden rounded-lg bg-[#0A0908]">
+          <div
+            ref={trackRef}
+            className="no-scrollbar flex gap-7 overflow-x-auto px-[28%] py-10 sm:gap-9 sm:px-[34%]"
+          >
+            {block.items.map((item, idx) => {
+              const isCenter = idx === safeActiveIdx;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    if (didDragRef.current) return;
+                    if (isCenter) {
+                      if (item.linkSlug) {
+                        onNavigatePage(item.linkSlug);
+                      } else {
+                        setLightboxIdx(idx);
+                      }
+                    } else {
+                      scrollToIndex(idx);
+                    }
+                  }}
+                  className={`ring-item relative aspect-[3/4] w-[185px] shrink-0 overflow-hidden rounded-[20px] border bg-[#131110] text-left transition-[box-shadow,border-color] duration-300 sm:w-[230px] cursor-pointer ${
+                    isCenter
+                      ? 'border-[#C4170A]/60 shadow-[0_0_0_1px_rgba(196,23,10,0.25),0_28px_70px_rgba(196,23,10,0.22),0_0_100px_rgba(74,139,58,0.12)]'
+                      : 'aap-shadow-panel'
+                  }`}
+                >
                   <img
                     src={withBasePath(item.url)}
                     alt={item.label}
                     draggable={false}
                     referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
+                    className="pointer-events-none h-full w-full object-cover"
                   />
-                </div>
-                <p className="mt-2 truncate text-center text-xs font-semibold text-[#F2EDE8]">
-                  {item.label}
-                </p>
-              </div>
-            );
-          })}
+
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent p-4">
+                    {item.linkSlug && (
+                      <span className="mb-1 inline-block text-[10px] font-semibold tracking-[0.16em] uppercase text-[#5CD62E]">
+                        Artikel verknüpft
+                      </span>
+                    )}
+                    <div className="font-display text-base font-semibold leading-tight text-[#F2EDE8] sm:text-lg">
+                      {item.label}
+                    </div>
+                    {item.caption && (
+                      <p className="mt-1 line-clamp-2 text-[11px] text-[#F2EDE8]/65">
+                        {item.caption}
+                      </p>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
+
+        <div
+          className="pointer-events-none absolute top-0 bottom-0 left-0 z-10 w-12 sm:w-24"
+          style={{
+            background:
+              'linear-gradient(to right, #0A0908 0%, rgba(10,9,8,0.82) 45%, transparent 100%)',
+          }}
+        />
+        <div
+          className="pointer-events-none absolute top-0 bottom-0 right-0 z-10 w-12 sm:w-24"
+          style={{
+            background:
+              'linear-gradient(to left, #0A0908 0%, rgba(10,9,8,0.82) 45%, transparent 100%)',
+          }}
+        />
       </div>
 
-      {block.items[activeIdx] && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+      {activeItem && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="min-w-0">
-            <span className="font-semibold">
-              {block.items[activeIdx].label}
-            </span>
-            {block.items[activeIdx].caption && (
-              <span className="ml-2 opacity-65">
-                · {block.items[activeIdx].caption}
-              </span>
+            <span className="font-semibold text-[#F2EDE8]">{activeItem.label}</span>
+            {activeItem.caption && (
+              <span className="ml-2 text-[#F2EDE8]/65">· {activeItem.caption}</span>
             )}
           </div>
-          {block.items[activeIdx].linkSlug && (
+          {activeItem.linkSlug && (
             <button
               type="button"
-              onClick={() => onNavigatePage(block.items[activeIdx].linkSlug!)}
+              onClick={() => onNavigatePage(activeItem.linkSlug!)}
               className="aap-gradient-bg rounded-lg px-3 py-1 text-[11px] font-semibold text-white cursor-pointer"
             >
               Seite öffnen
@@ -229,7 +361,45 @@ function RotationGalleryBlock({
           )}
         </div>
       )}
-    </div>
+
+      {lightboxItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setLightboxIdx(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="aap-shadow-panel max-h-[88vh] max-w-3xl overflow-hidden rounded-2xl bg-[#131110] p-3"
+          >
+            <img
+              src={withBasePath(lightboxItem.url)}
+              alt={lightboxItem.label}
+              referrerPolicy="no-referrer"
+              className="max-h-[72vh] w-auto rounded-xl object-contain"
+            />
+            <div className="mt-3 flex items-center justify-between gap-3 px-2 pb-1 text-xs">
+              <div>
+                <p className="font-display text-lg font-semibold text-[#F2EDE8]">
+                  {lightboxItem.label}
+                </p>
+                {lightboxItem.caption && (
+                  <p className="text-[#F2EDE8]/65">{lightboxItem.caption}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxIdx(null)}
+                className="aap-shadow-control rounded-lg bg-[#0A0908] px-3 py-1.5 text-xs font-semibold text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                Schließen
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -949,6 +1119,9 @@ export function ArticleReader({
   pageTypes,
   hotspotMaps,
   knownSlugs,
+  recommendedMode = 'interest_random',
+  recommendedSlugs,
+  recommendationNonce = 0,
   activeFlameVoterKey,
   theaterMode = false,
   onToggleTheaterMode,
@@ -959,6 +1132,7 @@ export function ArticleReader({
   onNavigateCategory,
 }: ArticleReaderProps) {
   const { canEdit } = useWikiAuth();
+  const [shuffleTick, setShuffleTick] = useState(0);
   const [spoilersRevealed, setSpoilersRevealed] = useState(false);
   const [tocExpanded, setTocExpanded] = useState(true);
   const [tocOverride, setTocOverride] = useState<{
@@ -1040,14 +1214,44 @@ export function ArticleReader({
     tocPosition === 'sidebar' && !publicHasInfobox ? 'inline' : tocPosition;
 
   const headings = useMemo(() => {
-    return page.blocks
-      .filter((b): b is Extract<WikiBlock, { type: 'heading' }> => b.type === 'heading')
-      .map((h) => ({
+    const raw = page.blocks
+      .map((b, blockIdx) => ({ block: b, blockIdx }))
+      .filter(
+        (
+          entry
+        ): entry is {
+          block: Extract<WikiBlock, { type: 'heading' }>;
+          blockIdx: number;
+        } => entry.block.type === 'heading'
+      );
+
+    if (raw.length === 0) return [];
+
+    const minLevel = raw.reduce<number>(
+      (min, item) => Math.min(min, item.block.level),
+      raw[0].block.level
+    );
+    const counters: Record<number, number> = {};
+
+    return raw.map(({ block: h, blockIdx }) => {
+      for (const lvlKey of Object.keys(counters)) {
+        const lvl = Number(lvlKey);
+        if (lvl > h.level) {
+          counters[lvl] = 0;
+        }
+      }
+      counters[h.level] = (counters[h.level] || 0) + 1;
+
+      return {
         id: h.id,
         level: h.level,
+        depth: Math.max(0, h.level - minLevel),
+        numberLabel: counters[h.level],
         text: stripInlineMarkup(h.text),
-      }));
-  }, [page.blocks]);
+        inSpoiler: spoilerIdx !== -1 && blockIdx > spoilerIdx,
+      };
+    });
+  }, [page.blocks, spoilerIdx]);
 
   const backlinks = useMemo(() => {
     return allPages.filter((other) => {
@@ -1087,11 +1291,129 @@ export function ArticleReader({
     });
   }, [allPages, page.slug]);
 
-  const relatedPages = useMemo(() => {
+  const newestPages = useMemo(() => {
     return allPages
       .filter((p) => p.slug !== page.slug)
+      .sort(
+        (a, b) =>
+          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+      )
       .slice(0, 4);
   }, [allPages, page.slug]);
+
+  const connectedSlugs = useMemo(() => {
+    const slugs = new Set<string>(backlinks.map((b) => b.slug));
+    const addLinksFrom = (text?: string) => {
+      if (!text) return;
+      for (const linkSlug of extractWikiLinksFromText(text)) {
+        if (linkSlug) slugs.add(linkSlug);
+      }
+    };
+    addLinksFrom(page.summary);
+    for (const b of page.blocks) {
+      if (b.type === 'paragraph' || b.type === 'quote' || b.type === 'callout') {
+        addLinksFrom(b.text);
+        if (b.type === 'callout') addLinksFrom(b.title);
+      } else if (b.type === 'infobox') {
+        for (const f of b.fields) {
+          addLinksFrom(f.value);
+        }
+      } else if (b.type === 'lore_graph') {
+        for (const n of b.nodes) {
+          if (n.linkSlug) slugs.add(n.linkSlug);
+        }
+      } else if (b.type === 'timeline') {
+        for (const e of b.entries) {
+          addLinksFrom(e.detail);
+          if (e.linkSlug) slugs.add(e.linkSlug);
+        }
+      }
+    }
+    return slugs;
+  }, [backlinks, page.blocks, page.summary]);
+
+  const { recommendedPages, usesAutoRecommendations } = useMemo(() => {
+    const pool = allPages.filter((p) => p.slug !== page.slug);
+    if (pool.length === 0) {
+      return { recommendedPages: [] as WikiPage[], usesAutoRecommendations: false };
+    }
+    const bySlug = new Map(pool.map((p) => [p.slug, p]));
+    const chosen: WikiPage[] = [];
+    const seen = new Set<string>();
+
+    const preferredSlugs = [
+      ...(page.recommendedSlugs || []),
+      ...(recommendedSlugs || []),
+    ].filter(Boolean);
+
+    for (const s of preferredSlugs) {
+      if (chosen.length >= 4) break;
+      const match = bySlug.get(s);
+      if (match && !seen.has(match.slug)) {
+        seen.add(match.slug);
+        chosen.push(match);
+      }
+    }
+
+    const usesAuto = chosen.length < 4 && pool.length > chosen.length;
+
+    if (chosen.length < 4) {
+      const newestSet = new Set(newestPages.map((n) => n.slug));
+      const pageCats = new Set(page.categories);
+      const scored = pool
+        .filter((p) => !seen.has(p.slug))
+        .map((p) => {
+          const notInNewest = newestSet.has(p.slug) ? 0 : 1;
+          const catOverlap = p.categories.filter((c) => pageCats.has(c)).length;
+          const sameType = p.pageType === page.pageType ? 1 : 0;
+          const isLinked = connectedSlugs.has(p.slug) ? 1 : 0;
+          const flameInterest = Math.min(12, (p.flames || 0) * 1.5);
+          const interestScore =
+            catOverlap * 5 +
+            isLinked * 8 +
+            sameType * 3 +
+            flameInterest;
+          const noise = seededNoise(
+            `${page.slug}|${recommendationNonce}|${shuffleTick}|${p.slug}`
+          );
+
+          let totalScore = 0;
+          if (recommendedMode === 'random') {
+            totalScore = notInNewest * 100 + noise * 50;
+          } else if (recommendedMode === 'interest') {
+            totalScore = notInNewest * 12 + interestScore + noise * 0.25;
+          } else {
+            // Standard: 'interest_random' — combines real reader interest (flames, links, topics) + randomness
+            totalScore = notInNewest * 16 + interestScore + noise * 16;
+          }
+          return { page: p, totalScore };
+        })
+        .sort((a, b) => b.totalScore - a.totalScore);
+
+      for (const item of scored) {
+        if (chosen.length >= 4) break;
+        seen.add(item.page.slug);
+        chosen.push(item.page);
+      }
+    }
+
+    return {
+      recommendedPages: chosen.slice(0, 4),
+      usesAutoRecommendations: usesAuto,
+    };
+  }, [
+    allPages,
+    page.slug,
+    page.recommendedSlugs,
+    page.categories,
+    page.pageType,
+    recommendedSlugs,
+    recommendedMode,
+    recommendationNonce,
+    shuffleTick,
+    newestPages,
+    connectedSlugs,
+  ]);
 
   const handleCopyLink = () => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
@@ -1338,111 +1660,17 @@ export function ArticleReader({
           </section>
         );
 
-      case 'timeline': {
-        const isCompact = block.layout === 'compact';
+      case 'timeline':
         return (
-          <section
+          <VerticalTimelineRenderer
             key={block.id}
-            className="aap-themed-card aap-shadow-panel my-8 clear-both rounded-2xl bg-[#0A0908]/92 p-5"
-          >
-            <div className="mb-4 flex items-center gap-2">
-              <Clock className="h-4 w-4 text-[#F0715E]" />
-              <h4 className="font-display text-xl font-semibold">
-                {block.title || 'Chronik & Wendepunkte'}
-              </h4>
-            </div>
-            {isCompact ? (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {block.entries.map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="rounded-xl border border-black/80 bg-black/35 p-3.5"
-                    style={
-                      entry.accentColor
-                        ? { borderLeftColor: entry.accentColor, borderLeftWidth: '3px' }
-                        : undefined
-                    }
-                  >
-                    <span
-                      className="block text-[11px] font-semibold tracking-wider uppercase tabular-nums"
-                      style={entry.accentColor ? { color: entry.accentColor } : undefined}
-                    >
-                      {entry.era}
-                    </span>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                      <h5 className="font-display text-lg font-semibold">
-                        {entry.title}
-                      </h5>
-                      {entry.linkSlug && (
-                        <button
-                          type="button"
-                          onClick={() => onNavigatePage(entry.linkSlug!)}
-                          className="aap-wiki-link inline-flex items-center gap-1 text-[11px] font-semibold hover:underline cursor-pointer"
-                        >
-                          <span>Artikel</span>
-                          <ArrowRight className="h-3 w-3" />
-                        </button>
-                      )}
-                    </div>
-                    {entry.detail && (
-                      <p className="mt-1 text-xs leading-relaxed opacity-80 whitespace-pre-line">
-                        <InlineWikiText
-                          text={entry.detail}
-                          knownSlugs={knownSlugs}
-                          onNavigatePage={onNavigatePage}
-                        />
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <ol className="relative space-y-5 border-l-2 border-black/90 pl-5">
-                {block.entries.map((entry) => (
-                  <li key={entry.id} className="relative">
-                    <span
-                      className={`${
-                        entry.accentColor ? '' : 'aap-gradient-bg'
-                      } absolute -left-[27px] top-1.5 h-3 w-3 rounded-full ring-2 ring-[#0A0908]`}
-                      style={entry.accentColor ? { backgroundColor: entry.accentColor } : undefined}
-                    />
-                    <span
-                      className="block text-[11px] font-semibold tracking-wider uppercase aap-themed-accent text-[#5CD62E] tabular-nums"
-                      style={entry.accentColor ? { color: entry.accentColor } : undefined}
-                    >
-                      {entry.era}
-                    </span>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-2">
-                      <h5 className="font-display text-lg font-semibold">
-                        {entry.title}
-                      </h5>
-                      {entry.linkSlug && (
-                        <button
-                          type="button"
-                          onClick={() => onNavigatePage(entry.linkSlug!)}
-                          className="aap-wiki-link inline-flex items-center gap-1 text-[11px] font-semibold hover:underline cursor-pointer"
-                        >
-                          <span>Artikel</span>
-                          <ArrowRight className="h-3 w-3" />
-                        </button>
-                      )}
-                    </div>
-                    {entry.detail && (
-                      <p className="mt-1 text-xs leading-relaxed opacity-80 whitespace-pre-line">
-                        <InlineWikiText
-                          text={entry.detail}
-                          knownSlugs={knownSlugs}
-                          onNavigatePage={onNavigatePage}
-                        />
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
+            title={block.title}
+            layout={block.layout}
+            entries={block.entries}
+            knownSlugs={knownSlugs}
+            onNavigatePage={onNavigatePage}
+          />
         );
-      }
 
       case 'tabs':
         return (
@@ -1537,26 +1765,53 @@ export function ArticleReader({
         </div>
         {tocExpanded && (
           <ol className="mt-3 space-y-1.5 border-t border-black/80 pt-2.5 text-xs">
-            {headings.map((h, i) => {
-              const indentClass =
-                h.level === 4
-                  ? 'pl-8 opacity-65'
-                  : h.level === 3
-                  ? 'pl-4 opacity-75'
-                  : h.level === 1
-                  ? 'font-bold'
-                  : 'font-semibold';
-              return (
-                <li key={h.id} className={indentClass}>
-                  <a
-                    href={`#${h.id}`}
-                    className="hover:underline tabular-nums"
-                  >
-                    {i + 1}. {h.text}
-                  </a>
-                </li>
-              );
-            })}
+            {headings
+              .filter((h) => spoilersRevealed || !h.inSpoiler)
+              .map((h) => {
+                const indentClass =
+                  h.depth === 0
+                    ? 'font-semibold'
+                    : h.depth === 1
+                    ? 'pl-4 opacity-85'
+                    : h.depth === 2
+                    ? 'pl-8 opacity-75'
+                    : 'pl-12 opacity-65';
+                return (
+                  <li key={h.id} className={indentClass}>
+                    <a
+                      href={`#${h.id}`}
+                      className="hover:underline tabular-nums inline-flex items-baseline gap-1.5"
+                    >
+                      <span className="opacity-70">{h.numberLabel}.</span>
+                      <span>{h.text}</span>
+                      {h.inSpoiler && (
+                        <span className="rounded bg-[#C4170A]/25 px-1.5 py-0.2 text-[9px] font-semibold uppercase tracking-wider text-[#F0715E]">
+                          Spoiler
+                        </span>
+                      )}
+                    </a>
+                  </li>
+                );
+              })}
+
+            {!spoilersRevealed && headings.some((h) => h.inSpoiler) && (
+              <li className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setSpoilersRevealed(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#C4170A]/40 bg-[#C4170A]/12 px-2.5 py-1 text-[11px] font-medium text-[#F0715E] transition-colors hover:bg-[#C4170A]/20 cursor-pointer"
+                >
+                  <ShieldAlert className="h-3 w-3 shrink-0" />
+                  <span>
+                    {headings.filter((h) => h.inSpoiler).length}{' '}
+                    {headings.filter((h) => h.inSpoiler).length === 1
+                      ? 'Abschnitt im Spoiler-Bereich'
+                      : 'Abschnitte im Spoiler-Bereich'}{' '}
+                    (aufdecken)
+                  </span>
+                </button>
+              </li>
+            )}
           </ol>
         )}
       </nav>
@@ -1639,13 +1894,55 @@ export function ArticleReader({
             effectiveTocPosition === 'sidebar' &&
             renderToc(true)}
 
-          {includeRelatedRail && relatedPages.length > 0 && (
+          {includeRelatedRail && newestPages.length > 0 && (
             <div className="aap-themed-card aap-shadow-panel rounded-xl bg-[#0A0908]/90 p-4">
               <p className="text-[11px] font-semibold tracking-[0.18em] uppercase opacity-55">
-                Wichtige Artikel
+                Neuste Artikel
               </p>
               <ul className="mt-3 divide-y divide-black/75 text-xs">
-                {relatedPages.map((rp) => (
+                {newestPages.map((rp) => (
+                  <li key={rp.slug} className="py-2 first:pt-0 last:pb-0">
+                    <button
+                      type="button"
+                      onClick={() => onNavigatePage(rp.slug)}
+                      className="group flex w-full items-center justify-between gap-2 text-left cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <span className="block truncate font-semibold group-hover:text-[#5CD62E]">
+                          {rp.title}
+                        </span>
+                        <span className="block truncate text-[11px] opacity-55">
+                          {getPageTypeLabel(rp.pageType, pageTypes)}
+                        </span>
+                      </div>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#4AB91E] opacity-70 group-hover:opacity-100" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {includeRelatedRail && recommendedPages.length > 0 && (
+            <div className="aap-themed-card aap-shadow-panel rounded-xl bg-[#0A0908]/90 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#5CD62E]/85">
+                  Das könnte dich interessieren
+                </p>
+                {usesAutoRecommendations && recommendedMode !== 'interest' && (
+                  <button
+                    type="button"
+                    onClick={() => setShuffleTick((t) => t + 1)}
+                    title="Vorschläge neu mischen"
+                    aria-label="Vorschläge neu mischen"
+                    className="rounded-md p-1 text-[#F2EDE8]/50 transition-colors hover:bg-white/5 hover:text-[#5CD62E] cursor-pointer"
+                  >
+                    <Shuffle className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              <ul className="mt-3 divide-y divide-black/75 text-xs">
+                {recommendedPages.map((rp) => (
                   <li key={rp.slug} className="py-2 first:pt-0 last:pb-0">
                     <button
                       type="button"
@@ -2005,14 +2302,56 @@ export function ArticleReader({
           </div>
         </section>
 
-        {/* Wichtige Artikel (when no Infobox right rail is active) */}
-        {!publicHasInfobox && relatedPages.length > 0 && (
+        {/* Neuste Artikel & Das könnte dich interessieren (when no Infobox right rail is active) */}
+        {!publicHasInfobox && newestPages.length > 0 && (
           <section className="mt-12 border-t border-black/80 pt-6">
             <p className="text-[11px] font-semibold tracking-[0.18em] uppercase opacity-55">
-              Wichtige Artikel
+              Neuste Artikel
             </p>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {relatedPages.map((rp) => (
+              {newestPages.map((rp) => (
+                <button
+                  key={rp.slug}
+                  type="button"
+                  onClick={() => onNavigatePage(rp.slug)}
+                  className="aap-themed-card aap-shadow-control group flex items-center justify-between gap-2 rounded-xl bg-[#0A0908]/90 px-4 py-3 text-left transition-colors hover:border-[#4AB91E]/65 cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <span className="block truncate text-xs font-semibold group-hover:text-[#5CD62E]">
+                      {rp.title}
+                    </span>
+                    <span className="block truncate text-[11px] opacity-55">
+                      {getPageTypeLabel(rp.pageType, pageTypes)}
+                    </span>
+                  </div>
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#4AB91E] opacity-70 group-hover:opacity-100" />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {!publicHasInfobox && recommendedPages.length > 0 && (
+          <section className="mt-6 rounded-2xl border border-black/80 bg-[#0A0908]/65 p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold tracking-[0.18em] uppercase text-[#5CD62E]/90">
+                Das könnte dich interessieren
+              </p>
+              {usesAutoRecommendations && recommendedMode !== 'interest' && (
+                <button
+                  type="button"
+                  onClick={() => setShuffleTick((t) => t + 1)}
+                  title="Vorschläge neu mischen"
+                  aria-label="Vorschläge neu mischen"
+                  className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-[#F2EDE8]/55 transition-colors hover:bg-white/5 hover:text-[#5CD62E] cursor-pointer"
+                >
+                  <Shuffle className="h-3 w-3" />
+                  <span>Neu mischen</span>
+                </button>
+              )}
+            </div>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {recommendedPages.map((rp) => (
                 <button
                   key={rp.slug}
                   type="button"

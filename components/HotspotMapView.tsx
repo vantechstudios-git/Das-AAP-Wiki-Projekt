@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HotspotMap, HotspotSpot, WikiPage } from '@/types/wiki';
 import { withBasePath } from '@/lib/assets';
 import { useWikiAuth } from '@/lib/auth-context';
@@ -11,10 +11,16 @@ import {
   Image as ImageIcon,
   Layers,
   MapPin,
+  Maximize2,
+  Minimize2,
+  MousePointerClick,
   Pencil,
   Plus,
+  RotateCcw,
   Trash2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 
 interface HotspotMapViewProps {
@@ -24,6 +30,9 @@ interface HotspotMapViewProps {
   onNavigatePage: (slug: string) => void;
   onSaveMap?: (updatedMap: HotspotMap) => void;
 }
+
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 4;
 
 export function HotspotMapView({
   hotspotMaps,
@@ -40,9 +49,14 @@ export function HotspotMapView({
     [hotspotMaps, hotspotMap]
   );
 
-  const [activeMapId, setActiveMapId] = useState<string>(availableMaps[0]?.id || hotspotMap.id);
+  const [activeMapId, setActiveMapId] = useState<string>(
+    availableMaps[0]?.id || hotspotMap.id
+  );
   const currentMap = useMemo(
-    () => availableMaps.find((m) => m.id === activeMapId) || availableMaps[0] || hotspotMap,
+    () =>
+      availableMaps.find((m) => m.id === activeMapId) ||
+      availableMaps[0] ||
+      hotspotMap,
     [availableMaps, activeMapId, hotspotMap]
   );
 
@@ -56,7 +70,98 @@ export function HotspotMapView({
     currentMap.spots[0]?.id || null
   );
   const [imagePickerOpen, setImagePickerOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Zoom & Pan state
+  const [zoom, setZoom] = useState<number>(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isPanning, setIsPanning] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [wheelZoomEnabled, setWheelZoomEnabled] = useState(false);
+
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const mapLayerRef = useRef<HTMLDivElement>(null);
+  const panDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origPanX: number;
+    origPanY: number;
+    moved: boolean;
+  } | null>(null);
+  const didPanRecentlyRef = useRef(false);
+  const pinchRef = useRef<{
+    initialDistance: number;
+    initialZoom: number;
+  } | null>(null);
+
+  const clampPan = useCallback(
+    (nextPan: { x: number; y: number }, targetZoom: number) => {
+      if (targetZoom <= 1 || !viewportRef.current) {
+        return { x: 0, y: 0 };
+      }
+      const rect = viewportRef.current.getBoundingClientRect();
+      const maxX = Math.max(0, ((targetZoom - 1) * rect.width) / 2);
+      const maxY = Math.max(0, ((targetZoom - 1) * rect.height) / 2);
+      return {
+        x: Math.max(-maxX, Math.min(maxX, nextPan.x)),
+        y: Math.max(-maxY, Math.min(maxY, nextPan.y)),
+      };
+    },
+    []
+  );
+
+  const applyZoom = useCallback(
+    (
+      nextZoomRaw: number,
+      focalClient?: { clientX: number; clientY: number }
+    ) => {
+      const nextZoom = Number(
+        Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoomRaw)).toFixed(2)
+      );
+      if (nextZoom <= 1) {
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+        return;
+      }
+
+      if (focalClient && viewportRef.current) {
+        const rect = viewportRef.current.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const offsetX = focalClient.clientX - cx;
+        const offsetY = focalClient.clientY - cy;
+        const ratio = nextZoom / zoom;
+        const nextPan = {
+          x: pan.x * ratio + offsetX * (1 - ratio),
+          y: pan.y * ratio + offsetY * (1 - ratio),
+        };
+        setZoom(nextZoom);
+        setPan(clampPan(nextPan, nextZoom));
+      } else {
+        setZoom(nextZoom);
+        setPan((prev) => clampPan(prev, nextZoom));
+      }
+    },
+    [clampPan, pan.x, pan.y, zoom]
+  );
+
+  const resetZoom = useCallback(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, []);
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false);
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isFullscreen]);
 
   const handleSwitchMap = (targetMap: HotspotMap) => {
     setActiveMapId(targetMap.id);
@@ -67,6 +172,7 @@ export function HotspotMapView({
     setDraftImageUrl(targetMap.imageUrl);
     setDraftSpots(structuredClone(targetMap.spots));
     setSelectedSpotId(targetMap.spots[0]?.id || null);
+    resetZoom();
   };
 
   const activeSpots = isEditing ? draftSpots : currentMap.spots;
@@ -103,12 +209,23 @@ export function HotspotMapView({
   };
 
   const handleMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!isEditing || clickMode === 'select' || !containerRef.current) return;
+    if (didPanRecentlyRef.current) {
+      didPanRecentlyRef.current = false;
+      return;
+    }
+    if (!isEditing || clickMode === 'select' || !mapLayerRef.current) return;
     if ((e.target as HTMLElement).closest('button[data-pin="true"]')) return;
+    if ((e.target as HTMLElement).closest('[data-zoom-control="true"]')) return;
 
-    const rect = containerRef.current.getBoundingClientRect();
-    const x = Math.max(4, Math.min(96, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
-    const y = Math.max(6, Math.min(94, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
+    const rect = mapLayerRef.current.getBoundingClientRect();
+    const x = Math.max(
+      2,
+      Math.min(98, Number((((e.clientX - rect.left) / rect.width) * 100).toFixed(1)))
+    );
+    const y = Math.max(
+      3,
+      Math.min(97, Number((((e.clientY - rect.top) / rect.height) * 100).toFixed(1)))
+    );
 
     if (clickMode === 'add') {
       const newSpot: HotspotSpot = {
@@ -118,7 +235,10 @@ export function HotspotMapView({
         label: 'Neuer Schauplatz',
         summary: 'Kurzbeschreibung des neuen Gebiets oder Bauwerks.',
         targetSlug: pages[0]?.slug || 'rodriguez-sanchez',
-        kind: currentMap.realm === 'underworld' ? 'Unterwelt-Sektor' : 'Sektor & Schauplatz',
+        kind:
+          currentMap.realm === 'underworld'
+            ? 'Unterwelt-Sektor'
+            : 'Sektor & Schauplatz',
       };
       setDraftSpots((prev) => [...prev, newSpot]);
       setSelectedSpotId(newSpot.id);
@@ -128,6 +248,104 @@ export function HotspotMapView({
         prev.map((s) => (s.id === selectedSpot.id ? { ...s, x, y } : s))
       );
       setClickMode('select');
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('[data-zoom-control="true"]')) return;
+    if ((e.target as HTMLElement).closest('button[data-pin="true"]')) return;
+    if (zoom <= 1) return;
+
+    panDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origPanX: pan.x,
+      origPanY: pan.y,
+      moved: false,
+    };
+    setIsPanning(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!panDragRef.current || panDragRef.current.pointerId !== e.pointerId) return;
+    const dx = e.clientX - panDragRef.current.startX;
+    const dy = e.clientY - panDragRef.current.startY;
+    if (Math.hypot(dx, dy) > 5) {
+      panDragRef.current.moved = true;
+    }
+    setPan(
+      clampPan(
+        {
+          x: panDragRef.current.origPanX + dx,
+          y: panDragRef.current.origPanY + dy,
+        },
+        zoom
+      )
+    );
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!panDragRef.current || panDragRef.current.pointerId !== e.pointerId) return;
+    didPanRecentlyRef.current = panDragRef.current.moved;
+    panDragRef.current = null;
+    setIsPanning(false);
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const canWheelZoom =
+      isFullscreen || wheelZoomEnabled || e.ctrlKey || e.metaKey;
+    if (!canWheelZoom) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+    applyZoom(zoom * factor, { clientX: e.clientX, clientY: e.clientY });
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      pinchRef.current = {
+        initialDistance: Math.hypot(dx, dy),
+        initialZoom: zoom,
+      };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length === 2 && pinchRef.current) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      if (pinchRef.current.initialDistance > 0) {
+        const scaleRatio = dist / pinchRef.current.initialDistance;
+        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        applyZoom(pinchRef.current.initialZoom * scaleRatio, {
+          clientX: midX,
+          clientY: midY,
+        });
+      }
+    }
+  };
+
+  const handleTouchEnd = () => {
+    pinchRef.current = null;
+  };
+
+  const handleDoubleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (isEditing && clickMode !== 'select') return;
+    if ((e.target as HTMLElement).closest('button[data-pin="true"]')) return;
+    if ((e.target as HTMLElement).closest('[data-zoom-control="true"]')) return;
+    if (zoom >= 2.5) {
+      resetZoom();
+    } else {
+      applyZoom(zoom === 1 ? 2 : Math.min(MAX_ZOOM, zoom + 1), {
+        clientX: e.clientX,
+        clientY: e.clientY,
+      });
     }
   };
 
@@ -144,6 +362,194 @@ export function HotspotMapView({
     setDraftSpots(remaining);
     setSelectedSpotId(remaining[0]?.id || null);
   };
+
+  const renderMapViewport = (inFullscreenModal: boolean) => (
+    <div
+      ref={viewportRef}
+      onClick={handleMapClick}
+      onDoubleClick={handleDoubleClick}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      onWheel={handleWheel}
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+      className={`relative overflow-hidden rounded-xl bg-[#0A0908] select-none ${
+        inFullscreenModal ? 'h-full w-full' : 'aspect-[16/9] w-full'
+      } ${
+        isEditing && clickMode !== 'select'
+          ? 'border border-[#4AB91E] cursor-crosshair'
+          : zoom > 1
+          ? isPanning
+            ? 'aap-shadow-inset cursor-grabbing touch-none'
+            : 'aap-shadow-inset cursor-grab touch-none'
+          : 'aap-shadow-inset'
+      }`}
+    >
+      {/* Transformed Map + Pin Layer */}
+      <div
+        ref={mapLayerRef}
+        style={{
+          transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+          transformOrigin: 'center center',
+          transition: isPanning ? 'none' : 'transform 160ms ease-out',
+        }}
+        className="relative h-full w-full"
+      >
+        <img
+          src={withBasePath(activeImageUrl)}
+          alt={currentMap.title}
+          referrerPolicy="no-referrer"
+          className="h-full w-full object-contain sm:object-cover select-none"
+          draggable={false}
+        />
+
+        {activeSpots.map((spot, index) => {
+          const isSelected = selectedSpot?.id === spot.id;
+          return (
+            <button
+              key={spot.id}
+              data-pin="true"
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedSpotId(spot.id);
+                setClickMode('select');
+              }}
+              style={{
+                left: `${spot.x}%`,
+                top: `${spot.y}%`,
+                transform: `translate(-50%, -50%) scale(${1 / zoom})`,
+              }}
+              className={`group absolute transition-transform duration-150 cursor-pointer ${
+                isSelected ? 'z-20' : 'z-10'
+              }`}
+              aria-label={spot.label}
+            >
+              <span
+                className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold tabular-nums shadow-lg transition-transform ${
+                  isSelected
+                    ? 'aap-gradient-bg border border-[#4AB91E] text-white scale-110'
+                    : 'aap-shadow-control bg-[#0A0908]/95 text-[#F2EDE8] group-hover:scale-110 group-hover:bg-[#C4170A]'
+                }`}
+              >
+                {index + 1}
+              </span>
+              <span className="aap-shadow-control pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 rounded-md bg-[#0A0908]/95 px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-[#F2EDE8]">
+                {spot.label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Floating Zoom & Fullscreen Controls */}
+      <div
+        data-zoom-control="true"
+        className="aap-shadow-panel absolute top-3 right-3 z-30 flex items-center gap-1 rounded-xl bg-[#0A0908]/92 p-1 backdrop-blur-md"
+      >
+        <button
+          type="button"
+          onClick={() => applyZoom(zoom - 0.5)}
+          disabled={zoom <= MIN_ZOOM}
+          title="Herauszoomen"
+          aria-label="Herauszoomen"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#F2EDE8] hover:bg-white/10 disabled:opacity-35 cursor-pointer"
+        >
+          <ZoomOut className="h-3.5 w-3.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={resetZoom}
+          title="Zoom zurücksetzen (100%)"
+          className="min-w-[44px] rounded-lg px-1.5 py-1 text-center font-mono text-[11px] font-semibold text-[#5CD62E] hover:bg-white/10 tabular-nums cursor-pointer"
+        >
+          {Math.round(zoom * 100)}%
+        </button>
+
+        <button
+          type="button"
+          onClick={() => applyZoom(zoom + 0.5)}
+          disabled={zoom >= MAX_ZOOM}
+          title="Hineinzoomen"
+          aria-label="Hineinzoomen"
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#F2EDE8] hover:bg-white/10 disabled:opacity-35 cursor-pointer"
+        >
+          <ZoomIn className="h-3.5 w-3.5" />
+        </button>
+
+        {(zoom > 1 || pan.x !== 0 || pan.y !== 0) && (
+          <button
+            type="button"
+            onClick={resetZoom}
+            title="Ansicht zurücksetzen"
+            aria-label="Ansicht zurücksetzen"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#F0715E] hover:bg-white/10 cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+        )}
+
+        {!inFullscreenModal && (
+          <button
+            type="button"
+            onClick={() => setWheelZoomEnabled((v) => !v)}
+            title={
+              wheelZoomEnabled
+                ? 'Direkter Mausrad-Zoom aktiv (Klicken zum Deaktivieren)'
+                : 'Direkten Mausrad-Zoom aktivieren (sonst Strg + Mausrad)'
+            }
+            className={`hidden sm:inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold cursor-pointer ${
+              wheelZoomEnabled
+                ? 'bg-[#4AB91E]/25 text-[#5CD62E]'
+                : 'text-[#F2EDE8]/65 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <MousePointerClick className="h-3 w-3" />
+            <span>Mausrad</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => {
+            if (inFullscreenModal) {
+              setIsFullscreen(false);
+              resetZoom();
+            } else {
+              setIsFullscreen(true);
+            }
+          }}
+          title={inFullscreenModal ? 'Vollbild schließen' : 'Karte vergrößern'}
+          aria-label={inFullscreenModal ? 'Vollbild schließen' : 'Karte vergrößern'}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border-l border-white/10 text-[#F2EDE8] hover:bg-white/10 cursor-pointer"
+        >
+          {inFullscreenModal ? (
+            <Minimize2 className="h-3.5 w-3.5" />
+          ) : (
+            <Maximize2 className="h-3.5 w-3.5" />
+          )}
+        </button>
+      </div>
+
+      {/* Bottom Hint Pill */}
+      <div
+        data-zoom-control="true"
+        className="pointer-events-none absolute bottom-2.5 left-3 z-20 rounded-lg bg-[#0A0908]/80 px-2.5 py-1 text-[10px] text-[#F2EDE8]/65 backdrop-blur-sm"
+      >
+        {zoom > 1
+          ? 'Ziehen zum Verschieben · Doppelklick zum Zurücksetzen'
+          : inFullscreenModal
+          ? 'Mausrad oder Doppelklick zum Zoomen'
+          : wheelZoomEnabled
+          ? 'Mausrad / Doppelklick zum Zoomen'
+          : 'Doppelklick, Buttons oder Strg + Mausrad zum Zoomen'}
+      </div>
+    </div>
+  );
 
   return (
     <section className="aap-top-accent aap-shadow-panel overflow-hidden rounded-2xl bg-[#131110]">
@@ -171,9 +577,11 @@ export function HotspotMapView({
               <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
                 {currentMap.title}
               </h3>
-              <p className="mt-0.5 text-xs text-[#F2EDE8]/60">
-                {currentMap.description}
-              </p>
+              {currentMap.description && (
+                <p className="mt-0.5 text-xs text-[#F2EDE8]/60">
+                  {currentMap.description}
+                </p>
+              )}
             </>
           )}
         </div>
@@ -279,60 +687,16 @@ export function HotspotMapView({
           {isEditing && clickMode !== 'select' && (
             <p className="mb-2 text-xs font-medium text-[#5CD62E]">
               {clickMode === 'add'
-                ? 'Klicke jetzt auf die Karte, um einen neuen Pin zu setzen.'
+                ? 'Klicke jetzt auf die Karte, um einen neuen Pin zu setzen (auch im Zoom möglich).'
                 : 'Klicke auf die Karte, um den ausgewählten Pin hierhin zu verschieben.'}
             </p>
           )}
-          <div
-            ref={containerRef}
-            onClick={handleMapClick}
-            className={`relative aspect-[16/9] w-full overflow-hidden rounded-xl bg-[#0A0908] ${
-              isEditing && clickMode !== 'select'
-                ? 'border border-[#4AB91E] cursor-crosshair'
-                : 'aap-shadow-inset'
-            }`}
-          >
-            <img
-              src={withBasePath(activeImageUrl)}
-              alt={currentMap.title}
-              referrerPolicy="no-referrer"
-              className="h-full w-full object-cover select-none"
-              draggable={false}
-            />
-
-            {activeSpots.map((spot, index) => {
-              const isSelected = selectedSpot?.id === spot.id;
-              return (
-                <button
-                  key={spot.id}
-                  data-pin="true"
-                  type="button"
-                  onClick={() => {
-                    setSelectedSpotId(spot.id);
-                    setClickMode('select');
-                  }}
-                  style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
-                  className={`group absolute -translate-x-1/2 -translate-y-1/2 transition-transform duration-150 cursor-pointer ${
-                    isSelected ? 'z-20 scale-110' : 'z-10 hover:scale-105'
-                  }`}
-                  aria-label={spot.label}
-                >
-                  <span
-                    className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold tabular-nums shadow-lg ${
-                      isSelected
-                        ? 'aap-gradient-bg border border-[#4AB91E] text-white'
-                        : 'aap-shadow-control bg-[#0A0908]/95 text-[#F2EDE8] group-hover:bg-[#C4170A]'
-                    }`}
-                  >
-                    {index + 1}
-                  </span>
-                  <span className="aap-shadow-control pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 rounded-md bg-[#0A0908]/95 px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-[#F2EDE8]">
-                    {spot.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          {!isFullscreen && renderMapViewport(false)}
+          {isFullscreen && (
+            <div className="aap-shadow-inset flex aspect-[16/9] w-full items-center justify-center rounded-xl bg-[#0A0908] text-xs text-[#F2EDE8]/55">
+              Karte wird im Vollbild angezeigt...
+            </div>
+          )}
         </div>
 
         {/* Right Info / Edit Panel */}
@@ -369,7 +733,9 @@ export function HotspotMapView({
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] text-[#F2EDE8]/60">Bezeichnung</label>
+                <label className="mb-1 block text-[11px] text-[#F2EDE8]/60">
+                  Bezeichnung
+                </label>
                 <input
                   type="text"
                   value={selectedSpot.label}
@@ -379,7 +745,9 @@ export function HotspotMapView({
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] text-[#F2EDE8]/60">Typ / Kategorie</label>
+                <label className="mb-1 block text-[11px] text-[#F2EDE8]/60">
+                  Typ / Kategorie
+                </label>
                 <input
                   type="text"
                   value={selectedSpot.kind}
@@ -389,7 +757,9 @@ export function HotspotMapView({
               </div>
 
               <div>
-                <label className="mb-1 block text-[11px] text-[#F2EDE8]/60">Kurzbeschreibung</label>
+                <label className="mb-1 block text-[11px] text-[#F2EDE8]/60">
+                  Kurzbeschreibung
+                </label>
                 <textarea
                   rows={3}
                   value={selectedSpot.summary}
@@ -407,6 +777,7 @@ export function HotspotMapView({
                   onChange={(e) => updateSelectedSpot({ targetSlug: e.target.value })}
                   className="aap-shadow-inset w-full rounded-lg bg-[#131110] px-3 py-1.5 text-xs text-[#F2EDE8]"
                 >
+                  <option value="">Kein Artikellink</option>
                   {pages.map((p) => (
                     <option key={p.slug} value={p.slug}>
                       {p.title}
@@ -475,6 +846,66 @@ export function HotspotMapView({
           </div>
         </div>
       </div>
+
+      {/* Fullscreen Zoomable Map Modal */}
+      {isFullscreen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={currentMap.title}
+          onClick={() => {
+            setIsFullscreen(false);
+            resetZoom();
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#050403]/90 p-3 backdrop-blur-md sm:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="aap-top-accent aap-shadow-panel flex h-[90vh] w-full max-w-[1440px] flex-col overflow-hidden rounded-2xl bg-[#131110]"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 px-5 py-3">
+              <div>
+                <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
+                  {currentMap.title}
+                </h3>
+                {selectedSpot && (
+                  <p className="text-xs text-[#5CD62E]">
+                    Ausgewählt: {selectedSpot.label}
+                    {selectedSpot.targetSlug && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsFullscreen(false);
+                          resetZoom();
+                          onNavigatePage(selectedSpot.targetSlug);
+                        }}
+                        className="ml-2 underline cursor-pointer"
+                      >
+                        Artikel öffnen →
+                      </button>
+                    )}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsFullscreen(false);
+                  resetZoom();
+                }}
+                aria-label="Vollbild schließen"
+                className="aap-shadow-control inline-flex items-center gap-1.5 rounded-full bg-[#0A0908] px-3.5 py-1.5 text-xs font-semibold text-[#F2EDE8] hover:bg-[#C4170A] cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>Schließen</span>
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 p-3 sm:p-4">
+              {renderMapViewport(true)}
+            </div>
+          </div>
+        </div>
+      )}
 
       <MediaPickerModal
         isOpen={imagePickerOpen}

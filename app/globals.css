@@ -88,6 +88,46 @@ body {
     right: 0;
     height: 2px;
     background: var(--aap-gradient);
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+    pointer-events: none;
+  }
+}
+
+@keyframes aapOrbitSpinCW {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes aapOrbitSpinCCW {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .aap-orbit-spin-cw {
+    animation: aapOrbitSpinCW 88s linear infinite;
+    will-change: transform;
+  }
+
+  .aap-orbit-spin-ccw {
+    animation: aapOrbitSpinCCW 88s linear infinite;
+    will-change: transform;
+  }
+
+  .aap-orbit-stage:has(.aap-crystal-node:hover) .aap-orbit-spin-cw,
+  .aap-orbit-stage:has(.aap-crystal-node:hover) .aap-orbit-spin-ccw,
+  .aap-orbit-stage:has(.aap-crystal-node:focus-visible) .aap-orbit-spin-cw,
+  .aap-orbit-stage:has(.aap-crystal-node:focus-visible) .aap-orbit-spin-ccw {
+    animation-play-state: paused;
   }
 }
 

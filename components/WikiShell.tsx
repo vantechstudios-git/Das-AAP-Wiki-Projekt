@@ -17,9 +17,11 @@ import {
   WikiPageColorScheme,
   WikiPageType,
   WikiRevision,
+  WikiTimeline,
 } from '@/types/wiki';
 import { withBasePath } from '@/lib/assets';
 import { slugifyTitle } from '@/lib/slug';
+import { SEED_WIKI_DATA } from '@/lib/seed-data';
 import { LocalStorageAdapter } from '@/lib/storage/adapter';
 import { loadMediaAssets } from '@/lib/storage/media-store';
 import { getPageTypeLabel, resolvePageTypes, resolveSiteConfig } from '@/lib/site-config';
@@ -29,6 +31,7 @@ import { BlockEditor } from './BlockEditor';
 import { CategoriesView } from './CategoriesView';
 import { HotspotMapView } from './HotspotMapView';
 import { LoreGraphView } from './LoreGraphView';
+import { TimelineView } from './TimelineView';
 import { MemberLoginModal } from './MemberLoginModal';
 import { CommandCenterTab, CommandCenterView } from './CommandCenterView';
 import { useWikiAuth, WikiAuthProvider } from '@/lib/auth-context';
@@ -36,6 +39,7 @@ import {
   ArrowRight,
   BookOpen,
   ChevronDown,
+  Clock,
   Compass,
   ExternalLink,
   Film,
@@ -67,6 +71,7 @@ type ActiveView =
   | 'categories'
   | 'map'
   | 'graph'
+  | 'timeline'
   | 'command';
 
 interface ServerStatsState {
@@ -236,6 +241,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     }
     return initialDb.pages[0]?.slug || 'rodriguez-sanchez';
   });
+  const [recommendationNonce, setRecommendationNonce] = useState(0);
 
   const [view, setView] = useState<ActiveView>(() => {
     if (typeof window !== 'undefined') {
@@ -438,6 +444,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         categories: 'Kategorien & Portale',
         map: 'Interaktive Weltkarte',
         graph: 'Lore-Netzwerk',
+        timeline: 'Timeline & Zeitstrahl',
         command: 'Kollektiv-Kommandozentrale',
         editor: 'Artikel-Editor',
       };
@@ -641,6 +648,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     const existing = visiblePages.find((p) => p.slug === slug);
     if (existing) {
       setActiveSlug(existing.slug);
+      setRecommendationNonce((n) => n + 1);
       setEditingDraft(null);
       setPreviewBackground(undefined);
       setPreviewColorScheme(undefined);
@@ -689,7 +697,8 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       targetValue === 'articles' ||
       targetValue === 'categories' ||
       targetValue === 'map' ||
-      targetValue === 'graph'
+      targetValue === 'graph' ||
+      targetValue === 'timeline'
     ) {
       if (targetValue === 'categories') setSelectedCategory(undefined);
       navigateToView(targetValue);
@@ -856,6 +865,12 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       : [...curDb.hotspotMaps, updatedMap];
     persistDb({ ...curDb, hotspotMaps: nextMaps });
     showToast(`Karte „${updatedMap.title}“ gespeichert.`);
+  };
+
+  const handleSaveTimelines = (nextTimelines: WikiTimeline[]) => {
+    const curDb = dbRef.current;
+    persistDb({ ...curDb, timelines: nextTimelines });
+    showToast('Timeline gespeichert.');
   };
 
   const handleAddRelation = (rel: LoreRelation) => {
@@ -1369,6 +1384,18 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               </button>
               <button
                 type="button"
+                onClick={() => navigateToView('timeline')}
+                title="Timeline & Zeitstrahl"
+                className={`border-l border-black/80 px-2.5 py-1.5 transition-colors cursor-pointer ${
+                  view === 'timeline'
+                    ? 'bg-[#4AB91E]/20 text-[#5CD62E]'
+                    : 'text-[#F2EDE8]/70 hover:text-[#F2EDE8]'
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
                 onClick={() => navigateToView('graph')}
                 title="Lore-Graph"
                 className={`border-l border-black/80 px-2.5 py-1.5 transition-colors cursor-pointer ${
@@ -1510,6 +1537,9 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               </button>
               <button type="button" onClick={() => navigateToView('map')} className="text-[#F2EDE8] cursor-pointer">
                 Weltkarte
+              </button>
+              <button type="button" onClick={() => navigateToView('timeline')} className="text-[#F2EDE8] cursor-pointer">
+                Timeline
               </button>
               <button type="button" onClick={() => navigateToView('graph')} className="text-[#F2EDE8] cursor-pointer">
                 Lore-Graph
@@ -1787,6 +1817,9 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 pageTypes={resolvePageTypes(resolvedSiteConfig)}
                 hotspotMaps={db.hotspotMaps}
                 knownSlugs={knownSlugs}
+                recommendedMode={resolvedSiteConfig.recommendedMode}
+                recommendedSlugs={resolvedSiteConfig.recommendedSlugs}
+                recommendationNonce={recommendationNonce}
                 activeFlameVoterKey={activeFlameVoterKey}
                 theaterMode={theaterMode}
                 onToggleTheaterMode={() => setTheaterMode((v) => !v)}
@@ -1868,6 +1901,22 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                   onAddRelation={handleAddRelation}
                   onUpdateRelation={handleUpdateRelation}
                   onDeleteRelation={handleDeleteRelation}
+                />
+              </div>
+            )}
+
+            {view === 'timeline' && (
+              <div className="aap-shadow-panel aap-themed-sheet rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
+                <TimelineView
+                  timelines={
+                    db.timelines && db.timelines.length > 0
+                      ? db.timelines
+                      : SEED_WIKI_DATA.timelines || []
+                  }
+                  pages={visiblePages}
+                  knownSlugs={knownSlugs}
+                  onNavigatePage={(slug, missing) => navigateToPage(slug, missing)}
+                  onSaveTimelines={canEdit ? handleSaveTimelines : undefined}
                 />
               </div>
             )}
@@ -1989,21 +2038,159 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               </button>
             </div>
 
-            <div className="space-y-4 overflow-y-auto px-6 py-6 text-sm leading-relaxed text-[#F2EDE8]/75">
+            <div className="space-y-4 overflow-y-auto px-6 py-6 text-sm leading-relaxed text-[#F2EDE8]/78">
               {legalModal === 'impressum' ? (
                 <>
                   <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
                     Medieninhaber &amp; Entwickler
                   </h3>
                   <p>
-                    <strong className="font-medium text-[#F2EDE8]">Lukas Forstner</strong>
+                    <strong className="font-semibold text-[#F2EDE8]">Lukas Forstner</strong>
                     <br />
                     Markenname: Vantech Studios
                     <br />
-                    Wiener Neustädter Straße 24, Tür 2, 2823 Pitten, Österreich
+                    Wiener Neustädter Straße 24, Tür 2
+                    <br />
+                    2823 Pitten
+                    <br />
+                    Österreich
                   </p>
                   <p>
-                    GISA-Zahl: 39837868 · Bezirkshauptmannschaft Neunkirchen
+                    Gewerbeberechtigung seit{' '}
+                    <strong className="font-semibold text-[#F2EDE8]">14.06.2026</strong>
+                    <br />
+                    Gewerbeart: Freies Gewerbe
+                    <br />
+                    Gewerbewortlaut: Dienstleistungen in der automatischen Datenverarbeitung und Informationstechnik
+                    <br />
+                    GISA-Zahl: 39837868
+                    <br />
+                    Behörde gemäß ECG: Bezirkshauptmannschaft Neunkirchen
+                  </p>
+
+                  <h3 className="pt-2 font-display text-xl font-semibold text-[#F2EDE8]">
+                    Publisher im Google Play Store
+                  </h3>
+                  <p>
+                    Vantech Studios tritt im Google Play Store unter dem Namen{' '}
+                    <strong className="font-semibold text-[#F2EDE8]">
+                      „Vantech Studios Publishing“
+                    </strong>{' '}
+                    als Publisher auf. Dabei handelt es sich um denselben Rechtsträger (Lukas Forstner). Es besteht keine separate rechtliche Einheit.
+                  </p>
+
+                  <h3 className="pt-2 font-display text-xl font-semibold text-[#F2EDE8]">
+                    Kontakt
+                  </h3>
+                  <p>
+                    E-Mail:{' '}
+                    <a
+                      href="mailto:vantechstudios@protonmail.com"
+                      className="text-[#4AB91E] hover:underline"
+                    >
+                      vantechstudios@protonmail.com
+                    </a>
+                    <br />
+                    Antwortzeit: innerhalb von 7 Werktagen
+                  </p>
+
+                  <h3 className="pt-2 font-display text-xl font-semibold text-[#F2EDE8]">
+                    Rechtliche Hinweise
+                  </h3>
+
+                  <h4 className="font-display text-base font-semibold text-[#F2EDE8]">
+                    Vertriebsweg
+                  </h4>
+                  <p>
+                    Die Apps von Vantech Studios werden ausschließlich über den Google Play Store vertrieben und unterliegen dessen Nutzungsbedingungen. Es erfolgt kein direkter Vertrieb an Endkunden. „Simple Plane“ und „Skyfall“ sind kostenlos verfügbar. „Untergrund Raceways - Arena“ ist kostenpflichtig erhältlich.
+                  </p>
+
+                  <h4 className="font-display text-base font-semibold text-[#F2EDE8]">
+                    Finanzierung
+                  </h4>
+                  <p>
+                    Die Apps „Simple Plane“ und „Skyfall“ werden kostenlos angeboten und finanzieren sich über Werbeeinblendungen (Google AdMob). „Untergrund Raceways - Arena“ wird kostenpflichtig angeboten. Die Einnahmen dienen zur Deckung der Entwicklungskosten (Google Play Developer Fee, Asset-Käufe, etc.). Diese Website finanziert sich{' '}
+                    <strong className="font-semibold text-[#F2EDE8]">nicht</strong> durch Werbung oder Datenverarbeitung.
+                  </p>
+
+                  <h4 className="font-display text-base font-semibold text-[#F2EDE8]">
+                    Umsatzsteuer
+                  </h4>
+                  <p>
+                    Keine Umsatzsteuer-ID gemäß §6 Abs. 1 Z 27 UStG (Kleinunternehmerregelung Österreich) — derzeitiger Umsatz unter der Kleinunternehmergrenze von €35.000/Jahr.
+                  </p>
+
+                  <h4 className="font-display text-base font-semibold text-[#F2EDE8]">
+                    EU-Streitschlichtung
+                  </h4>
+                  <p>
+                    Gemäß Verordnung über Online-Streitbeilegung in Verbraucherangelegenheiten (ODR-Verordnung) informieren wir über die Online-Streitbeilegungsplattform (OS-Plattform). Verbraucher haben die Möglichkeit, Beschwerden an die Online-Streitbeilegungsplattform der Europäischen Kommission unter{' '}
+                    <a
+                      href="http://ec.europa.eu/odr"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#4AB91E] hover:underline"
+                    >
+                      ec.europa.eu/odr
+                    </a>{' '}
+                    zu richten.
+                  </p>
+
+                  <h4 className="font-display text-base font-semibold text-[#F2EDE8]">
+                    Urheberrecht
+                  </h4>
+                  <p>
+                    Die Inhalte dieser Website (Datenschutzerklärung, Impressum) unterliegen dem österreichischen Urheberrecht. Die Apps „Simple Plane“, „Skyfall“, „Untergrund Raceways - Arena“ und alle dazugehörigen Assets (sofern nicht von Drittanbietern) sind geistiges Eigentum von Vantech Studios.
+                  </p>
+
+                  <h4 className="font-display text-base font-semibold text-[#F2EDE8]">
+                    Haftungsausschluss
+                  </h4>
+                  <p>
+                    Die Inhalte dieser Website und unserer Apps wurden mit größter Sorgfalt erstellt. Für die Richtigkeit, Vollständigkeit und Aktualität der Inhalte kann jedoch keine Gewähr übernommen werden. Als Diensteanbieter sind wir gemäß § 17 ECG für eigene Inhalte auf dieser Website verantwortlich.
+                  </p>
+
+                  <div className="my-4 border-t border-black/80" />
+
+                  <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
+                    Über die AAP
+                  </h3>
+                  <p>
+                    <strong className="font-semibold text-[#F2EDE8]">
+                      AAP – Austrian Anime Productions
+                    </strong>{' '}
+                    ist ein unabhängiges Kreativkollektiv, das unter dem Dach von Vantech Studios präsentiert wird. Die Inhalte, Werke und das AAP-Universum werden von den Mitgliedern des Kollektivs in Eigenverantwortung erstellt.
+                  </p>
+
+                  <p className="pt-2 text-xs text-[#F2EDE8]/45">
+                    Stand: {new Date().toLocaleDateString('de-AT')}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
+                    1. Allgemeines
+                  </h3>
+                  <p>
+                    Der Schutz deiner persönlichen Daten ist uns ein Anliegen. Diese Website wurde so gestaltet, dass sie so wenig Daten wie möglich verarbeitet. Nachfolgend informieren wir dich darüber, welche Daten beim Besuch dieser Website verarbeitet werden — und, was wichtiger ist, welche nicht.
+                  </p>
+
+                  <h3 className="pt-2 font-display text-xl font-semibold text-[#F2EDE8]">
+                    2. Verantwortlicher
+                  </h3>
+                  <p>
+                    Verantwortlich für die Datenverarbeitung im Sinne der DSGVO ist:
+                  </p>
+                  <p>
+                    <strong className="font-semibold text-[#F2EDE8]">Lukas Forstner</strong>
+                    <br />
+                    Markenname: Vantech Studios
+                    <br />
+                    Wiener Neustädter Straße 24, Tür 2
+                    <br />
+                    2823 Pitten
+                    <br />
+                    Österreich
                     <br />
                     E-Mail:{' '}
                     <a
@@ -2013,28 +2200,89 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                       vantechstudios@protonmail.com
                     </a>
                   </p>
+
                   <h3 className="pt-2 font-display text-xl font-semibold text-[#F2EDE8]">
-                    Über die AAP
+                    3. Keine Verarbeitung personenbezogener Daten
                   </h3>
                   <p>
-                    <strong className="font-medium text-[#F2EDE8]">
-                      AAP - Austrian Anime Productions
-                    </strong>{' '}
-                    ist ein unabhängiges Kreativkollektiv, das unter dem Dach von Vantech Studios präsentiert wird. Die Inhalte, Werke und das AAP-Universum werden von den Mitgliedern des Kollektivs in Eigenverantwortung erstellt.
+                    Diese Website ist so gestaltet, dass sie{' '}
+                    <strong className="font-semibold text-[#F2EDE8]">
+                      keine personenbezogenen Daten aktiv erhebt, speichert oder auswertet
+                    </strong>
+                    . Insbesondere:
                   </p>
-                </>
-              ) : (
-                <>
-                  <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
-                    Datenschutzhinweise
+                  <ul className="list-disc space-y-1.5 pl-5">
+                    <li>Es werden keine Cookies gesetzt.</li>
+                    <li>Es werden keine Analyse- oder Tracking-Dienste eingesetzt.</li>
+                    <li>Es werden keine Kontaktformulare, Newsletter oder Kommentarfunktionen angeboten.</li>
+                    <li>Es werden keine personenbezogenen Daten an Dritte übermittelt.</li>
+                    <li>Es findet keine Profilbildung und kein Tracking über mehrere Websites hinweg statt.</li>
+                  </ul>
+
+                  <h3 className="pt-2 font-display text-xl font-semibold text-[#F2EDE8]">
+                    4. Keine Speicherung von IP-Adressen
                   </h3>
                   <p>
-                    Verantwortlich im Sinne der DSGVO ist{' '}
-                    <strong className="font-medium text-[#F2EDE8]">Lukas Forstner</strong>{' '}
-                    (Vantech Studios), Wiener Neustädter Straße 24, Tür 2, 2823 Pitten, Österreich.
+                    Diese Website speichert keine IP-Adressen. Es findet keine Auswertung des Nutzerverhaltens statt. Die Website dient ausschließlich der Präsentation von Inhalten (Portfolio, Informationen zu Projekten und Werken des AAP-Universums).
+                  </p>
+
+                  <h3 className="pt-2 font-display text-xl font-semibold text-[#F2EDE8]">
+                    5. Externe Inhalte
+                  </h3>
+                  <p>
+                    Diese Website lädt Schriftarten von{' '}
+                    <strong className="font-semibold text-[#F2EDE8]">Google Fonts</strong> (ein Dienst der Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, Irland). Beim Aufruf der Seite wird deine IP-Adresse an Google übermittelt, damit die Schriftarten an deinen Browser ausgeliefert werden können. Dabei können auch Verbindungsdaten wie Browsertyp, Betriebssystem und Uhrzeit an Google übertragen werden.
                   </p>
                   <p>
-                    Diese Anwendung speichert keine Tracking-Cookies, Werbenetzwerke oder Drittanbieter-Analyse-Dienste. Kollektiv-Inhalte werden physisch auf dem jeweiligen Host-System verwaltet.
+                    Rechtsgrundlage für diese Verarbeitung ist Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse an einer einheitlichen und ansprechenden Darstellung der Website). Weitere Informationen findest du in der Datenschutzerklärung von Google:{' '}
+                    <a
+                      href="https://policies.google.com/privacy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#4AB91E] hover:underline"
+                    >
+                      policies.google.com/privacy
+                    </a>
+                    .
+                  </p>
+                  <p>
+                    Verlinkungen zu externen Websites (z. B. dem AAP-Wiki auf Fandom) erfolgen ausschließlich auf Grundlage eines Klicks durch die Nutzerin oder den Nutzer. Für die Datenverarbeitung auf verlinkten Seiten sind ausschließlich deren Betreiber verantwortlich.
+                  </p>
+
+                  <h3 className="pt-2 font-display text-xl font-semibold text-[#F2EDE8]">
+                    6. Deine Rechte
+                  </h3>
+                  <p>
+                    Da keine personenbezogenen Daten verarbeitet werden, entstehen dir durch den Besuch dieser Website keine datenschutzrechtlichen Risiken. Solltest du dennoch Fragen zum Datenschutz haben, kannst du dich jederzeit unter der oben angegebenen E-Mail-Adresse an uns wenden.
+                  </p>
+                  <p>
+                    Grundsätzlich stehen dir – sofern personenbezogene Daten verarbeitet würden – die Rechte auf Auskunft, Berichtigung, Löschung, Einschränkung, Datenübertragbarkeit und Widerspruch zu. Da wir keine Daten verarbeiten, laufen diese Rechte ins Leere — das ist beabsichtigt.
+                  </p>
+
+                  <h3 className="pt-2 font-display text-xl font-semibold text-[#F2EDE8]">
+                    7. Beschwerderecht
+                  </h3>
+                  <p>
+                    Wenn du der Ansicht bist, dass die Verarbeitung deiner Daten gegen Datenschutzrecht verstößt, kannst du dich bei der zuständigen Aufsichtsbehörde beschweren:
+                    <br />
+                    Österreichische Datenschutzbehörde, Barichgasse 40–42, 1030 Wien, E-Mail:{' '}
+                    <a
+                      href="mailto:dsb@dsb.gv.at"
+                      className="text-[#4AB91E] hover:underline"
+                    >
+                      dsb@dsb.gv.at
+                    </a>
+                  </p>
+
+                  <h3 className="pt-2 font-display text-xl font-semibold text-[#F2EDE8]">
+                    8. Änderungen
+                  </h3>
+                  <p>
+                    Diese Datenschutzerklärung kann bei Bedarf angepasst werden, falls sich die Website oder die rechtlichen Rahmenbedingungen ändern.
+                  </p>
+
+                  <p className="pt-2 text-xs text-[#F2EDE8]/45">
+                    Stand: {new Date().toLocaleDateString('de-AT')}
                   </p>
                 </>
               )}

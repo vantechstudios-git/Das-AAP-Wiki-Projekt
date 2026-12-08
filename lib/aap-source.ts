@@ -182,7 +182,9 @@ export function serializePageToAapSource(page: WikiPage): string {
           );
         }
         for (const fld of block.fields) {
-          if (fld.isDivider) {
+          if (fld.isSpoiler) {
+            lines.push(`=== SPOILER: ${fld.key || 'Spoiler-Infos'} ===`);
+          } else if (fld.isDivider) {
             lines.push(`--- ${fld.key} ---`);
           } else {
             lines.push(`${fld.key}: ${fld.value.replace(/\n/g, ' \\n ')}`);
@@ -218,22 +220,33 @@ export function serializePageToAapSource(page: WikiPage): string {
         lines.push('');
         break;
 
-      case 'timeline':
-        lines.push(
-          `[[chronik:${block.title ? ` ${block.title}` : ''}${
-            block.layout === 'compact' ? ' | layout: compact' : ''
-          }`
-        );
+      case 'timeline': {
+        const layoutFlag =
+          block.layout && block.layout !== 'vertical'
+            ? ` | layout: ${block.layout}`
+            : '';
+        lines.push(`[[chronik:${block.title ? ` ${block.title}` : ''}${layoutFlag}`);
         for (const entry of block.entries) {
-          lines.push(
-            `${entry.era} :: ${entry.title} :: ${entry.detail}${
-              entry.linkSlug ? ` :: ${entry.linkSlug}` : ''
-            }${entry.accentColor ? ` :: ${entry.accentColor}` : ''}`
-          );
+          const cleanDetail = (entry.detail || '').replace(/\n+/g, ' \\n ');
+          const segs = [
+            entry.era,
+            entry.title,
+            cleanDetail,
+            entry.linkSlug || '',
+            entry.accentColor || '',
+          ];
+          if (entry.imageUrl || entry.imageCaption) {
+            segs.push(entry.imageUrl || '');
+            if (entry.imageCaption) {
+              segs.push(entry.imageCaption);
+            }
+          }
+          lines.push(segs.join(' :: '));
         }
         lines.push(']]');
         lines.push('');
         break;
+      }
 
       case 'tabs':
         lines.push(`[[reiter:${block.title ? ` ${block.title}` : ''}`);
@@ -464,6 +477,14 @@ export function parseAapSourceToPage(
               caption: cap || undefined,
             });
           }
+        } else if (/^===\s*SPOILER:\s*(.+?)\s*===$/i.test(entry)) {
+          const spMatch = entry.match(/^===\s*SPOILER:\s*(.+?)\s*===$/i);
+          fields.push({
+            id: uid('spoil'),
+            key: spMatch ? spMatch[1].trim() : 'Spoiler-Infos',
+            value: '',
+            isSpoiler: true,
+          });
         } else if (/^---\s*(.+?)\s*---$/.test(entry)) {
           const divMatch = entry.match(/^---\s*(.+?)\s*---$/);
           fields.push({
@@ -604,7 +625,7 @@ export function parseAapSourceToPage(
       continue;
     }
 
-    // Multi-line Timeline block: [[chronik: Titel | layout: compact \n Jahr :: Titel :: Detail :: link :: #color \n ]]
+    // Multi-line Timeline block: [[chronik: Titel | layout: vertical|alternating|compact \n Jahr :: Titel :: Detail :: link :: #color :: imageUrl :: imageCaption \n ]]
     if (/^\[\[chronik:/i.test(trimmed)) {
       flushParagraph();
       const headerRaw = trimmed
@@ -614,8 +635,12 @@ export function parseAapSourceToPage(
       const headerSegs = headerRaw.split('|').map((s) => s.trim());
       const tlTitle = headerSegs[0] || '';
       const layoutSeg = headerSegs.find((s) => /^layout\s*:/i.test(s));
-      const layout: 'vertical' | 'compact' =
-        layoutSeg && /compact/i.test(layoutSeg) ? 'compact' : 'vertical';
+      const layout: 'vertical' | 'alternating' | 'compact' =
+        layoutSeg && /compact/i.test(layoutSeg)
+          ? 'compact'
+          : layoutSeg && /alternating/i.test(layoutSeg)
+          ? 'alternating'
+          : 'vertical';
 
       const entries: TimelineEntry[] = [];
       if (!trimmed.endsWith(']]')) {
@@ -626,12 +651,13 @@ export function parseAapSourceToPage(
             break;
           }
           if (inner.includes('::')) {
-            const [era, eTitle, detail, slg, acc] = inner.split('::').map((s) => s.trim());
+            const parts = inner.split('::').map((s) => s.trim());
+            const [era, eTitle, detailRaw, slg, acc, imgUrl, imgCap] = parts;
             entries.push({
               id: uid('tl'),
               era: era || 'Ära',
               title: eTitle || 'Ereignis',
-              detail: detail || '',
+              detail: (detailRaw || '').replace(/\s*\\n\s*/g, '\n'),
               linkSlug: slg && !slg.startsWith('#') ? slugifyTitle(slg) : undefined,
               accentColor:
                 acc && acc.startsWith('#')
@@ -639,6 +665,8 @@ export function parseAapSourceToPage(
                   : slg && slg.startsWith('#')
                   ? slg
                   : undefined,
+              imageUrl: imgUrl || undefined,
+              imageCaption: imgCap || undefined,
             });
           }
           i += 1;

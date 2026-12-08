@@ -220,6 +220,10 @@ function normalizeDatabase(rawDb: WikiDatabase): WikiDatabase {
       ? rawDb.categories
       : SEED_WIKI_DATA.categories,
     hotspotMaps: ensureRealmMaps(baseMaps),
+    timelines:
+      Array.isArray(rawDb.timelines) && rawDb.timelines.length > 0
+        ? rawDb.timelines
+        : SEED_WIKI_DATA.timelines,
     relations: Array.isArray(rawDb.relations)
       ? rawDb.relations
       : SEED_WIKI_DATA.relations,
@@ -605,6 +609,14 @@ export function replaceImageUrlAcrossDatabase(oldUrl: string, newUrl: string): W
           customMap: { ...block.customMap, imageUrl: newUrl },
         };
       }
+      if (block.type === 'timeline') {
+        return {
+          ...block,
+          entries: block.entries.map((en) =>
+            en.imageUrl === oldUrl ? { ...en, imageUrl: newUrl } : en
+          ),
+        };
+      }
       return block;
     }),
   }));
@@ -612,6 +624,13 @@ export function replaceImageUrlAcrossDatabase(oldUrl: string, newUrl: string): W
   const nextMaps = db.hotspotMaps.map((m) =>
     m.imageUrl === oldUrl ? { ...m, imageUrl: newUrl, updatedAt: new Date().toISOString() } : m
   );
+
+  const nextTimelines = db.timelines?.map((tl) => ({
+    ...tl,
+    entries: tl.entries.map((en) =>
+      en.imageUrl === oldUrl ? { ...en, imageUrl: newUrl } : en
+    ),
+  }));
 
   const nextSiteConfig = db.siteConfig
     ? {
@@ -628,6 +647,7 @@ export function replaceImageUrlAcrossDatabase(oldUrl: string, newUrl: string): W
     ...db,
     pages: nextPages,
     hotspotMaps: nextMaps,
+    timelines: nextTimelines,
     siteConfig: nextSiteConfig,
   });
 }

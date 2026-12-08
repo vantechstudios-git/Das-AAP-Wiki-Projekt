@@ -834,4 +834,82 @@ export const SEED_WIKI_DATA: WikiDatabase = {
       ],
     },
   ],
+  timelines: [
+    {
+      id: 'tl-canon-main',
+      title: 'Kanon-Zeitstrahl des AAP-Universums',
+      description:
+        'Chronologische Übersicht von den frühen kosmischen Beobachtungen bis zu den Ereignissen rund um Bad Vöslau, Falling Worlds und Jason Black.',
+      layout: 'vertical',
+      updatedAt: NOW,
+      entries: [
+        {
+          id: 'tl-entry-urknall',
+          era: 'Anbeginn / Kosmische Ära',
+          title: 'Beobachtung des Urknalls & Entstehung der Zeitlinien',
+          detail:
+            '[[Rodriguez Sanchez]] beobachtet seit Anbeginn die Entstehung von Realitäten und hält das Phänomen unerwarteter menschlicher Zeitlinien fest.',
+          imageUrl: '/temp/temp-rodriguez-haupt.svg',
+          imageCaption: 'Rodriguez Sanchez – Kosmischer Beobachter',
+          linkSlug: 'rodriguez-sanchez',
+          accentColor: '#C4170A',
+        },
+        {
+          id: 'tl-entry-bibliothek',
+          era: '5. Jahrhundert n. Chr.',
+          title: 'Gründung der Ewigen Bibliothek & Bad Vöslau Untergrund',
+          detail:
+            'Durch den Gezeitenzauber **Dimensional Creation** entsteht die [[Ewige Bibliothek]] mit verborgenem Zugang im [[Untergrundreich Bad Vöslau]].',
+          imageUrl: '/temp/temp-bad-voslau-map.svg',
+          imageCaption: 'Untergrundreich Bad Vöslau & Archiv-Kuppel',
+          linkSlug: 'ewige-bibliothek',
+          accentColor: '#4AB91E',
+        },
+        {
+          id: 'tl-entry-flexer',
+          era: '2021 · Bad Vöslau Saga',
+          title: 'Der Flexer – Aufbruch der Produktionsgeschichte',
+          detail:
+            'Mit *Der Flexer* beginnt das zusammenhängende AAP-Storytelling zwischen Kurpark, Straßen von Bad Vöslau und späteren Crossover-Ereignissen.',
+          imageUrl: '/temp/temp-der-flexer.svg',
+          imageCaption: 'Der Flexer (2021)',
+          linkSlug: 'der-flexer',
+          accentColor: '#D97706',
+        },
+        {
+          id: 'tl-entry-gadw',
+          era: '2024–2026 · Hauptspiel',
+          title: "G'schichten aus dem Weltreich",
+          detail:
+            'Zentrale Erzählung im [[Untergrundreich Bad Vöslau]], in der [[Anderson]] und [[Rodriguez Sanchez]] aufeinandertreffen.',
+          imageUrl: '/temp/temp-anderson.svg',
+          imageCaption: 'Schlüsselfiguren im Untergrundreich',
+          linkSlug: 'gschichten-aus-dem-weltreich',
+          accentColor: '#4AB91E',
+        },
+        {
+          id: 'tl-entry-jason-black',
+          era: '2025 · Sidestory',
+          title: 'JASON BLACK - A Untergrundreich Sidestory',
+          detail:
+            'Erweiterung des Kanons aus der Perspektive von Jason Black und dem Geheimnis seines göttlichen Relikt-Koffers.',
+          imageUrl: '/temp/temp-jason-black.svg',
+          imageCaption: 'JASON BLACK Buchveröffentlichung',
+          linkSlug: 'jason-black',
+          accentColor: '#9333EA',
+        },
+        {
+          id: 'tl-entry-falling-worlds',
+          era: '21. Jh. & darüber hinaus',
+          title: 'Two Falling Mystical Worlds',
+          detail:
+            'Langzeit-Ereignisse rund um kollidierende mystische Welten und die weitreichenden Konsequenzen für den AAP-Kanon.',
+          imageUrl: '/temp/temp-falling-worlds.svg',
+          imageCaption: 'Falling Worlds Saga',
+          linkSlug: 'two-falling-mystical-worlds',
+          accentColor: '#06B6D4',
+        },
+      ],
+    },
+  ],
 };

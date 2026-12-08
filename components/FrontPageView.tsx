@@ -36,7 +36,7 @@ interface FrontPageViewProps {
   onEditFrontPage?: () => void;
   onNavigateCrystal?: (crystal: CrystalPortalNode) => void;
   onNavigatePage: (slug: string, missingTitle?: string) => void;
-  onNavigateView: (view: 'articles' | 'categories' | 'map' | 'graph') => void;
+  onNavigateView: (view: 'articles' | 'categories' | 'map' | 'graph' | 'timeline') => void;
   onSelectCategory: (catName: string) => void;
 }
 
@@ -193,7 +193,7 @@ function FreeStandingCrystal({
     <button
       type="button"
       onClick={onClick}
-      className={`group relative flex h-[100px] w-[248px] xl:w-[272px] items-center text-left select-none transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer ${className}`}
+      className={`aap-crystal-node group relative flex h-[96px] w-[236px] xl:w-[252px] items-center text-left select-none transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer ${className}`}
     >
       {/* Radiant crystal aura */}
       <div
@@ -348,7 +348,8 @@ export function FrontPageView({
       crystal.targetValue === 'articles' ||
       crystal.targetValue === 'categories' ||
       crystal.targetValue === 'map' ||
-      crystal.targetValue === 'graph'
+      crystal.targetValue === 'graph' ||
+      crystal.targetValue === 'timeline'
     ) {
       onNavigateView(crystal.targetValue);
     }
@@ -439,9 +440,9 @@ export function FrontPageView({
     stage.addEventListener('mouseup', onMouseUp);
     stage.addEventListener('mousemove', onMouseMove);
 
-    const first = items[0];
-    if (first) {
-      const target = first.offsetLeft - track.clientWidth / 2 + first.offsetWidth / 2;
+    const middle = items[Math.floor(items.length / 2)] || items[0];
+    if (middle) {
+      const target = middle.offsetLeft - track.clientWidth / 2 + middle.offsetWidth / 2;
       track.scrollLeft = Math.max(0, target);
     }
     requestAnimationFrame(updateRing);
@@ -486,17 +487,15 @@ export function FrontPageView({
             {(() => {
               const crystals = siteConfig.crystals;
               const count = Math.max(1, crystals.length);
-              const rx = count <= 4 ? 36.5 : count <= 6 ? 39 : 41;
-              const ry = count <= 4 ? 35.5 : count <= 6 ? 38 : 40;
               const stageHeightClass =
                 count <= 4
-                  ? 'min-h-[650px]'
+                  ? 'min-h-[700px]'
                   : count <= 6
-                  ? 'min-h-[720px]'
+                  ? 'min-h-[760px]'
                   : 'min-h-[780px]';
 
               const heroCoreContent = (
-                <div className="aap-shadow-panel aap-top-accent relative z-20 mx-auto w-[420px] max-w-full shrink-0 overflow-hidden rounded-3xl bg-[#0D0B0A]/92 p-6 text-center backdrop-blur-xl sm:p-7">
+                <div className="aap-shadow-panel aap-top-accent relative z-30 mx-auto w-[396px] max-w-full shrink-0 overflow-hidden rounded-3xl bg-[#0D0B0A]/92 p-6 text-center backdrop-blur-xl sm:p-7">
                   <div className="flex flex-wrap items-center justify-center gap-2.5">
                     <span className="grad-text font-display text-xs font-bold tracking-[0.26em] uppercase sm:text-sm">
                       {siteConfig.heroKicker || 'AAP Universum'}
@@ -577,87 +576,98 @@ export function FrontPageView({
 
               return (
                 <>
-                  {/* Desktop: True Radial Circle Orbit Layout around heroCoreContent */}
-                  <div className={`hidden lg:flex relative mx-auto w-full items-center justify-center ${stageHeightClass}`}>
-                    <svg
-                      viewBox="0 0 1000 700"
-                      preserveAspectRatio="none"
+                  {/* Desktop: Lightweight GPU-Composited Elliptic Crystal Orbit */}
+                  <div className={`aap-orbit-stage hidden lg:flex relative mx-auto w-full items-center justify-center ${stageHeightClass}`}>
+                    <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 h-full w-full"
+                      className="pointer-events-none absolute left-1/2 top-1/2 h-[860px] w-[860px] -translate-x-1/2 -translate-y-1/2"
                     >
-                      <defs>
-                        <radialGradient id="aapOrbitGlow" cx="50%" cy="50%" r="50%">
-                          <stop offset="0%" stopColor="#4AB91E" stopOpacity="0.16" />
-                          <stop offset="55%" stopColor="#C4170A" stopOpacity="0.08" />
-                          <stop offset="100%" stopColor="#0A0908" stopOpacity="0" />
-                        </radialGradient>
-                      </defs>
-                      <circle cx="500" cy="350" r="320" fill="url(#aapOrbitGlow)" />
-                      <ellipse
-                        cx="500"
-                        cy="350"
-                        rx={rx * 10}
-                        ry={ry * 7}
-                        fill="none"
-                        stroke="rgba(74, 185, 30, 0.22)"
-                        strokeWidth="1.2"
-                        strokeDasharray="6 8"
-                      />
-                      <ellipse
-                        cx="500"
-                        cy="350"
-                        rx={rx * 7.6}
-                        ry={ry * 5.2}
-                        fill="none"
-                        stroke="rgba(196, 23, 10, 0.22)"
-                        strokeWidth="1"
-                      />
-                      {crystals.map((crystal, idx) => {
-                        const angle = (idx / count) * Math.PI * 2 - Math.PI / 2;
-                        const x2 = 500 + Math.cos(angle) * (rx * 10);
-                        const y2 = 350 + Math.sin(angle) * (ry * 7);
-                        const palette = TONE_PALETTE[crystal.tone] || TONE_PALETTE.emerald;
-                        return (
-                          <line
-                            key={crystal.id}
-                            x1="500"
-                            y1="350"
-                            x2={x2}
-                            y2={y2}
-                            stroke={palette.core}
-                            strokeOpacity="0.3"
-                            strokeWidth="1.2"
-                            strokeDasharray="4 6"
-                          />
-                        );
-                      })}
-                    </svg>
+                      <div
+                        className="h-full w-full"
+                        style={{ transform: 'scaleY(0.735)' }}
+                      >
+                        <div className="aap-orbit-spin-cw relative h-full w-full">
+                          <svg
+                            viewBox="0 0 860 860"
+                            className="pointer-events-none absolute inset-0 h-full w-full"
+                          >
+                            <defs>
+                              <radialGradient id="aapOrbitGlow" cx="50%" cy="50%" r="50%">
+                                <stop offset="0%" stopColor="#4AB91E" stopOpacity="0.16" />
+                                <stop offset="55%" stopColor="#C4170A" stopOpacity="0.08" />
+                                <stop offset="100%" stopColor="#0A0908" stopOpacity="0" />
+                              </radialGradient>
+                            </defs>
+                            <circle cx="430" cy="430" r="360" fill="url(#aapOrbitGlow)" />
+                            <circle
+                              cx="430"
+                              cy="430"
+                              r="426"
+                              fill="none"
+                              stroke="rgba(74, 185, 30, 0.22)"
+                              strokeWidth="1.3"
+                              strokeDasharray="7 9"
+                            />
+                            <circle
+                              cx="430"
+                              cy="430"
+                              r="316"
+                              fill="none"
+                              stroke="rgba(196, 23, 10, 0.22)"
+                              strokeWidth="1.1"
+                            />
+                            {crystals.map((crystal, idx) => {
+                              const angle = (idx / count) * Math.PI * 2 - Math.PI / 2;
+                              const x2 = 430 + Math.cos(angle) * 426;
+                              const y2 = 430 + Math.sin(angle) * 426;
+                              const palette = TONE_PALETTE[crystal.tone] || TONE_PALETTE.emerald;
+                              return (
+                                <line
+                                  key={crystal.id}
+                                  x1="430"
+                                  y1="430"
+                                  x2={x2}
+                                  y2={y2}
+                                  stroke={palette.core}
+                                  strokeOpacity="0.28"
+                                  strokeWidth="1.2"
+                                  strokeDasharray="4 7"
+                                />
+                              );
+                            })}
+                          </svg>
+
+                          {crystals.map((crystal, idx) => {
+                            const angle = (idx / count) * Math.PI * 2 - Math.PI / 2;
+                            const leftPct = 50 + Math.cos(angle) * 50;
+                            const topPct = 50 + Math.sin(angle) * 50;
+
+                            return (
+                              <div
+                                key={crystal.id}
+                                style={{
+                                  left: `${leftPct.toFixed(3)}%`,
+                                  top: `${topPct.toFixed(3)}%`,
+                                }}
+                                className="pointer-events-auto absolute z-20 -translate-x-1/2 -translate-y-1/2"
+                              >
+                                <div className="aap-orbit-spin-ccw">
+                                  <div style={{ transform: 'scaleY(1.36054)' }}>
+                                    <FreeStandingCrystal
+                                      crystal={crystal}
+                                      idx={idx}
+                                      onClick={() => handleCrystalClick(crystal)}
+                                    />
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
 
                     {heroCoreContent}
-
-                    {/* Orbital Free-Standing Crystals wrapped in absolute orbit containers */}
-                    {crystals.map((crystal, idx) => {
-                      const angle = (idx / count) * Math.PI * 2 - Math.PI / 2;
-                      const leftPct = 50 + Math.cos(angle) * rx;
-                      const topPct = 50 + Math.sin(angle) * ry;
-
-                      return (
-                        <div
-                          key={crystal.id}
-                          style={{
-                            left: `${leftPct.toFixed(2)}%`,
-                            top: `${topPct.toFixed(2)}%`,
-                          }}
-                          className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
-                        >
-                          <FreeStandingCrystal
-                            crystal={crystal}
-                            idx={idx}
-                            onClick={() => handleCrystalClick(crystal)}
-                          />
-                        </div>
-                      );
-                    })}
                   </div>
 
                   {/* Mobile / Tablet Fallback */}
@@ -878,7 +888,7 @@ export function FrontPageView({
               key={saga.id}
               type="button"
               onClick={() => onNavigatePage(saga.targetSlug, saga.title)}
-              className="aap-top-accent aap-shadow-panel group flex flex-col justify-between rounded-2xl bg-[#131110]/85 p-6 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C4170A]/45 hover:bg-[#161312] cursor-pointer"
+              className="aap-top-accent aap-shadow-panel group flex flex-col justify-between overflow-hidden rounded-2xl bg-[#131110]/85 p-6 text-left transition-all duration-300 hover:-translate-y-1 hover:border-[#C4170A]/45 hover:bg-[#161312] cursor-pointer"
             >
               <div>
                 <span className="text-[11px] font-bold tracking-[0.2em] uppercase text-[#5CD62E]">
@@ -909,7 +919,7 @@ export function FrontPageView({
       {/* 6. WIKI QUICK ACCESS: Configurable Spotlight + Map + Graph */}
       <section className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[1.2fr_1fr]">
         {spotlightPage && (
-          <div className="aap-top-accent aap-shadow-panel flex flex-col justify-between rounded-2xl bg-[#131110] p-6 sm:p-8">
+          <div className="aap-top-accent aap-shadow-panel flex flex-col justify-between overflow-hidden rounded-2xl bg-[#131110] p-6 sm:p-8">
             <div>
               <p className="text-xs font-semibold tracking-[0.18em] uppercase text-[#4AB91E]">
                 Archiv-Spotlight · {spotlightPage.subtitle || 'Empfohlener Artikel'}
@@ -1025,18 +1035,39 @@ export function FrontPageView({
               </p>
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigateView('timeline')}
+            className="aap-shadow-panel group flex items-center justify-between gap-4 rounded-2xl bg-[#131110] px-5 py-4 text-left transition-colors hover:border-[#4AB91E]/55 cursor-pointer"
+          >
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0A0908] text-[#F0715E]">
+                <Clock className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-display text-lg font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
+                  Kanon-Timeline &amp; Zeitstrahl
+                </h3>
+                <p className="text-xs text-[#F2EDE8]/65 line-clamp-1">
+                  Chronologie aller Epochen mit Bildern und Ereignissen von oben nach unten.
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="h-4 w-4 shrink-0 text-[#4AB91E] transition-transform group-hover:translate-x-1" />
+          </button>
         </div>
       </section>
 
-      {/* 6B. PORTAL: WICHTIGE ARTIKEL */}
+      {/* 6B. PORTAL: NEUSTE ARTIKEL */}
       <section className="aap-shadow-panel space-y-6 rounded-2xl bg-[#131110]/85 p-6 sm:p-8">
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-black/80 pb-4">
           <div>
             <p className="text-xs font-semibold tracking-[0.2em] uppercase text-[#5CD62E]">
-              {siteConfig.featuredKicker || 'Einstiegspunkte'}
+              {siteConfig.featuredKicker || 'Aktuell im Wiki'}
             </p>
             <h2 className="mt-1 font-display text-3xl font-semibold text-[#F2EDE8]">
-              {siteConfig.featuredHeadline || 'Wichtige Artikel im Wiki'}
+              {siteConfig.featuredHeadline || 'Neuste Artikel'}
             </h2>
           </div>
           <button
@@ -1050,7 +1081,13 @@ export function FrontPageView({
         </div>
 
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          {pages.slice(0, 5).map((item) => (
+          {[...pages]
+            .sort(
+              (a, b) =>
+                new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+            )
+            .slice(0, 5)
+            .map((item) => (
             <button
               key={item.slug}
               type="button"

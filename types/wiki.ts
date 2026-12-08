@@ -19,6 +19,7 @@ export interface InfoboxField {
   key: string;
   value: string;
   isDivider?: boolean;
+  isSpoiler?: boolean;
 }
 
 export interface GalleryItem {
@@ -42,8 +43,19 @@ export interface TimelineEntry {
   era: string;
   title: string;
   detail: string;
+  imageUrl?: string;
+  imageCaption?: string;
   linkSlug?: string;
   accentColor?: string;
+}
+
+export interface WikiTimeline {
+  id: string;
+  title: string;
+  description: string;
+  layout?: 'vertical' | 'alternating' | 'compact';
+  entries: TimelineEntry[];
+  updatedAt: string;
 }
 
 export interface SectionTabItem {
@@ -176,7 +188,7 @@ export type WikiBlock =
       id: string;
       type: 'timeline';
       title?: string;
-      layout?: 'vertical' | 'compact';
+      layout?: 'vertical' | 'alternating' | 'compact';
       entries: TimelineEntry[];
     }
   | {
@@ -277,6 +289,7 @@ export interface WikiPage {
   flames?: number;
   flamedBy?: string[];
   status: 'published' | 'draft';
+  recommendedSlugs?: string[];
   blocks: WikiBlock[];
   updatedAt: string;
   revisions: WikiRevision[];
@@ -431,6 +444,8 @@ export interface SiteConfig {
   featuredKicker?: string;
   featuredHeadline?: string;
   featuredIntro?: string;
+  recommendedMode?: 'interest_random' | 'random' | 'interest';
+  recommendedSlugs?: string[];
   quoteText?: string;
   channelsKicker?: string;
   channelsHeadline?: string;
@@ -443,6 +458,7 @@ export interface WikiDatabase {
   pages: WikiPage[];
   categories: WikiCategory[];
   hotspotMaps: HotspotMap[];
+  timelines?: WikiTimeline[];
   relations: LoreRelation[];
   templates: InfoboxTemplate[];
   siteConfig?: SiteConfig;

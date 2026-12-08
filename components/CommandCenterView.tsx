@@ -490,6 +490,14 @@ export function CommandCenterView({
             customMap: { ...block.customMap, imageUrl: newUrl },
           };
         }
+        if (block.type === 'timeline') {
+          return {
+            ...block,
+            entries: block.entries.map((en) =>
+              en.imageUrl === oldUrl ? { ...en, imageUrl: newUrl } : en
+            ),
+          };
+        }
         return block;
       }),
     }));
@@ -497,6 +505,13 @@ export function CommandCenterView({
     const nextMaps = db.hotspotMaps.map((m) =>
       m.imageUrl === oldUrl ? { ...m, imageUrl: newUrl, updatedAt: new Date().toISOString() } : m
     );
+
+    const nextTimelines = db.timelines?.map((tl) => ({
+      ...tl,
+      entries: tl.entries.map((en) =>
+        en.imageUrl === oldUrl ? { ...en, imageUrl: newUrl } : en
+      ),
+    }));
 
     const nextSiteConfig = db.siteConfig
       ? {
@@ -513,6 +528,7 @@ export function CommandCenterView({
       ...db,
       pages: nextPages,
       hotspotMaps: nextMaps,
+      timelines: nextTimelines,
       siteConfig: nextSiteConfig,
     };
   };
@@ -2198,6 +2214,7 @@ export function CommandCenterView({
                             <option value="articles">Alle Artikel</option>
                             <option value="categories">Kategorien</option>
                             <option value="map">Interaktive Weltkarte</option>
+                            <option value="timeline">Timeline &amp; Zeitstrahl</option>
                             <option value="graph">Lore-Graph</option>
                           </select>
                         ) : item.targetType === 'category' ? (
@@ -2546,6 +2563,108 @@ export function CommandCenterView({
                 onChange={(e) => setSiteDraft((p) => ({ ...p, quoteText: e.target.value }))}
                 className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
               />
+            </div>
+
+            <div className="border-t border-black/80 pt-4 space-y-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                    Startseite: Überschrift „Neuste Artikel“
+                  </label>
+                  <input
+                    type="text"
+                    value={siteDraft.featuredHeadline || ''}
+                    onChange={(e) =>
+                      setSiteDraft((p) => ({ ...p, featuredHeadline: e.target.value }))
+                    }
+                    placeholder="Neuste Artikel"
+                    className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                    Startseite: Kicker über „Neuste Artikel“
+                  </label>
+                  <input
+                    type="text"
+                    value={siteDraft.featuredKicker || ''}
+                    onChange={(e) =>
+                      setSiteDraft((p) => ({ ...p, featuredKicker: e.target.value }))
+                    }
+                    placeholder="Aktuell im Wiki"
+                    className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#F2EDE8]/55">
+                      „Das könnte dich interessieren“ – Standard-Auswahl
+                    </label>
+                    <select
+                      value={siteDraft.recommendedMode || 'interest_random'}
+                      onChange={(e) =>
+                        setSiteDraft((p) => ({
+                          ...p,
+                          recommendedMode: e.target.value as
+                            | 'interest_random'
+                            | 'random'
+                            | 'interest',
+                        }))
+                      }
+                      className="aap-shadow-inset w-full rounded-xl bg-[#0A0908] px-3.5 py-2 text-xs text-[#F2EDE8]"
+                    >
+                      <option value="interest_random">
+                        Zufall &amp; Tatsächliches Interesse (Standard)
+                      </option>
+                      <option value="random">Reiner Zufall</option>
+                      <option value="interest">
+                        Tatsächliches Interesse (Flammen, Links &amp; Themen)
+                      </option>
+                    </select>
+                  </div>
+                  <div className="flex items-end">
+                    <p className="text-[11px] text-[#F2EDE8]/55 pb-1.5">
+                      Solange unten „Automatisch“ gewählt ist, werden die 4 Artikel dynamisch nach Zufall und Interesse bestimmt.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                  {[0, 1, 2, 3].map((slotIdx) => {
+                    const currentVal = (siteDraft.recommendedSlugs || [])[slotIdx] || '';
+                    return (
+                      <div key={slotIdx} className="aap-shadow-inset rounded-xl bg-[#0A0908] p-2.5">
+                        <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wider text-[#5CD62E]">
+                          Slot #{slotIdx + 1} (optional fix)
+                        </span>
+                        <select
+                          value={currentVal}
+                          onChange={(e) => {
+                            const nextVal = e.target.value;
+                            setSiteDraft((p) => {
+                              const arr = [...(p.recommendedSlugs || ['', '', '', ''])];
+                              while (arr.length < 4) arr.push('');
+                              arr[slotIdx] = nextVal;
+                              return { ...p, recommendedSlugs: arr.slice(0, 4) };
+                            });
+                          }}
+                          className="w-full rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
+                        >
+                          <option value="">Automatisch (Zufall / Interesse)</option>
+                          {db.pages.map((pg) => (
+                            <option key={pg.slug} value={pg.slug}>
+                              {pg.title}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -3265,6 +3384,7 @@ export function CommandCenterView({
                         <option value="articles">Alle Artikel</option>
                         <option value="categories">Kategorien</option>
                         <option value="map">Weltkarte</option>
+                        <option value="timeline">Timeline &amp; Zeitstrahl</option>
                         <option value="graph">Lore-Graph</option>
                       </select>
                     ) : crys.targetType === 'category' ? (
