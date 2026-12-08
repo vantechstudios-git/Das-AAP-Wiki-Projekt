@@ -304,112 +304,51 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   ],
 };
 
-const LEGACY_GENERIC_SAGA_IDS = new Set([
-  'saga-bad-voslau',
-  'saga-flexer',
-  'saga-voidmirror',
-  'saga-dimitri',
-]);
-
-const LEGACY_GENERIC_CHANNEL_URLS = new Set([
-  'https://www.youtube.com',
-  'https://www.youtube.com/',
-  'https://www.instagram.com',
-  'https://www.instagram.com/',
-  'https://www.wattpad.com',
-  'https://www.wattpad.com/',
-]);
-
 export function resolveSiteConfig(input?: Partial<SiteConfig>): SiteConfig {
-  const hasCustomSagas = Boolean(
-    input?.sagas &&
-      Array.isArray(input.sagas) &&
-      input.sagas.length > 0 &&
-      !(
-        input.sagas.length === 4 &&
-        input.sagas.every((s) => LEGACY_GENERIC_SAGA_IDS.has(s.id))
-      )
-  );
-
-  const shouldUpgradeSagasHeading =
-    !hasCustomSagas &&
-    (!input?.sagasHeadline || input.sagasHeadline.trim() === 'Die Sagas');
-
-  const resolvedSagasHeadline = shouldUpgradeSagasHeading
-    ? DEFAULT_SITE_CONFIG.sagasHeadline
-    : input?.sagasHeadline || DEFAULT_SITE_CONFIG.sagasHeadline;
-
-  const resolvedSagasSubtitle = shouldUpgradeSagasHeading
-    ? DEFAULT_SITE_CONFIG.sagasSubtitle
-    : input?.sagasSubtitle || DEFAULT_SITE_CONFIG.sagasSubtitle;
-
-  let resolvedChannels = DEFAULT_SITE_CONFIG.officialChannels;
-  if (input?.officialChannels && Array.isArray(input.officialChannels) && input.officialChannels.length > 0) {
-    const allGenericDefaults = input.officialChannels.every(
-      (ch) =>
-        ch.id === 'ch-github' ||
-        ch.id === 'ch-wattpad' ||
-        LEGACY_GENERIC_CHANNEL_URLS.has(ch.url.trim())
-    );
-    if (!allGenericDefaults) {
-      resolvedChannels = input.officialChannels.map((ch) => {
-        if (ch.id === 'ch-youtube' && (ch.url === 'https://www.youtube.com' || ch.url === 'https://www.youtube.com/')) {
-          return { ...ch, url: 'https://www.youtube.com/@austriananimeproductions' };
-        }
-        if (ch.id === 'ch-instagram' && (ch.url === 'https://www.instagram.com' || ch.url === 'https://www.instagram.com/')) {
-          return { ...ch, url: 'https://www.instagram.com/austrian.anime.productions/' };
-        }
-        return ch;
-      });
-    }
-  }
-
-  const resolvedFeaturedHeadline =
-    !input?.featuredHeadline ||
-    input.featuredHeadline.trim() === 'Wichtige Artikel' ||
-    input.featuredHeadline.trim() === 'Wichtige Artikel im Wiki'
-      ? DEFAULT_SITE_CONFIG.featuredHeadline
-      : input.featuredHeadline;
+  const pickArray = <T,>(val: T[] | undefined, fallback: T[]): T[] =>
+    Array.isArray(val) ? val : fallback;
 
   return {
     ...DEFAULT_SITE_CONFIG,
     ...(input || {}),
-    featuredHeadline: resolvedFeaturedHeadline,
-    sagasHeadline: resolvedSagasHeadline,
-    sagasSubtitle: resolvedSagasSubtitle,
-    crystals:
-      input?.crystals && Array.isArray(input.crystals) && input.crystals.length > 0
-        ? input.crystals
-        : DEFAULT_SITE_CONFIG.crystals,
-    headerNav:
-      input?.headerNav && Array.isArray(input.headerNav) && input.headerNav.length > 0
-        ? input.headerNav
-        : DEFAULT_SITE_CONFIG.headerNav,
-    aboutParagraphs:
-      input?.aboutParagraphs && Array.isArray(input.aboutParagraphs) && input.aboutParagraphs.length > 0
-        ? input.aboutParagraphs
-        : DEFAULT_SITE_CONFIG.aboutParagraphs,
-    universeParagraphs:
-      input?.universeParagraphs && Array.isArray(input.universeParagraphs) && input.universeParagraphs.length > 0
-        ? input.universeParagraphs
-        : DEFAULT_SITE_CONFIG.universeParagraphs,
-    universeStats:
-      input?.universeStats && Array.isArray(input.universeStats) && input.universeStats.length > 0
-        ? input.universeStats
-        : DEFAULT_SITE_CONFIG.universeStats,
-    sagas: hasCustomSagas ? input!.sagas : DEFAULT_SITE_CONFIG.sagas,
-    ringWorks:
-      input?.ringWorks && Array.isArray(input.ringWorks) && input.ringWorks.length > 0
-        ? input.ringWorks
-        : DEFAULT_SITE_CONFIG.ringWorks,
-    recommendedMode: input?.recommendedMode || DEFAULT_SITE_CONFIG.recommendedMode,
-    recommendedSlugs:
-      input?.recommendedSlugs && Array.isArray(input.recommendedSlugs)
-        ? input.recommendedSlugs
-        : DEFAULT_SITE_CONFIG.recommendedSlugs,
-    officialChannels: resolvedChannels,
+    heroKicker: input?.heroKicker ?? DEFAULT_SITE_CONFIG.heroKicker,
+    heroHeadline: input?.heroHeadline ?? DEFAULT_SITE_CONFIG.heroHeadline,
+    heroSubheadline: input?.heroSubheadline ?? DEFAULT_SITE_CONFIG.heroSubheadline,
+    searchPlaceholder: input?.searchPlaceholder ?? DEFAULT_SITE_CONFIG.searchPlaceholder,
+    gradientPrimary: input?.gradientPrimary ?? DEFAULT_SITE_CONFIG.gradientPrimary,
+    gradientSecondary: input?.gradientSecondary ?? DEFAULT_SITE_CONFIG.gradientSecondary,
+    heroBackdropUrl: input?.heroBackdropUrl ?? DEFAULT_SITE_CONFIG.heroBackdropUrl,
+    introStatement: input?.introStatement ?? DEFAULT_SITE_CONFIG.introStatement,
+    spotlightSlug: input?.spotlightSlug ?? DEFAULT_SITE_CONFIG.spotlightSlug,
+    aboutKicker: input?.aboutKicker ?? DEFAULT_SITE_CONFIG.aboutKicker,
+    aboutHeadline: input?.aboutHeadline ?? DEFAULT_SITE_CONFIG.aboutHeadline,
+    universeKicker: input?.universeKicker ?? DEFAULT_SITE_CONFIG.universeKicker,
+    universeHeadline: input?.universeHeadline ?? DEFAULT_SITE_CONFIG.universeHeadline,
+    sagasKicker: input?.sagasKicker ?? DEFAULT_SITE_CONFIG.sagasKicker,
+    sagasHeadline: input?.sagasHeadline ?? DEFAULT_SITE_CONFIG.sagasHeadline,
+    sagasSubtitle: input?.sagasSubtitle ?? DEFAULT_SITE_CONFIG.sagasSubtitle,
+    ringKicker: input?.ringKicker ?? DEFAULT_SITE_CONFIG.ringKicker,
+    ringHeadline: input?.ringHeadline ?? DEFAULT_SITE_CONFIG.ringHeadline,
+    ringSubtitle: input?.ringSubtitle ?? DEFAULT_SITE_CONFIG.ringSubtitle,
+    featuredKicker: input?.featuredKicker ?? DEFAULT_SITE_CONFIG.featuredKicker,
+    featuredHeadline: input?.featuredHeadline ?? DEFAULT_SITE_CONFIG.featuredHeadline,
+    featuredIntro: input?.featuredIntro ?? DEFAULT_SITE_CONFIG.featuredIntro,
+    quoteText: input?.quoteText ?? DEFAULT_SITE_CONFIG.quoteText,
+    channelsKicker: input?.channelsKicker ?? DEFAULT_SITE_CONFIG.channelsKicker,
+    channelsHeadline: input?.channelsHeadline ?? DEFAULT_SITE_CONFIG.channelsHeadline,
+    channelsSubtitle: input?.channelsSubtitle ?? DEFAULT_SITE_CONFIG.channelsSubtitle,
+    crystals: pickArray(input?.crystals, DEFAULT_SITE_CONFIG.crystals),
+    headerNav: pickArray(input?.headerNav, DEFAULT_SITE_CONFIG.headerNav),
+    aboutParagraphs: pickArray(input?.aboutParagraphs, DEFAULT_SITE_CONFIG.aboutParagraphs ?? []),
+    universeParagraphs: pickArray(input?.universeParagraphs, DEFAULT_SITE_CONFIG.universeParagraphs ?? []),
+    universeStats: pickArray(input?.universeStats, DEFAULT_SITE_CONFIG.universeStats ?? []),
+    sagas: pickArray(input?.sagas, DEFAULT_SITE_CONFIG.sagas ?? []),
+    ringWorks: pickArray(input?.ringWorks, DEFAULT_SITE_CONFIG.ringWorks ?? []),
+    recommendedMode: input?.recommendedMode ?? DEFAULT_SITE_CONFIG.recommendedMode,
+    recommendedSlugs: pickArray(input?.recommendedSlugs, DEFAULT_SITE_CONFIG.recommendedSlugs ?? []),
+    officialChannels: pickArray(input?.officialChannels, DEFAULT_SITE_CONFIG.officialChannels ?? []),
     pageTypes:
-      input?.pageTypes && Array.isArray(input.pageTypes) && input.pageTypes.length > 0
+      Array.isArray(input?.pageTypes) && input.pageTypes.length > 0
         ? input.pageTypes
         : DEFAULT_PAGE_TYPES,
     version: input?.version?.trim() || DEFAULT_APP_VERSION,

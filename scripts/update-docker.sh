@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
+if [ -z "${BASH_VERSION:-}" ]; then
+  exec bash "$0" "$@"
+fi
 set -euo pipefail
 
-# Sicheres & transparentes Update-Skript für AAP Wiki (Server ohne Docker)
+# Sicheres Update-Skript für AAP Wiki (Nur Docker Image Build)
+# Baut das Docker-Image mit neuestem Code neu, Container-Neustart erfolgt separat grafisch.
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKUP_ROOT="${APP_DIR}/../aap-wiki-backups"
 STAMP="$(date +%Y-%m-%d_%H-%M-%S)"
@@ -24,11 +28,12 @@ error() {
 cd "${APP_DIR}"
 
 log "=================================================="
-log "   AAP WIKI - SERVER UPDATE (NATIVE NODE / PM2)   "
+log "   AAP WIKI - DOCKER UPDATE & BUILD PIPELINE      "
 log "=================================================="
+log "Arbeitsverzeichnis: ${APP_DIR}"
 
-# 1. Sicherung
-log "[1/5] Erstelle Backup der Live-Datenbank & Accounts..."
+# 1. Sicherung der Live-Daten
+log "[1/4] Erstelle Backup der Datenbank, Uploads & Accounts..."
 mkdir -p "${BACKUP_DIR}"
 BACKED_COUNT=0
 if [ -d "${APP_DIR}/data" ]; then
@@ -42,7 +47,7 @@ fi
 success "Backup erfolgreich: ${BACKED_COUNT} Dateien nach ${BACKUP_DIR} kopiert."
 
 # 2. Git Status & Update
-log "[2/5] Prüfe Git-Status und hole Code von GitHub..."
+log "[2/4] Prüfe Git-Status und hole neuesten Code von GitHub..."
 GIT_CMD=(git -c "safe.directory=${APP_DIR}" -c "core.fileMode=false")
 BRANCH="$("${GIT_CMD[@]}" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "main")"
 OLD_COMMIT="$("${GIT_CMD[@]}" rev-parse --short HEAD 2>/dev/null || echo "unbekannt")"
@@ -58,49 +63,43 @@ NEW_COMMIT="$("${GIT_CMD[@]}" rev-parse --short HEAD)"
 LATEST_LOG="$("${GIT_CMD[@]}" log -1 --pretty=format:'%s (%an)' HEAD)"
 success "Code aktualisiert: ${OLD_COMMIT} → ${NEW_COMMIT}: \"${LATEST_LOG}\""
 
-# 3. Datenbestand zurücksichern
-log "[3/5] Verifiziere Live-Datenbestand (wiki-db, uploads, accounts)..."
+# 3. Live-Daten verifizieren & Schreibrechte sichern
+log "[3/4] Stelle Live-Datenbestand sicher & setze Schreibrechte..."
 mkdir -p "${APP_DIR}/data/uploads"
 if [ -d "${BACKUP_DIR}" ]; then
-  for item in wiki-db.json media-index.json kollektiv-auth.json .session-secret uploads; do
-    if [ -e "${BACKUP_DIR}/${item}" ] && [ ! -e "${APP_DIR}/data/${item}" ]; then
-      cp -a "${BACKUP_DIR}/${item}" "${APP_DIR}/data/${item}"
-      log "  → ${item} aus Backup wiederhergestellt"
-    fi
-  done
-  if [ -f "${BACKUP_DIR}/.env.local" ] && [ ! -f "${APP_DIR}/.env.local" ]; then
+  cp -a "${BACKUP_DIR}/." "${APP_DIR}/data/"
+  if [ -f "${BACKUP_DIR}/.env.local" ]; then
     cp -a "${BACKUP_DIR}/.env.local" "${APP_DIR}/.env.local"
-    log "  → .env.local wiederhergestellt"
   fi
+  log "  → Alle Live-Daten (wiki-db, uploads, accounts) aus Backup wiederhergestellt"
 fi
 touch -a "${APP_DIR}/.env.local"
+chmod -R 777 "${APP_DIR}/data" 2>/dev/null || true
+log "  → Schreibrechte für Docker auf ./data gesichert (chmod 777)"
 
-# 4. Installieren & Bauen
-log "[4/5] Installiere Pakete und baue Next.js..."
-log "  Ausführen: npm install --no-audit --no-fund"
-npm install --no-audit --no-fund
-log "  Ausführen: npm run build"
-npm run build
-success "Next.js Build erfolgreich abgeschlossen."
-
-# 5. Neustart & Healthcheck
-log "[5/5] Starte Server-Prozess..."
-if command -v pm2 >/dev/null 2>&1; then
-  log "  PM2 erkannt. Starte / restarte aapwiki..."
-  if pm2 describe aapwiki >/dev/null 2>&1; then
-    pm2 restart aapwiki
-  else
-    pm2 start npm --name aapwiki -- start
-  fi
-  pm2 save
-  success "PM2-Prozess erfolgreich aktualisiert."
+# 4. Docker Image bauen (ohne Container-Neustart)
+log "[4/4] Baue Docker-Image neu (docker compose build)..."
+COMPOSE_CMD=""
+if docker compose version >/dev/null 2>&1; then
+  COMPOSE_CMD="docker compose"
+elif command -v docker-compose >/dev/null 2>&1; then
+  COMPOSE_CMD="docker-compose"
 else
-  warn "PM2 nicht installiert. Bitte starte den Node-Prozess manuell (z. B. 'npm run start')."
+  error "Weder 'docker compose' noch 'docker-compose' auf dem Server gefunden."
+  exit 1
 fi
+
+log "  Ausführen: ${COMPOSE_CMD} build"
+${COMPOSE_CMD} build
+success "Docker-Image erfolgreich mit dem neuesten Code neu gebaut."
+
+# Altes ungenutztes Build-Image aufräumen
+docker image prune -f >/dev/null 2>&1 || true
 
 END_TIME=$(date +%s)
 DURATION=$((END_TIME - START_TIME))
 log "=================================================="
-success "Update erfolgreich in ${DURATION} Sekunden beendet!"
+success "Build erfolgreich in ${DURATION} Sekunden beendet!"
+log "Der Container kann nun wie gewohnt grafisch in der Web-Oberfläche neu gestartet werden."
 log "Backup liegt sicher unter: ${BACKUP_DIR}"
 log "=================================================="
