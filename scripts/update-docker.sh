@@ -20,8 +20,10 @@ if [ -f "${APP_DIR}/.env.local" ]; then
 fi
 
 echo "[2/5] Hole neuesten Code von GitHub..."
-BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-git pull --ff-only origin "${BRANCH}"
+GIT_CMD=(git -c "safe.directory=${APP_DIR}" -c "core.fileMode=false")
+BRANCH="$("${GIT_CMD[@]}" rev-parse --abbrev-ref HEAD)"
+"${GIT_CMD[@]}" fetch origin "${BRANCH}"
+"${GIT_CMD[@]}" reset --hard "origin/${BRANCH}"
 
 echo "[3/5] Stelle sicher, dass Live-Daten & .env.local vorhanden sind..."
 mkdir -p "${APP_DIR}/data/uploads"
