@@ -7,6 +7,9 @@
 }
 
 :root {
+  --font-cormorant: "Cormorant Garamond";
+  --font-dm-sans: "DM Sans";
+  --font-jetbrains-mono: "JetBrains Mono";
   --bg: #0a0908;
   --bg-soft: #131110;
   --bg-elevated: #171411;
