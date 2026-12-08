@@ -3,12 +3,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
+  CommandCenterPresence,
   CrystalPortalNode,
   HeaderNavDropdown,
   HeaderNavIcon,
   HeaderNavLinkItem,
   HotspotMap,
   LoreRelation,
+  PageEditPresence,
+  PageTypeDefinition,
   SiteConfig,
   WikiCategory,
   WikiDatabase,
@@ -16,6 +19,7 @@ import {
   WikiPageBackground,
   WikiPageColorScheme,
   WikiPageType,
+  WikiPatchOperation,
   WikiRevision,
   WikiTimeline,
 } from '@/types/wiki';
@@ -113,6 +117,22 @@ function getOrCreateVisitorId(): string {
     return fresh;
   } catch {
     return 'local-visitor';
+  }
+}
+
+function getOrCreateClientSessionId(): string {
+  if (typeof window === 'undefined') return 'server-tab';
+  try {
+    const key = 'aap_client_tab_id_v1';
+    const existing = window.sessionStorage.getItem(key);
+    if (existing && /^[a-zA-Z0-9._-]{4,80}$/.test(existing)) {
+      return existing;
+    }
+    const fresh = `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    window.sessionStorage.setItem(key, fresh);
+    return fresh;
+  } catch {
+    return `tab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   }
 }
 
@@ -231,7 +251,11 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   const [db, setDb] = useState<WikiDatabase>(initialDb);
   const dbRef = useRef<WikiDatabase>(initialDb);
   const persistQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const inFlightWritesRef = useRef(0);
   const [visitorId] = useState<string>(() => getOrCreateVisitorId());
+  const [clientSessionId] = useState<string>(() => getOrCreateClientSessionId());
+  const [pageLocks, setPageLocks] = useState<PageEditPresence[]>([]);
+  const [commandAdmins, setCommandAdmins] = useState<CommandCenterPresence[]>([]);
 
   const [activeSlug, setActiveSlug] = useState<string>(() => {
     if (typeof window !== 'undefined') {
@@ -266,6 +290,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
   const [commandTab, setCommandTab] = useState<CommandCenterTab>('storage');
   const [serverStorageConnected, setServerStorageConnected] = useState(false);
+  const [dbHydrated, setDbHydrated] = useState(false);
   const [serverStats, setServerStats] = useState<ServerStatsState | null>(null);
 
   const [editingDraft, setEditingDraft] = useState<{
@@ -313,35 +338,77 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     [db.siteConfig]
   );
 
-  // Hydrate from server storage (/api/wiki) once session state is known
-  useEffect(() => {
-    if (!sessionChecked) return;
-    let active = true;
-    const load = async () => {
-      try {
-        const headers: Record<string, string> = {};
-        if (token) headers.Authorization = `Bearer ${token}`;
-        const res = await fetch(withBasePath('/api/wiki'), {
+  const fetchLatestServerDb = useCallback(async (): Promise<boolean> => {
+    if (inFlightWritesRef.current > 0) return false;
+    try {
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetch(withBasePath('/api/wiki'), {
+        headers,
+        credentials: 'include',
+        cache: 'no-store',
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          serverStorageAvailable?: boolean;
+          db?: WikiDatabase;
+          storageStats?: ServerStatsState;
+        };
+        if (
+          inFlightWritesRef.current === 0 &&
+          data.serverStorageAvailable &&
+          data.db &&
+          Array.isArray(data.db.pages)
+        ) {
+          dbRef.current = data.db;
+          setDb(data.db);
+          setServerStorageConnected(true);
+          if (data.storageStats) setServerStats(data.storageStats);
+          return true;
+        }
+      }
+    } catch {
+      // Static export or offline
+    }
+    return false;
+  }, [token]);
+
+  const refreshPresence = useCallback(async () => {
+    try {
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetch(
+        withBasePath(`/api/wiki/presence?sessionId=${encodeURIComponent(clientSessionId)}`),
+        {
           headers,
           credentials: 'include',
           cache: 'no-store',
-        });
-        if (res.ok) {
-          const data = (await res.json()) as {
-            serverStorageAvailable?: boolean;
-            db?: WikiDatabase;
-            storageStats?: ServerStatsState;
-          };
-          if (active && data.serverStorageAvailable && data.db && Array.isArray(data.db.pages)) {
-            dbRef.current = data.db;
-            setDb(data.db);
-            setServerStorageConnected(true);
-            if (data.storageStats) setServerStats(data.storageStats);
-            return;
-          }
         }
-      } catch {
-        // Static GitHub Pages fallback
+      );
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        available?: boolean;
+        pageLocks?: PageEditPresence[];
+        commandAdmins?: CommandCenterPresence[];
+      };
+      if (data.available) {
+        setPageLocks(Array.isArray(data.pageLocks) ? data.pageLocks : []);
+        setCommandAdmins(Array.isArray(data.commandAdmins) ? data.commandAdmins : []);
+      }
+    } catch {
+      // Ignore in static export or offline mode
+    }
+  }, [token, clientSessionId]);
+
+  // Hydrate from server storage (/api/wiki) immediately and again once session auth settles
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      const loadedFromServer = await fetchLatestServerDb();
+      if (!active) return;
+      if (loadedFromServer) {
+        if (sessionChecked) setDbHydrated(true);
+        return;
       }
 
       const localLoaded = await storageAdapter.loadDatabase();
@@ -349,12 +416,167 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         dbRef.current = localLoaded;
         setDb(localLoaded);
       }
+      if (active && sessionChecked) {
+        setDbHydrated(true);
+      }
     };
     void load();
     return () => {
       active = false;
     };
-  }, [token, isLoggedIn, sessionChecked]);
+  }, [fetchLatestServerDb, isLoggedIn, sessionChecked]);
+
+  // Background multi-admin sync + presence polling
+  useEffect(() => {
+    let active = true;
+    const pollPresence = async () => {
+      try {
+        const headers: Record<string, string> = {};
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const res = await fetch(
+          withBasePath(`/api/wiki/presence?sessionId=${encodeURIComponent(clientSessionId)}`),
+          {
+            headers,
+            credentials: 'include',
+            cache: 'no-store',
+          }
+        );
+        if (!active || !res.ok) return;
+        const data = (await res.json()) as {
+          available?: boolean;
+          pageLocks?: PageEditPresence[];
+          commandAdmins?: CommandCenterPresence[];
+        };
+        if (active && data.available) {
+          setPageLocks(Array.isArray(data.pageLocks) ? data.pageLocks : []);
+          setCommandAdmins(Array.isArray(data.commandAdmins) ? data.commandAdmins : []);
+        }
+      } catch {
+        // Ignore in static export or offline mode
+      }
+    };
+
+    void pollPresence();
+    if (!serverStorageConnected) {
+      return () => {
+        active = false;
+      };
+    }
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      void pollPresence();
+      if (view === 'command' || view === 'articles' || view === 'article' || view === 'categories') {
+        void fetchLatestServerDb();
+      }
+    }, 10000);
+
+    const handleFocus = () => {
+      void pollPresence();
+      void fetchLatestServerDb();
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [serverStorageConnected, view, token, clientSessionId, fetchLatestServerDb]);
+
+  // Active editor page lock heartbeat + release on exit
+  useEffect(() => {
+    if (!serverStorageConnected || !isLoggedIn || !canEdit || view !== 'editor' || !editingDraft) {
+      return;
+    }
+    const targetPageId = editingDraft.page.id;
+    const targetSlug = editingDraft.page.slug || editingDraft.page.id;
+
+    const sendPresence = (action: 'heartbeat' | 'release', keepalive = false) => {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'AAPWiki',
+      };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      void fetch(withBasePath('/api/wiki/presence'), {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        keepalive,
+        body: JSON.stringify({
+          action,
+          kind: 'page',
+          sessionId: clientSessionId,
+          pageId: targetPageId,
+          slug: targetSlug,
+        }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { pageLocks?: PageEditPresence[]; commandAdmins?: CommandCenterPresence[] } | null) => {
+          if (data && action === 'heartbeat') {
+            if (Array.isArray(data.pageLocks)) setPageLocks(data.pageLocks);
+            if (Array.isArray(data.commandAdmins)) setCommandAdmins(data.commandAdmins);
+          }
+        })
+        .catch(() => {});
+    };
+
+    sendPresence('heartbeat');
+    const hb = window.setInterval(() => sendPresence('heartbeat'), 15000);
+    const onUnload = () => sendPresence('release', true);
+    window.addEventListener('beforeunload', onUnload);
+
+    return () => {
+      window.clearInterval(hb);
+      window.removeEventListener('beforeunload', onUnload);
+      sendPresence('release', true);
+    };
+  }, [serverStorageConnected, isLoggedIn, canEdit, view, editingDraft, token, clientSessionId]);
+
+  // Active Command Center admin presence heartbeat + release on exit
+  useEffect(() => {
+    if (!serverStorageConnected || !isLoggedIn || view !== 'command') {
+      return;
+    }
+
+    const sendCommandPresence = (action: 'heartbeat' | 'release', keepalive = false) => {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'AAPWiki',
+      };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      void fetch(withBasePath('/api/wiki/presence'), {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        keepalive,
+        body: JSON.stringify({
+          action,
+          kind: 'command',
+          sessionId: clientSessionId,
+          tab: commandTab,
+        }),
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { pageLocks?: PageEditPresence[]; commandAdmins?: CommandCenterPresence[] } | null) => {
+          if (data && action === 'heartbeat') {
+            if (Array.isArray(data.pageLocks)) setPageLocks(data.pageLocks);
+            if (Array.isArray(data.commandAdmins)) setCommandAdmins(data.commandAdmins);
+          }
+        })
+        .catch(() => {});
+    };
+
+    sendCommandPresence('heartbeat');
+    const hb = window.setInterval(() => sendCommandPresence('heartbeat'), 15000);
+    const onUnload = () => sendCommandPresence('release', true);
+    window.addEventListener('beforeunload', onUnload);
+
+    return () => {
+      window.clearInterval(hb);
+      window.removeEventListener('beforeunload', onUnload);
+      sendCommandPresence('release', true);
+    };
+  }, [serverStorageConnected, isLoggedIn, view, commandTab, token, clientSessionId]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -454,44 +676,158 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
   // Serialized sequential persistence queue prevents stale state overwrites or lost images/revisions
   const persistDb = useCallback(
-    (nextDb: WikiDatabase) => {
+    async (nextDb: WikiDatabase): Promise<{ ok: boolean; error?: string }> => {
       dbRef.current = nextDb;
       setDb(nextDb);
       void storageAdapter.saveDatabase(nextDb);
 
-      if (isLoggedIn || token) {
-        persistQueueRef.current = persistQueueRef.current.then(async () => {
-          try {
-            const headers: Record<string, string> = {
-              'Content-Type': 'application/json',
-              'X-Requested-With': 'AAPWiki',
-            };
-            if (token) headers.Authorization = `Bearer ${token}`;
-
-            const res = await fetch(withBasePath('/api/wiki'), {
-              method: 'PUT',
-              credentials: 'include',
-              headers,
-              body: JSON.stringify({ db: nextDb }),
-            });
-
-            if (!res.ok) {
-              const errData = (await res.json().catch(() => null)) as { error?: string } | null;
-              showToast(
-                errData?.error || 'Warnung: Server-Speicherung fehlgeschlagen (Bitte Login prüfen).'
-              );
-              return;
-            }
-            const data = (await res.json()) as { storageStats?: ServerStatsState };
-            setServerStorageConnected(true);
-            if (data.storageStats) setServerStats(data.storageStats);
-          } catch {
-            // Static export or unreachable network
-          }
-        });
+      if (!isLoggedIn && !token) {
+        if (serverStorageConnected) {
+          const msg = 'Bitte zuerst anmelden, um Änderungen auf dem Server zu speichern.';
+          showToast(msg);
+          return { ok: false, error: msg };
+        }
+        return { ok: true };
       }
+
+      inFlightWritesRef.current += 1;
+      let outcome: { ok: boolean; error?: string } = { ok: true };
+      const nextJob = persistQueueRef.current.then(async () => {
+        try {
+          const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'AAPWiki',
+          };
+          if (token) headers.Authorization = `Bearer ${token}`;
+
+          const res = await fetch(withBasePath('/api/wiki'), {
+            method: 'PUT',
+            credentials: 'include',
+            headers,
+            body: JSON.stringify({ db: nextDb }),
+          });
+
+          if (!res.ok) {
+            const errData = (await res.json().catch(() => null)) as { error?: string } | null;
+            const errMsg =
+              errData?.error || 'Warnung: Server-Speicherung fehlgeschlagen (Bitte Login prüfen).';
+            showToast(errMsg);
+            outcome = { ok: false, error: errMsg };
+            return;
+          }
+          const data = (await res.json()) as {
+            db?: WikiDatabase;
+            storageStats?: ServerStatsState;
+          };
+          setServerStorageConnected(true);
+          if (data.storageStats) setServerStats(data.storageStats);
+          if (inFlightWritesRef.current <= 1 && data.db) {
+            dbRef.current = data.db;
+            setDb(data.db);
+          }
+          outcome = { ok: true };
+        } catch {
+          if (serverStorageConnected) {
+            const errMsg = 'Server nicht erreichbar: Änderungen konnten nicht auf dem Server gespeichert werden.';
+            showToast(errMsg);
+            outcome = { ok: false, error: errMsg };
+          } else {
+            // Static export fallback
+            outcome = { ok: true };
+          }
+        } finally {
+          inFlightWritesRef.current = Math.max(0, inFlightWritesRef.current - 1);
+        }
+      });
+      persistQueueRef.current = nextJob;
+      await nextJob;
+      return outcome;
     },
-    [isLoggedIn, token, showToast]
+    [isLoggedIn, token, serverStorageConnected, showToast]
+  );
+
+  // Atomic section-level mutation: merges directly against the latest server state so multiple admins never overwrite each other
+  const mutateServerDb = useCallback(
+    async (
+      op: WikiPatchOperation,
+      optimisticDb: WikiDatabase
+    ): Promise<{ ok: boolean; error?: string; db?: WikiDatabase }> => {
+      dbRef.current = optimisticDb;
+      setDb(optimisticDb);
+      void storageAdapter.saveDatabase(optimisticDb);
+
+      if (!isLoggedIn && !token) {
+        if (serverStorageConnected) {
+          const msg = 'Bitte zuerst anmelden, um Änderungen auf dem Server zu speichern.';
+          showToast(msg);
+          return { ok: false, error: msg };
+        }
+        return { ok: true, db: optimisticDb };
+      }
+
+      inFlightWritesRef.current += 1;
+      let outcome: { ok: boolean; error?: string; db?: WikiDatabase } = {
+        ok: true,
+        db: optimisticDb,
+      };
+
+      const nextJob = persistQueueRef.current.then(async () => {
+        try {
+          const headers: Record<string, string> = {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'AAPWiki',
+          };
+          if (token) headers.Authorization = `Bearer ${token}`;
+
+          const res = await fetch(withBasePath('/api/wiki'), {
+            method: 'PATCH',
+            credentials: 'include',
+            headers,
+            body: JSON.stringify({ op }),
+          });
+
+          if (!res.ok) {
+            const errData = (await res.json().catch(() => null)) as { error?: string } | null;
+            const errMsg =
+              errData?.error || 'Warnung: Server-Speicherung fehlgeschlagen (Bitte Login prüfen).';
+            showToast(errMsg);
+            outcome = { ok: false, error: errMsg };
+            return;
+          }
+
+          const data = (await res.json()) as {
+            db?: WikiDatabase;
+            storageStats?: ServerStatsState;
+          };
+          setServerStorageConnected(true);
+          if (data.storageStats) setServerStats(data.storageStats);
+          if (data.db) {
+            if (inFlightWritesRef.current <= 1) {
+              dbRef.current = data.db;
+              setDb(data.db);
+              void storageAdapter.saveDatabase(data.db);
+            }
+            outcome = { ok: true, db: data.db };
+          } else {
+            outcome = { ok: true, db: optimisticDb };
+          }
+        } catch {
+          if (serverStorageConnected) {
+            const errMsg = 'Server nicht erreichbar: Änderungen konnten nicht auf dem Server gespeichert werden.';
+            showToast(errMsg);
+            outcome = { ok: false, error: errMsg };
+          } else {
+            outcome = { ok: true, db: optimisticDb };
+          }
+        } finally {
+          inFlightWritesRef.current = Math.max(0, inFlightWritesRef.current - 1);
+        }
+      });
+      persistQueueRef.current = nextJob;
+      await nextJob;
+      return outcome;
+    },
+    [isLoggedIn, token, serverStorageConnected, showToast]
   );
 
   // Flame toggle: 1x per user or visitor per page
@@ -716,7 +1052,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     }
   };
 
-  const handleSavePage = (updatedPage: WikiPage) => {
+  const handleSavePage = async (updatedPage: WikiPage) => {
     const curDb = dbRef.current;
     let targetSlug = updatedPage.slug;
     const isExisting = curDb.pages.some((p) => p.id === updatedPage.id);
@@ -747,17 +1083,20 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       }
     }
 
-    persistDb({
-      ...curDb,
-      pages: nextPages,
-      categories: nextCategories,
-    });
+    const res = await mutateServerDb(
+      { action: 'save_page', page: finalPage, sessionId: clientSessionId },
+      { ...curDb, pages: nextPages, categories: nextCategories }
+    );
+    const savedSlug = res.db?.pages.find((p) => p.id === finalPage.id)?.slug || finalPage.slug;
     setEditingDraft(null);
     setPreviewBackground(undefined);
     setPreviewColorScheme(undefined);
-    setActiveSlug(finalPage.slug);
+    setActiveSlug(savedSlug);
     setView('article');
-    showToast(`„${finalPage.title}“ gespeichert.`);
+    void refreshPresence();
+    if (res.ok) {
+      showToast(`„${finalPage.title}“ gespeichert.`);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -767,11 +1106,10 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     const nextRelations = curDb.relations.filter(
       (r) => r.sourceSlug !== slug && r.targetSlug !== slug
     );
-    persistDb({
-      ...curDb,
-      pages: nextPages,
-      relations: nextRelations,
-    });
+    void mutateServerDb(
+      { action: 'delete_page', slug },
+      { ...curDb, pages: nextPages, relations: nextRelations }
+    );
     setEditingDraft(null);
     setPreviewBackground(undefined);
     setPreviewColorScheme(undefined);
@@ -793,10 +1131,10 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       status: 'draft',
       updatedAt: new Date().toISOString(),
     };
-    persistDb({
-      ...curDb,
-      pages: [copyPage, ...curDb.pages],
-    });
+    void mutateServerDb(
+      { action: 'duplicate_page', page: copyPage },
+      { ...curDb, pages: [copyPage, ...curDb.pages] }
+    );
     showToast(`„${copyTitle}“ als Entwurf dupliziert.`);
   };
 
@@ -811,17 +1149,78 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           }
         : p
     );
-    persistDb({ ...curDb, pages: nextPages });
+    void mutateServerDb(
+      { action: 'toggle_page_status', slug },
+      { ...curDb, pages: nextPages }
+    );
     showToast('Seitenstatus aktualisiert.');
   };
 
-  const handleUpdateSiteConfig = (nextConfig: SiteConfig) => {
+  const handleUpdateSiteConfig = async (nextConfig: SiteConfig): Promise<boolean> => {
     const curDb = dbRef.current;
-    persistDb({
-      ...curDb,
-      siteConfig: nextConfig,
-    });
-    showToast('Startseite, Kristalle & Header gespeichert.');
+    const res = await mutateServerDb(
+      { action: 'save_site_config', siteConfig: nextConfig },
+      { ...curDb, siteConfig: nextConfig }
+    );
+    if (res.ok) {
+      showToast('Konfiguration auf dem Server gespeichert.');
+      return true;
+    }
+    return false;
+  };
+
+  const handleSavePageTypes = async (pageTypes: PageTypeDefinition[]): Promise<boolean> => {
+    const curDb = dbRef.current;
+    const nextSiteConfig: SiteConfig = {
+      ...resolveSiteConfig(curDb.siteConfig),
+      pageTypes,
+    };
+    const res = await mutateServerDb(
+      { action: 'save_page_types', pageTypes },
+      { ...curDb, siteConfig: nextSiteConfig }
+    );
+    if (res.ok) {
+      showToast('Artikel-Typen auf dem Server gespeichert.');
+      return true;
+    }
+    return false;
+  };
+
+  const handleSaveHeaderNav = async (headerNav: HeaderNavDropdown[]): Promise<boolean> => {
+    const curDb = dbRef.current;
+    const nextSiteConfig: SiteConfig = {
+      ...resolveSiteConfig(curDb.siteConfig),
+      headerNav,
+    };
+    const res = await mutateServerDb(
+      { action: 'save_header_nav', headerNav },
+      { ...curDb, siteConfig: nextSiteConfig }
+    );
+    if (res.ok) {
+      showToast('Header-Navigation auf dem Server gespeichert.');
+      return true;
+    }
+    return false;
+  };
+
+  const handleSaveFrontpageConfig = async (siteConfig: SiteConfig): Promise<boolean> => {
+    const curDb = dbRef.current;
+    const latestSite = resolveSiteConfig(curDb.siteConfig);
+    const mergedSite: SiteConfig = {
+      ...latestSite,
+      ...siteConfig,
+      pageTypes: latestSite.pageTypes,
+      headerNav: latestSite.headerNav,
+    };
+    const res = await mutateServerDb(
+      { action: 'save_frontpage_config', siteConfig },
+      { ...curDb, siteConfig: mergedSite }
+    );
+    if (res.ok) {
+      showToast('Startseite & Kristalle auf dem Server gespeichert.');
+      return true;
+    }
+    return false;
   };
 
   const handleRestoreRevision = (rev: WikiRevision) => {
@@ -854,7 +1253,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         ...activePage.revisions.slice(0, 14),
       ],
     };
-    handleSavePage(restored);
+    void handleSavePage(restored);
   };
 
   const handleSaveMap = (updatedMap: HotspotMap) => {
@@ -863,37 +1262,49 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     const nextMaps = exists
       ? curDb.hotspotMaps.map((m) => (m.id === updatedMap.id ? updatedMap : m))
       : [...curDb.hotspotMaps, updatedMap];
-    persistDb({ ...curDb, hotspotMaps: nextMaps });
+    void mutateServerDb(
+      { action: 'save_map', map: updatedMap },
+      { ...curDb, hotspotMaps: nextMaps }
+    );
     showToast(`Karte „${updatedMap.title}“ gespeichert.`);
   };
 
   const handleSaveTimelines = (nextTimelines: WikiTimeline[]) => {
     const curDb = dbRef.current;
-    persistDb({ ...curDb, timelines: nextTimelines });
+    void mutateServerDb(
+      { action: 'save_timelines', timelines: nextTimelines },
+      { ...curDb, timelines: nextTimelines }
+    );
     showToast('Timeline gespeichert.');
   };
 
   const handleAddRelation = (rel: LoreRelation) => {
     const curDb = dbRef.current;
-    persistDb({ ...curDb, relations: [...curDb.relations, rel] });
+    void mutateServerDb(
+      { action: 'add_relation', relation: rel },
+      { ...curDb, relations: [...curDb.relations, rel] }
+    );
     showToast('Relation verknüpft.');
   };
 
   const handleUpdateRelation = (updated: LoreRelation) => {
     const curDb = dbRef.current;
-    persistDb({
-      ...curDb,
-      relations: curDb.relations.map((r) => (r.id === updated.id ? updated : r)),
-    });
+    void mutateServerDb(
+      { action: 'update_relation', relation: updated },
+      {
+        ...curDb,
+        relations: curDb.relations.map((r) => (r.id === updated.id ? updated : r)),
+      }
+    );
     showToast('Verbindungslinie aktualisiert.');
   };
 
   const handleDeleteRelation = (id: string) => {
     const curDb = dbRef.current;
-    persistDb({
-      ...curDb,
-      relations: curDb.relations.filter((r) => r.id !== id),
-    });
+    void mutateServerDb(
+      { action: 'delete_relation', id },
+      { ...curDb, relations: curDb.relations.filter((r) => r.id !== id) }
+    );
     showToast('Relation entfernt.');
   };
 
@@ -903,14 +1314,17 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     const nextCategories = exists
       ? curDb.categories.map((c) => (c.slug === cat.slug ? cat : c))
       : [...curDb.categories, cat];
-    persistDb({ ...curDb, categories: nextCategories });
+    void mutateServerDb(
+      { action: 'save_category', category: cat },
+      { ...curDb, categories: nextCategories }
+    );
     showToast(`Kategorie „${cat.name}“ gespeichert.`);
   };
 
-  const handleSaveCategoriesBulk = (
+  const handleSaveCategoriesBulk = async (
     nextCategories: WikiCategory[],
     renamedPairs?: { oldName: string; newName: string }[]
-  ) => {
+  ): Promise<boolean> => {
     const curDb = dbRef.current;
     const validNames = new Set(nextCategories.map((c) => c.name.toLowerCase()));
     const renameLookup = new Map<string, string>();
@@ -928,11 +1342,11 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       };
     });
 
-    persistDb({
-      ...curDb,
-      categories: nextCategories,
-      pages: nextPages,
-    });
+    const res = await mutateServerDb(
+      { action: 'save_categories', categories: nextCategories, renamedPairs },
+      { ...curDb, categories: nextCategories, pages: nextPages }
+    );
+    return res.ok;
   };
 
   const handleExportArchive = async (): Promise<void> => {
@@ -1201,6 +1615,97 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               Interaktive Weltkarte öffnen →
             </button>
           </div>
+        </>
+      );
+    }
+
+    if (menu.source === 'auto-category') {
+      const targetCategory = (menu.autoCategory || '').trim();
+      const catPages = visiblePages
+        .filter((p) =>
+          p.categories.some(
+            (c) => c.trim().toLowerCase() === targetCategory.toLowerCase()
+          )
+        )
+        .sort((a, b) => a.title.localeCompare(b.title, 'de'));
+
+      return (
+        <>
+          {catPages.length > 0 ? (
+            catPages.map((p) => (
+              <button
+                key={p.slug}
+                type="button"
+                onClick={() => navigateToPage(p.slug)}
+                className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
+              >
+                <span className="truncate">{p.title}</span>
+                <ArrowRight className="h-3 w-3 shrink-0 text-[#5CD62E]" />
+              </button>
+            ))
+          ) : (
+            <div className="px-4 py-2.5 text-xs text-[#F2EDE8]/55">
+              Noch keine Artikel in „{targetCategory || 'Kategorie'}“.
+            </div>
+          )}
+          {targetCategory && (
+            <div className="mt-1 border-t border-black/80 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCategory(targetCategory);
+                  navigateToView('categories');
+                }}
+                className="w-full px-4 py-2 text-left text-[11px] font-semibold text-[#F0715E] hover:bg-white/[0.05] cursor-pointer"
+              >
+                Alle in „{targetCategory}“ anzeigen →
+              </button>
+            </div>
+          )}
+        </>
+      );
+    }
+
+    if (menu.source === 'auto-page-type') {
+      const targetType = (menu.autoPageType || '').trim();
+      const typePages = visiblePages
+        .filter((p) => p.pageType === targetType)
+        .sort((a, b) => a.title.localeCompare(b.title, 'de'));
+      const typeLabel = getPageTypeLabel(targetType, resolvePageTypes(resolvedSiteConfig));
+
+      return (
+        <>
+          {typePages.length > 0 ? (
+            typePages.map((p) => (
+              <button
+                key={p.slug}
+                type="button"
+                onClick={() => navigateToPage(p.slug)}
+                className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
+              >
+                <span className="truncate">{p.title}</span>
+                <ArrowRight className="h-3 w-3 shrink-0 text-[#5CD62E]" />
+              </button>
+            ))
+          ) : (
+            <div className="px-4 py-2.5 text-xs text-[#F2EDE8]/55">
+              Noch keine Artikel vom Typ „{typeLabel}“.
+            </div>
+          )}
+          {targetType && (
+            <div className="mt-1 border-t border-black/80 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setArticleFilter(targetType);
+                  navigateToView('articles');
+                }}
+                className="w-full px-4 py-2 text-left text-[11px] font-semibold text-[#F0715E] hover:bg-white/[0.05] cursor-pointer"
+              >
+                Alle „{typeLabel}“ anzeigen →
+              </button>
+            </div>
+          )}
         </>
       );
     }
@@ -1664,17 +2169,34 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               />
             )}
 
-            {view === 'command' && isLoggedIn && (
+            {view === 'command' && isLoggedIn && !dbHydrated && (
+              <div className="aap-shadow-panel rounded-2xl bg-[#131110]/95 p-8 text-center text-sm text-[#F2EDE8]/75">
+                Lade aktuelle Wiki-Datenbank vom Server…
+              </div>
+            )}
+
+            {view === 'command' && isLoggedIn && dbHydrated && (
               <CommandCenterView
+                key="command-hydrated"
                 db={db}
                 activeTab={commandTab}
                 onTabChange={setCommandTab}
                 serverStorageConnected={serverStorageConnected}
                 serverStats={serverStats}
+                activePageLocks={pageLocks}
+                activeCommandAdmins={commandAdmins}
+                onRefreshFromServer={() => {
+                  void fetchLatestServerDb();
+                  void refreshPresence();
+                }}
                 onUpdateSiteConfig={handleUpdateSiteConfig}
+                onSavePageTypes={handleSavePageTypes}
+                onSaveHeaderNav={handleSaveHeaderNav}
+                onSaveFrontpageConfig={handleSaveFrontpageConfig}
                 onReplaceDb={(nextDb, toast) => {
-                  persistDb(nextDb);
-                  if (toast) showToast(toast);
+                  void persistDb(nextDb).then((res) => {
+                    if (res.ok && toast) showToast(toast);
+                  });
                 }}
                 onSaveCategories={handleSaveCategoriesBulk}
                 onOpenEditor={(p) => startEditPage(p)}
@@ -1757,6 +2279,9 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                       page.pageType,
                       resolvePageTypes(resolvedSiteConfig)
                     );
+                    const activeEditor = pageLocks.find(
+                      (l) => !l.isOwnSession && (l.pageId === page.id || l.slug === page.slug)
+                    );
                     return (
                       <button
                         key={page.slug}
@@ -1775,6 +2300,12 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                                 {page.categories.join(' · ')}
                               </span>
                             </div>
+                            {activeEditor && (
+                              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-amber-200">
+                                <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+                                <span>In Bearbeitung · {activeEditor.editorDisplayName}</span>
+                              </div>
+                            )}
                             <h2 className="mt-2 font-display text-2xl font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
                               {page.title}
                             </h2>
@@ -1821,6 +2352,14 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 recommendedSlugs={resolvedSiteConfig.recommendedSlugs}
                 recommendationNonce={recommendationNonce}
                 activeFlameVoterKey={activeFlameVoterKey}
+                activeEditors={pageLocks.filter(
+                  (l) => l.pageId === activePage.id || l.slug === activePage.slug
+                )}
+                onRefreshPage={() => {
+                  void fetchLatestServerDb();
+                  void refreshPresence();
+                  showToast('Artikel-Stand vom Server aktualisiert.');
+                }}
                 theaterMode={theaterMode}
                 onToggleTheaterMode={() => setTheaterMode((v) => !v)}
                 onEditPage={canEdit ? () => startEditPage(activePage) : undefined}
@@ -1844,6 +2383,11 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 templates={db.templates}
                 hotspotMaps={db.hotspotMaps}
                 canDelete={!editingDraft.isNew && db.pages.length > 1}
+                activeOtherEditors={pageLocks.filter(
+                  (l) =>
+                    !l.isOwnSession &&
+                    (l.pageId === editingDraft.page.id || l.slug === editingDraft.page.slug)
+                )}
                 onSave={handleSavePage}
                 onDelete={handleDeletePage}
                 onCancel={() => {

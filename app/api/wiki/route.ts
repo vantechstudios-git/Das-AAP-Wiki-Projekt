@@ -3,9 +3,10 @@ import { isTrustedMutationRequest, verifyRequestAuth } from '@/lib/server/auth-s
 import {
   getServerStorageStats,
   loadServerWikiDatabase,
-  saveServerWikiDatabase,
+  mutateServerWikiDatabase,
+  trySaveServerWikiDatabase,
 } from '@/lib/server/wiki-store';
-import { WikiDatabase } from '@/types/wiki';
+import { WikiDatabase, WikiPatchOperation } from '@/types/wiki';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +32,48 @@ export async function GET(req: NextRequest) {
   );
 }
 
+export async function PATCH(req: NextRequest) {
+  if (!isTrustedMutationRequest(req)) {
+    return NextResponse.json({ error: 'Ungültige Herkunft der Anfrage.' }, { status: 403 });
+  }
+  const admin = verifyRequestAuth(req);
+  if (!admin || admin.role !== 'admin') {
+    return NextResponse.json(
+      { error: 'Admin-Authentifizierung erforderlich.' },
+      { status: 401 }
+    );
+  }
+
+  try {
+    const body = (await req.json()) as { op?: WikiPatchOperation };
+    if (!body?.op || typeof body.op.action !== 'string') {
+      return NextResponse.json(
+        { error: 'Ungültige Patch-Operation.' },
+        { status: 400 }
+      );
+    }
+
+    const result = mutateServerWikiDatabase(body.op);
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: result.statusCode });
+    }
+
+    return NextResponse.json(
+      {
+        ok: true,
+        db: result.db,
+        storageStats: getServerStorageStats(),
+      },
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
+  } catch {
+    return NextResponse.json(
+      { error: 'Änderung konnte nicht auf dem Server gespeichert werden.' },
+      { status: 500 }
+    );
+  }
+}
+
 export async function PUT(req: NextRequest) {
   if (!isTrustedMutationRequest(req)) {
     return NextResponse.json({ error: 'Ungültige Herkunft der Anfrage.' }, { status: 403 });
@@ -52,11 +95,20 @@ export async function PUT(req: NextRequest) {
       );
     }
 
-    const saved = saveServerWikiDatabase(body.db);
+    const saveResult = trySaveServerWikiDatabase(body.db);
+    if (!saveResult.diskPersisted) {
+      return NextResponse.json(
+        {
+          error: `Server konnte wiki-db.json nicht auf der Festplatte speichern (${saveResult.diskError || 'Schreibfehler'}). Bitte Schreibrechte für das data/-Verzeichnis prüfen.`,
+        },
+        { status: 500 }
+      );
+    }
+
     return NextResponse.json(
       {
         ok: true,
-        db: saved,
+        db: saveResult.db,
         storageStats: getServerStorageStats(),
       },
       { headers: { 'Cache-Control': 'no-store' } }

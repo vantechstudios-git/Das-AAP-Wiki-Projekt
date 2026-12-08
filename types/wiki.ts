@@ -357,7 +357,15 @@ export interface HeaderNavDropdown {
   id: string;
   label: string;
   icon: HeaderNavIcon;
-  source: 'auto-characters' | 'auto-works' | 'auto-world' | 'custom';
+  source:
+    | 'auto-characters'
+    | 'auto-works'
+    | 'auto-world'
+    | 'auto-category'
+    | 'auto-page-type'
+    | 'custom';
+  autoCategory?: string;
+  autoPageType?: string;
   customItems?: HeaderNavLinkItem[];
 }
 
@@ -463,3 +471,42 @@ export interface WikiDatabase {
   templates: InfoboxTemplate[];
   siteConfig?: SiteConfig;
 }
+
+export interface PageEditPresence {
+  pageId: string;
+  slug: string;
+  editorUsername: string;
+  editorDisplayName: string;
+  startedAt: string;
+  isOwnSession?: boolean;
+}
+
+export interface CommandCenterPresence {
+  editorUsername: string;
+  editorDisplayName: string;
+  tab: string;
+  startedAt: string;
+  isOwnSession?: boolean;
+}
+
+export type WikiPatchOperation =
+  | {
+      action: 'save_categories';
+      categories: WikiCategory[];
+      renamedPairs?: { oldName: string; newName: string }[];
+    }
+  | { action: 'save_category'; category: WikiCategory }
+  | { action: 'save_page_types'; pageTypes: PageTypeDefinition[] }
+  | { action: 'save_header_nav'; headerNav: HeaderNavDropdown[] }
+  | { action: 'save_frontpage_config'; siteConfig: SiteConfig }
+  | { action: 'save_site_config'; siteConfig: SiteConfig }
+  | { action: 'save_page'; page: WikiPage; sessionId?: string }
+  | { action: 'delete_page'; slug: string }
+  | { action: 'duplicate_page'; page: WikiPage }
+  | { action: 'toggle_page_status'; slug: string }
+  | { action: 'save_map'; map: HotspotMap }
+  | { action: 'save_timelines'; timelines: WikiTimeline[] }
+  | { action: 'add_relation'; relation: LoreRelation }
+  | { action: 'update_relation'; relation: LoreRelation }
+  | { action: 'delete_relation'; id: string };
+

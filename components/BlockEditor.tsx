@@ -12,6 +12,7 @@ import {
   ImageAspectRatio,
   ImageFitMode,
   InfoboxTemplate,
+  PageEditPresence,
   PageTypeDefinition,
   WikiBlock,
   WikiCategory,
@@ -95,6 +96,7 @@ interface BlockEditorProps {
   templates: InfoboxTemplate[];
   hotspotMaps: HotspotMap[];
   canDelete?: boolean;
+  activeOtherEditors?: PageEditPresence[];
   onSave: (page: WikiPage, revisionNote: string) => void;
   onDelete?: (slug: string) => void;
   onCancel: () => void;
@@ -236,6 +238,7 @@ export function BlockEditor({
   templates,
   hotspotMaps,
   canDelete = false,
+  activeOtherEditors,
   onSave,
   onDelete,
   onCancel,
@@ -405,6 +408,222 @@ export function BlockEditor({
     blocks,
     initialSerializedSnapshot,
   ]);
+
+  const autosaveKey = useMemo(
+    () =>
+      isNewPage
+        ? 'aap_editor_autosave_new_draft'
+        : `aap_editor_autosave_${initialPage.slug}`,
+    [isNewPage, initialPage.slug]
+  );
+
+  type EditorAutosavePayload = {
+    savedAt: string;
+    mode: EditorMode;
+    title: string;
+    subtitle: string;
+    summary: string;
+    pageType: WikiPageType;
+    status: 'published' | 'draft';
+    categories: string[];
+    featuredImage: string;
+    background: WikiPageBackground;
+    colorScheme: WikiPageColorScheme;
+    tocPosition: WikiTocPosition;
+    recommendedSlugs: string[];
+    blocks: WikiBlock[];
+    sourceText: string;
+    revisionNote: string;
+  };
+
+  const [pendingAutosave, setPendingAutosave] = useState<EditorAutosavePayload | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = window.localStorage.getItem(autosaveKey);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as EditorAutosavePayload;
+      if (!parsed || typeof parsed.savedAt !== 'string' || !Array.isArray(parsed.blocks)) {
+        return null;
+      }
+      if (isNewPage) {
+        if (!parsed.title?.trim() && !parsed.summary?.trim() && parsed.blocks.length === 0) {
+          return null;
+        }
+        return parsed;
+      }
+      const savedSnapshot = JSON.stringify({
+        title: parsed.title,
+        subtitle: parsed.subtitle,
+        summary: parsed.summary,
+        pageType: parsed.pageType,
+        status: parsed.status,
+        categories: parsed.categories,
+        featuredImage: parsed.featuredImage || '',
+        background: parsed.background || { mode: 'default' },
+        colorScheme: parsed.colorScheme?.enabled ? parsed.colorScheme : null,
+        tocPosition: parsed.tocPosition || 'inline',
+        recommendedSlugs: (parsed.recommendedSlugs || []).filter(Boolean).slice(0, 4),
+        blocks: parsed.blocks,
+      });
+      if (savedSnapshot === initialSerializedSnapshot) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  });
+  const [lastAutosavedAt, setLastAutosavedAt] = useState<string | null>(null);
+
+  const buildAutosavePayloadRef = useRef<() => EditorAutosavePayload>(() => ({
+    savedAt: new Date().toISOString(),
+    mode: 'visual',
+    title: '',
+    subtitle: '',
+    summary: '',
+    pageType: 'character',
+    status: 'published',
+    categories: [],
+    featuredImage: '',
+    background: { mode: 'default' },
+    colorScheme: {
+      enabled: false,
+      presetId: 'blood-emerald',
+      canvasColor: '#0A0908',
+      surfaceColor: '#131110',
+      panelBorderColor: '#1F1B18',
+      textColor: '#F2EDE8',
+      linkColor: '#5CD62E',
+      missingLinkColor: '#F0715E',
+      accentPrimary: '#C4170A',
+      accentSecondary: '#4AB91E',
+    },
+    tocPosition: 'inline',
+    recommendedSlugs: [],
+    blocks: [],
+    sourceText: '',
+    revisionNote: '',
+  }));
+
+  useEffect(() => {
+    buildAutosavePayloadRef.current = () => ({
+      savedAt: new Date().toISOString(),
+      mode,
+      title,
+      subtitle,
+      summary,
+      pageType,
+      status,
+      categories: selectedCategories,
+      featuredImage,
+      background,
+      colorScheme,
+      tocPosition,
+      recommendedSlugs,
+      blocks,
+      sourceText,
+      revisionNote,
+    });
+  }, [
+    mode,
+    title,
+    subtitle,
+    summary,
+    pageType,
+    status,
+    selectedCategories,
+    featuredImage,
+    background,
+    colorScheme,
+    tocPosition,
+    recommendedSlugs,
+    blocks,
+    sourceText,
+    revisionNote,
+  ]);
+
+  useEffect(() => {
+    if (!isDirty || pendingAutosave) return;
+    const timer = window.setTimeout(() => {
+      try {
+        const payload = buildAutosavePayloadRef.current();
+        window.localStorage.setItem(autosaveKey, JSON.stringify(payload));
+        setLastAutosavedAt(payload.savedAt);
+      } catch {
+        // Ignore storage quota errors
+      }
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [
+    isDirty,
+    pendingAutosave,
+    autosaveKey,
+    mode,
+    title,
+    subtitle,
+    summary,
+    pageType,
+    status,
+    selectedCategories,
+    featuredImage,
+    background,
+    colorScheme,
+    tocPosition,
+    recommendedSlugs,
+    blocks,
+    sourceText,
+    revisionNote,
+  ]);
+
+  useEffect(() => {
+    if (!isDirty || pendingAutosave) return;
+    const flushNow = () => {
+      try {
+        const payload = buildAutosavePayloadRef.current();
+        window.localStorage.setItem(autosaveKey, JSON.stringify(payload));
+      } catch {
+        // Ignore
+      }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    window.addEventListener('pagehide', flushNow);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushNow);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [isDirty, pendingAutosave, autosaveKey]);
+
+  const clearAutosave = () => {
+    try {
+      window.localStorage.removeItem(autosaveKey);
+    } catch {
+      // Ignore
+    }
+    setPendingAutosave(null);
+    setLastAutosavedAt(null);
+  };
+
+  const restorePendingAutosave = () => {
+    if (!pendingAutosave) return;
+    setTitle(pendingAutosave.title);
+    setSubtitle(pendingAutosave.subtitle);
+    setSummary(pendingAutosave.summary);
+    setPageType(pendingAutosave.pageType);
+    setStatus(pendingAutosave.status);
+    setSelectedCategories(pendingAutosave.categories);
+    setFeaturedImage(pendingAutosave.featuredImage);
+    setBackground(pendingAutosave.background || { mode: 'default' });
+    setColorScheme(pendingAutosave.colorScheme);
+    setTocPosition(pendingAutosave.tocPosition || 'inline');
+    setRecommendedSlugs(pendingAutosave.recommendedSlugs || []);
+    setBlocks(pendingAutosave.blocks);
+    setSourceText(pendingAutosave.sourceText || '');
+    setRevisionNote(pendingAutosave.revisionNote || revisionNote);
+    setMode(pendingAutosave.mode || 'visual');
+    setLastAutosavedAt(pendingAutosave.savedAt);
+    setPendingAutosave(null);
+  };
 
   useEffect(() => {
     if (!isDirty) return;
@@ -1129,6 +1348,7 @@ export function BlockEditor({
       revisions: snapshot,
     };
 
+    clearAutosave();
     onSave(updatedPage, finalNote);
   };
 
@@ -1136,6 +1356,7 @@ export function BlockEditor({
     if (isDirty) {
       setConfirmDiscardOpen(true);
     } else {
+      clearAutosave();
       onCancel();
     }
   };
@@ -3296,6 +3517,19 @@ export function BlockEditor({
                   Ungespeicherte Änderungen
                 </span>
               )}
+              {lastAutosavedAt && (
+                <span
+                  title="Lokal im Browser zwischengespeichert"
+                  className="inline-flex items-center gap-1 rounded border border-[#4AB91E]/35 bg-[#4AB91E]/15 px-2 py-0.5 text-[10px] font-medium text-[#5CD62E] tabular-nums"
+                >
+                  Autosave ·{' '}
+                  {new Date(lastAutosavedAt).toLocaleTimeString('de-AT', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                  })}
+                </span>
+              )}
             </div>
             <h2 className="truncate font-display text-xl font-semibold text-[#F2EDE8]">
               {title.trim() || 'Unbenannte Seite'}
@@ -3419,6 +3653,16 @@ export function BlockEditor({
             </button>
           </div>
         </div>
+
+        {activeOtherEditors && activeOtherEditors.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-amber-500/35 bg-amber-500/15 px-5 py-2 text-xs text-amber-200">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
+            <span>
+              <strong>Gleichzeitige Bearbeitung:</strong>{' '}
+              {activeOtherEditors.map((e) => e.editorDisplayName).join(', ')} bearbeitet diese Seite ebenfalls gerade. Bitte stimmt eure Änderungen ab.
+            </span>
+          </div>
+        )}
 
         {/* SORTED & LABELED VISUAL RIBBON TOOLBAR (Active in Visual Live Mode) */}
         {mode === 'visual' && (
@@ -3779,6 +4023,43 @@ export function BlockEditor({
         )}
       </div>
 
+      {/* Autosave Recovery Banner */}
+      {pendingAutosave && (
+        <div className="aap-top-accent aap-shadow-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#4AB91E]/50 bg-[#0D1A0E] px-5 py-3.5 text-xs">
+          <div className="flex items-center gap-2.5 text-[#D8F5CC]">
+            <RotateCcw className="h-4 w-4 text-[#5CD62E] shrink-0" />
+            <span>
+              Automatische Sicherung vom{' '}
+              <strong className="tabular-nums">
+                {new Date(pendingAutosave.savedAt).toLocaleString('de-AT', {
+                  day: '2-digit',
+                  month: '2-digit',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </strong>{' '}
+              gefunden. Möchtest du deinen letzten ungespeicherten Stand wiederherstellen?
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={clearAutosave}
+              className="aap-shadow-control rounded-lg bg-[#0A0908] px-3 py-1.5 font-medium text-[#F2EDE8]/80 hover:text-white cursor-pointer"
+            >
+              Verwerfen
+            </button>
+            <button
+              type="button"
+              onClick={restorePendingAutosave}
+              className="aap-gradient-bg rounded-lg px-3.5 py-1.5 font-semibold text-white cursor-pointer"
+            >
+              Sicherung wiederherstellen
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Discard Changes Confirmation Banner */}
       {confirmDiscardOpen && (
         <div className="aap-top-accent aap-shadow-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/50 bg-[#1A130B] px-5 py-3.5 text-xs">
@@ -3798,7 +4079,10 @@ export function BlockEditor({
             </button>
             <button
               type="button"
-              onClick={onCancel}
+              onClick={() => {
+                clearAutosave();
+                onCancel();
+              }}
               className="rounded-lg bg-[#C4170A] px-3.5 py-1.5 font-semibold text-white cursor-pointer"
             >
               Änderungen verwerfen

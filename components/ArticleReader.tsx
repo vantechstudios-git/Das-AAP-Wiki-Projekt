@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   HotspotMap,
+  PageEditPresence,
   PageTypeDefinition,
   WikiBlock,
   WikiPage,
@@ -64,6 +65,8 @@ interface ArticleReaderProps {
   recommendedSlugs?: string[];
   recommendationNonce?: number;
   activeFlameVoterKey?: string;
+  activeEditors?: PageEditPresence[];
+  onRefreshPage?: () => void;
   theaterMode?: boolean;
   onToggleTheaterMode?: () => void;
   onEditPage?: () => void;
@@ -1123,6 +1126,8 @@ export function ArticleReader({
   recommendedSlugs,
   recommendationNonce = 0,
   activeFlameVoterKey,
+  activeEditors,
+  onRefreshPage,
   theaterMode = false,
   onToggleTheaterMode,
   onEditPage,
@@ -2038,6 +2043,45 @@ export function ArticleReader({
 
       {/* Main Elevated Fandom Article Sheet */}
       <article className="aap-top-accent aap-themed-sheet aap-shadow-panel min-w-0 flex-1 overflow-hidden rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
+        {activeEditors && activeEditors.filter((e) => !e.isOwnSession).length > 0 && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/45 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+            <div className="flex items-center gap-2.5">
+              <span className="relative flex h-2.5 w-2.5 shrink-0">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-400 opacity-75" />
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-amber-400" />
+              </span>
+              <Pencil className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+              <span>
+                <strong className="font-semibold text-amber-100">Aktuell in Bearbeitung:</strong>{' '}
+                {activeEditors
+                  .filter((e) => !e.isOwnSession)
+                  .map((e) => {
+                    const since = e.startedAt
+                      ? new Date(e.startedAt).toLocaleTimeString('de-AT', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : '';
+                    return since
+                      ? `${e.editorDisplayName} (seit ${since} Uhr)`
+                      : e.editorDisplayName;
+                  })
+                  .join(', ')}{' '}
+                arbeitet gerade an dieser Seite.
+              </span>
+            </div>
+            {onRefreshPage && (
+              <button
+                type="button"
+                onClick={onRefreshPage}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-100 hover:bg-amber-500/25 cursor-pointer"
+              >
+                <RotateCcw className="h-3 w-3" /> Stand neu laden
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Header Row */}
         <header className="border-b border-black/80 pb-6">
           <div className="flex flex-wrap items-start justify-between gap-4">

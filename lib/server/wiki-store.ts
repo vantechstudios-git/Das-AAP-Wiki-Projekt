@@ -3,13 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SEED_WIKI_DATA } from '@/lib/seed-data';
 import { resolveSiteConfig } from '@/lib/site-config';
+import { slugifyTitle } from '@/lib/slug';
 import {
   CredentialStoreFile,
   exportAuthCredentialsBackup,
   importAuthCredentialsBackup,
 } from '@/lib/server/auth-store';
+import { releasePageEditPresence } from '@/lib/server/presence-store';
 import { MediaAsset, MediaAssetCategory, SEED_MEDIA_ASSETS } from '@/types/media';
-import { HotspotMap, WikiDatabase, WikiPage } from '@/types/wiki';
+import { HotspotMap, WikiDatabase, WikiPage, WikiPatchOperation } from '@/types/wiki';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const WIKI_DB_PATH = path.resolve(DATA_DIR, 'wiki-db.json');
@@ -259,14 +261,19 @@ export function loadServerWikiDatabase(): WikiDatabase {
   return seeded;
 }
 
-export function saveServerWikiDatabase(nextDb: WikiDatabase): WikiDatabase {
+export function trySaveServerWikiDatabase(nextDb: WikiDatabase): {
+  db: WikiDatabase;
+  diskPersisted: boolean;
+  diskError?: string;
+} {
   const normalized = normalizeDatabase(nextDb);
   globalWikiState.__aapWikiDbCache = normalized;
 
   const safePath = assertInsideDir(WIKI_DB_PATH, DATA_DIR);
+  let tmpPath: string | null = null;
   try {
     ensureDirectories();
-    const tmpPath = assertInsideDir(
+    tmpPath = assertInsideDir(
       path.resolve(DATA_DIR, `wiki-db.${crypto.randomBytes(6).toString('hex')}.tmp`),
       DATA_DIR
     );
@@ -275,11 +282,251 @@ export function saveServerWikiDatabase(nextDb: WikiDatabase): WikiDatabase {
       mode: 0o600,
     });
     fs.renameSync(tmpPath, safePath);
-  } catch {
-    // Keep in-memory cache functional if disk is read-only
+    return { db: normalized, diskPersisted: true };
+  } catch (err) {
+    if (tmpPath && fs.existsSync(tmpPath)) {
+      try {
+        fs.unlinkSync(tmpPath);
+      } catch {
+        // Ignore cleanup failure
+      }
+    }
+    const message = err instanceof Error ? err.message : 'Unbekannter Dateisystemfehler';
+    console.error('[AAP Wiki] Failed to persist wiki-db.json:', message);
+    return { db: normalized, diskPersisted: false, diskError: message };
+  }
+}
+
+export function saveServerWikiDatabase(nextDb: WikiDatabase): WikiDatabase {
+  return trySaveServerWikiDatabase(nextDb).db;
+}
+
+export function mutateServerWikiDatabase(
+  op: WikiPatchOperation
+): { ok: true; db: WikiDatabase } | { ok: false; statusCode: number; error: string } {
+  const db = loadServerWikiDatabase();
+  const latestSite = resolveSiteConfig(db.siteConfig);
+  let nextDb: WikiDatabase;
+
+  switch (op.action) {
+    case 'save_categories': {
+      const validNames = new Set(op.categories.map((c) => c.name.toLowerCase()));
+      const renameLookup = new Map<string, string>();
+      (op.renamedPairs || []).forEach((p) => {
+        renameLookup.set(p.oldName.toLowerCase(), p.newName);
+      });
+      const nextPages = db.pages.map((pg) => {
+        const updatedCats = pg.categories
+          .map((c) => renameLookup.get(c.toLowerCase()) || c)
+          .filter((c) => validNames.has(c.toLowerCase()));
+        return {
+          ...pg,
+          categories: Array.from(new Set(updatedCats)),
+        };
+      });
+      nextDb = {
+        ...db,
+        categories: op.categories,
+        pages: nextPages,
+      };
+      break;
+    }
+
+    case 'save_category': {
+      const exists = db.categories.some((c) => c.slug === op.category.slug);
+      const nextCategories = exists
+        ? db.categories.map((c) => (c.slug === op.category.slug ? op.category : c))
+        : [...db.categories, op.category];
+      nextDb = {
+        ...db,
+        categories: nextCategories,
+      };
+      break;
+    }
+
+    case 'save_page_types': {
+      nextDb = {
+        ...db,
+        siteConfig: {
+          ...latestSite,
+          pageTypes: op.pageTypes,
+        },
+      };
+      break;
+    }
+
+    case 'save_header_nav': {
+      nextDb = {
+        ...db,
+        siteConfig: {
+          ...latestSite,
+          headerNav: op.headerNav,
+        },
+      };
+      break;
+    }
+
+    case 'save_frontpage_config': {
+      const incoming = { ...op.siteConfig };
+      delete incoming.pageTypes;
+      nextDb = {
+        ...db,
+        siteConfig: {
+          ...latestSite,
+          ...incoming,
+          pageTypes: latestSite.pageTypes,
+          headerNav: latestSite.headerNav,
+        },
+      };
+      break;
+    }
+
+    case 'save_site_config': {
+      nextDb = {
+        ...db,
+        siteConfig: op.siteConfig,
+      };
+      break;
+    }
+
+    case 'save_page': {
+      const isExisting = db.pages.some((p) => p.id === op.page.id);
+      let targetSlug = op.page.slug;
+      if (!isExisting && db.pages.some((p) => p.slug === targetSlug)) {
+        targetSlug = `${targetSlug}-${Date.now().toString(36).slice(-4)}`;
+      }
+      const finalPage: WikiPage = { ...op.page, slug: targetSlug };
+      const nextPages = isExisting
+        ? db.pages.map((p) => (p.id === finalPage.id ? finalPage : p))
+        : [finalPage, ...db.pages];
+
+      const nextCategories = [...db.categories];
+      for (const catName of finalPage.categories) {
+        const catSlug = slugifyTitle(catName);
+        if (
+          catSlug &&
+          !nextCategories.some(
+            (c) => c.slug === catSlug || c.name.toLowerCase() === catName.toLowerCase()
+          )
+        ) {
+          nextCategories.push({
+            slug: catSlug,
+            name: catName,
+            description: `Kanonische Einträge in der Kategorie ${catName}.`,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      }
+
+      if (op.sessionId) {
+        releasePageEditPresence({
+          sessionId: op.sessionId,
+          pageId: finalPage.id,
+          slug: finalPage.slug,
+        });
+      }
+
+      nextDb = {
+        ...db,
+        pages: nextPages,
+        categories: nextCategories,
+      };
+      break;
+    }
+
+    case 'delete_page': {
+      nextDb = {
+        ...db,
+        pages: db.pages.filter((p) => p.slug !== op.slug),
+        relations: db.relations.filter(
+          (r) => r.sourceSlug !== op.slug && r.targetSlug !== op.slug
+        ),
+      };
+      break;
+    }
+
+    case 'duplicate_page': {
+      nextDb = {
+        ...db,
+        pages: [op.page, ...db.pages],
+      };
+      break;
+    }
+
+    case 'toggle_page_status': {
+      nextDb = {
+        ...db,
+        pages: db.pages.map((p) =>
+          p.slug === op.slug
+            ? {
+                ...p,
+                status: (p.status === 'published' ? 'draft' : 'published') as 'published' | 'draft',
+                updatedAt: new Date().toISOString(),
+              }
+            : p
+        ),
+      };
+      break;
+    }
+
+    case 'save_map': {
+      const exists = db.hotspotMaps.some((m) => m.id === op.map.id);
+      const nextMaps = exists
+        ? db.hotspotMaps.map((m) => (m.id === op.map.id ? op.map : m))
+        : [...db.hotspotMaps, op.map];
+      nextDb = {
+        ...db,
+        hotspotMaps: nextMaps,
+      };
+      break;
+    }
+
+    case 'save_timelines': {
+      nextDb = {
+        ...db,
+        timelines: op.timelines,
+      };
+      break;
+    }
+
+    case 'add_relation': {
+      nextDb = {
+        ...db,
+        relations: [...db.relations, op.relation],
+      };
+      break;
+    }
+
+    case 'update_relation': {
+      nextDb = {
+        ...db,
+        relations: db.relations.map((r) => (r.id === op.relation.id ? op.relation : r)),
+      };
+      break;
+    }
+
+    case 'delete_relation': {
+      nextDb = {
+        ...db,
+        relations: db.relations.filter((r) => r.id !== op.id),
+      };
+      break;
+    }
+
+    default:
+      return { ok: false, statusCode: 400, error: 'Unbekannte Wiki-Operation.' };
   }
 
-  return normalized;
+  const saveResult = trySaveServerWikiDatabase(nextDb);
+  if (!saveResult.diskPersisted) {
+    return {
+      ok: false,
+      statusCode: 500,
+      error: `Server konnte wiki-db.json nicht auf der Festplatte speichern (${saveResult.diskError || 'Schreibfehler'}). Bitte Schreibrechte für das data/-Verzeichnis prüfen.`,
+    };
+  }
+
+  return { ok: true, db: saveResult.db };
 }
 
 export function togglePageFlame(input: {

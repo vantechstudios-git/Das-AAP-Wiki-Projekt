@@ -2,11 +2,13 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CommandCenterPresence,
   CrystalPortalNode,
   CrystalTone,
   HeaderNavDropdown,
   HeaderNavIcon,
   HeaderNavLinkItem,
+  PageEditPresence,
   PageTypeDefinition,
   SiteConfig,
   SiteRingWorkItem,
@@ -87,12 +89,18 @@ interface CommandCenterViewProps {
   onTabChange?: (tab: CommandCenterTab) => void;
   serverStorageConnected: boolean;
   serverStats: ServerStatsSummary | null;
-  onUpdateSiteConfig: (config: SiteConfig) => void;
+  activePageLocks?: PageEditPresence[];
+  activeCommandAdmins?: CommandCenterPresence[];
+  onRefreshFromServer?: () => void;
+  onUpdateSiteConfig: (config: SiteConfig) => boolean | void | Promise<boolean | void>;
+  onSavePageTypes?: (pageTypes: PageTypeDefinition[]) => boolean | void | Promise<boolean | void>;
+  onSaveHeaderNav?: (headerNav: HeaderNavDropdown[]) => boolean | void | Promise<boolean | void>;
+  onSaveFrontpageConfig?: (siteConfig: SiteConfig) => boolean | void | Promise<boolean | void>;
   onReplaceDb?: (nextDb: WikiDatabase, toast?: string) => void;
   onSaveCategories?: (
     nextCategories: WikiCategory[],
     renamedPairs?: { oldName: string; newName: string }[]
-  ) => void;
+  ) => boolean | void | Promise<boolean | void>;
   onOpenEditor: (page: WikiPage) => void;
   onCreatePage: (presetTitle?: string) => void;
   onDuplicatePage: (page: WikiPage) => void;
@@ -166,7 +174,13 @@ export function CommandCenterView({
   onTabChange,
   serverStorageConnected,
   serverStats,
+  activePageLocks,
+  activeCommandAdmins,
+  onRefreshFromServer,
   onUpdateSiteConfig,
+  onSavePageTypes,
+  onSaveHeaderNav,
+  onSaveFrontpageConfig,
   onReplaceDb,
   onSaveCategories,
   onOpenEditor,
@@ -218,10 +232,20 @@ export function CommandCenterView({
   const [pageStatusFilter, setPageStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
   const [confirmDeleteSlug, setConfirmDeleteSlug] = useState<string | null>(null);
 
-  // Categories Manager state
-  const [catDrafts, setCatDrafts] = useState<WikiCategory[]>(() =>
+  // Categories Manager state (auto-syncs with server db when not locally edited)
+  const [catDirty, setCatDirty] = useState(false);
+  const [catDraftsState, setCatDraftsState] = useState<WikiCategory[]>(() =>
     structuredClone(db.categories)
   );
+  const catDrafts = catDirty ? catDraftsState : db.categories;
+  const setCatDrafts = (
+    val: WikiCategory[] | ((prev: WikiCategory[]) => WikiCategory[])
+  ) => {
+    const next = typeof val === 'function' ? val(catDrafts) : val;
+    setCatDirty(true);
+    setCatDraftsState(next);
+  };
+
   const [catRenameMap, setCatRenameMap] = useState<Record<string, string>>({});
   const [newCatName, setNewCatName] = useState('');
   const [newCatDesc, setNewCatDesc] = useState('');
@@ -229,13 +253,69 @@ export function CommandCenterView({
   const [newTypePlural, setNewTypePlural] = useState('');
   const [newTypeColor, setNewTypeColor] = useState('#5CD62E');
 
-  // Editable SiteConfig (Header + FrontPage + Crystals)
-  const [siteDraft, setSiteDraft] = useState<SiteConfig>(() =>
+  // Editable SiteConfig split by independent section so concurrent admins never clobber other sections
+  const serverResolvedSite = useMemo(
+    () => resolveSiteConfig(db.siteConfig),
+    [db.siteConfig]
+  );
+  const [pageTypesDirty, setPageTypesDirty] = useState(false);
+  const [pageTypesState, setPageTypesState] = useState<PageTypeDefinition[]>(() =>
+    structuredClone(resolvePageTypes(db.siteConfig))
+  );
+  const [headerNavDirty, setHeaderNavDirty] = useState(false);
+  const [headerNavState, setHeaderNavState] = useState<HeaderNavDropdown[]>(() =>
+    structuredClone(resolveSiteConfig(db.siteConfig).headerNav)
+  );
+  const [frontpageDirty, setFrontpageDirty] = useState(false);
+  const [frontpageState, setFrontpageState] = useState<SiteConfig>(() =>
     structuredClone(resolveSiteConfig(db.siteConfig))
   );
+
+  const siteDraft: SiteConfig = useMemo(
+    () => ({
+      ...(frontpageDirty ? frontpageState : serverResolvedSite),
+      headerNav: headerNavDirty ? headerNavState : serverResolvedSite.headerNav,
+      pageTypes: pageTypesDirty
+        ? pageTypesState
+        : serverResolvedSite.pageTypes && serverResolvedSite.pageTypes.length > 0
+          ? serverResolvedSite.pageTypes
+          : DEFAULT_PAGE_TYPES,
+    }),
+    [
+      frontpageDirty,
+      frontpageState,
+      headerNavDirty,
+      headerNavState,
+      pageTypesDirty,
+      pageTypesState,
+      serverResolvedSite,
+    ]
+  );
+
+  const setSiteDraft = (val: SiteConfig | ((prev: SiteConfig) => SiteConfig)) => {
+    const next = typeof val === 'function' ? val(siteDraft) : val;
+    const headerChanged = next.headerNav !== siteDraft.headerNav;
+    const typesChanged = next.pageTypes !== siteDraft.pageTypes;
+    if (headerChanged) {
+      setHeaderNavDirty(true);
+      setHeaderNavState(next.headerNav);
+    }
+    if (typesChanged) {
+      setPageTypesDirty(true);
+      setPageTypesState(
+        next.pageTypes && next.pageTypes.length > 0 ? next.pageTypes : DEFAULT_PAGE_TYPES
+      );
+    }
+    if (!headerChanged && !typesChanged) {
+      setFrontpageDirty(true);
+      setFrontpageState(next);
+    }
+  };
+
   const [heroMediaPickerOpen, setHeroMediaPickerOpen] = useState(false);
   const [ringWorkPickerTargetId, setRingWorkPickerTargetId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [isSavingConfig, setIsSavingConfig] = useState(false);
   const [confirmResetDb, setConfirmResetDb] = useState(false);
 
   const imageFileInputRef = useRef<HTMLInputElement>(null);
@@ -690,7 +770,7 @@ export function CommandCenterView({
   };
 
   // Categories helpers
-  const handleAddCategoryRow = (e: React.FormEvent) => {
+  const handleAddCategoryRow = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = newCatName.trim();
     const slug = slugifyTitle(clean);
@@ -699,33 +779,65 @@ export function CommandCenterView({
       flashStatus('Diese Kategorie existiert bereits.');
       return;
     }
-    setCatDrafts((prev) => [
-      ...prev,
-      {
-        slug,
-        name: clean,
-        description: newCatDesc.trim() || `Kanonische Einträge in der Kategorie ${clean}.`,
-        updatedAt: new Date().toISOString(),
-      },
-    ]);
+    const nextCategory: WikiCategory = {
+      slug,
+      name: clean,
+      description: newCatDesc.trim() || `Kanonische Einträge in der Kategorie ${clean}.`,
+      updatedAt: new Date().toISOString(),
+    };
+    const nextCats = [...catDrafts, nextCategory];
+    setCatDrafts(nextCats);
     setNewCatName('');
     setNewCatDesc('');
+
+    // Immediately persist newly added category so it is never lost on reload or concurrent edits
+    setIsSavingConfig(true);
+    try {
+      const saved = onSaveCategories ? await onSaveCategories(nextCats, []) : true;
+      if (saved === false) {
+        flashStatus('Warnung: Kategorie lokal vorgemerkt, aber Server-Speicherung fehlgeschlagen.');
+        return;
+      }
+      setCatDirty(false);
+      flashStatus(`Kategorie „${clean}“ hinzugefügt & auf dem Server gespeichert.`);
+    } finally {
+      setIsSavingConfig(false);
+    }
   };
 
   const moveCategoryRow = (idx: number, delta: -1 | 1) => {
     const target = idx + delta;
     if (target < 0 || target >= catDrafts.length) return;
-    setCatDrafts((prev) => {
-      const copy = [...prev];
-      const [item] = copy.splice(idx, 1);
-      copy.splice(target, 0, item);
-      return copy;
-    });
+    const copy = [...catDrafts];
+    const [item] = copy.splice(idx, 1);
+    copy.splice(target, 0, item);
+    setCatDrafts(copy);
   };
 
-  const handleSaveAllCategories = () => {
+  const handleSaveAllCategories = async () => {
     const renamedPairs: { oldName: string; newName: string }[] = [];
-    const cleaned = catDrafts.map((c) => {
+    const draftWithPending = [...catDrafts];
+    const pendingName = newCatName.trim();
+    const pendingSlug = slugifyTitle(pendingName);
+    if (
+      pendingName &&
+      pendingSlug &&
+      !draftWithPending.some(
+        (c) => c.slug === pendingSlug || c.name.toLowerCase() === pendingName.toLowerCase()
+      )
+    ) {
+      draftWithPending.push({
+        slug: pendingSlug,
+        name: pendingName,
+        description: newCatDesc.trim() || `Kanonische Einträge in der Kategorie ${pendingName}.`,
+        updatedAt: new Date().toISOString(),
+      });
+      setCatDrafts(draftWithPending);
+      setNewCatName('');
+      setNewCatDesc('');
+    }
+
+    const cleaned = draftWithPending.map((c) => {
       const origName = catRenameMap[c.slug];
       if (origName && origName !== c.name) {
         renamedPairs.push({ oldName: origName, newName: c.name.trim() || origName });
@@ -736,11 +848,20 @@ export function CommandCenterView({
         updatedAt: new Date().toISOString(),
       };
     });
-    if (onSaveCategories) {
-      onSaveCategories(cleaned, renamedPairs);
+
+    setIsSavingConfig(true);
+    try {
+      const saved = onSaveCategories ? await onSaveCategories(cleaned, renamedPairs) : true;
+      if (saved === false) {
+        flashStatus('Fehler: Wiki-Kategorien konnten nicht auf dem Server gespeichert werden.');
+        return;
+      }
+      setCatRenameMap({});
+      setCatDirty(false);
+      flashStatus('Wiki-Kategorien gespeichert.');
+    } finally {
+      setIsSavingConfig(false);
     }
-    setCatRenameMap({});
-    flashStatus('Wiki-Kategorien gespeichert.');
   };
 
   // Header nav helpers
@@ -871,55 +992,150 @@ export function CommandCenterView({
     }));
   };
 
-  const handleSaveSiteConfig = () => {
-    onUpdateSiteConfig(siteDraft);
-    flashStatus('Startseite, Kristalle & Header-Navigation gespeichert.');
+  const handleSaveHeaderNavClick = async () => {
+    setIsSavingConfig(true);
+    try {
+      const saved = onSaveHeaderNav
+        ? await onSaveHeaderNav(siteDraft.headerNav)
+        : await onUpdateSiteConfig(siteDraft);
+      if (saved === false) {
+        flashStatus('Fehler: Header-Navigation konnte nicht auf dem Server gespeichert werden.');
+        return;
+      }
+      setHeaderNavDirty(false);
+      flashStatus('Header-Navigation gespeichert.');
+    } finally {
+      setIsSavingConfig(false);
+    }
+  };
+
+  const handleSaveSiteConfig = async () => {
+    setIsSavingConfig(true);
+    try {
+      const saved = onSaveFrontpageConfig
+        ? await onSaveFrontpageConfig(siteDraft)
+        : await onUpdateSiteConfig(siteDraft);
+      if (saved === false) {
+        flashStatus('Fehler: Konfiguration konnte nicht auf dem Server gespeichert werden.');
+        return;
+      }
+      setFrontpageDirty(false);
+      flashStatus('Startseite, Kristalle & Layout gespeichert.');
+    } finally {
+      setIsSavingConfig(false);
+    }
   };
 
   // PageType helpers
-  const currentPageTypes = siteDraft.pageTypes && siteDraft.pageTypes.length > 0
-    ? siteDraft.pageTypes
-    : DEFAULT_PAGE_TYPES;
+  const getPageTypesList = (cfg: SiteConfig): PageTypeDefinition[] =>
+    cfg.pageTypes && cfg.pageTypes.length > 0 ? cfg.pageTypes : DEFAULT_PAGE_TYPES;
+
+  const currentPageTypes = getPageTypesList(siteDraft);
+
+  const hasUnsavedPageTypes = useMemo(() => {
+    if (newTypeLabel.trim().length > 0) return true;
+    const savedList = resolvePageTypes(db.siteConfig);
+    return JSON.stringify(currentPageTypes) !== JSON.stringify(savedList);
+  }, [currentPageTypes, db.siteConfig, newTypeLabel]);
+
+  const buildNextPageTypeItem = (
+    existing: PageTypeDefinition[],
+    labelRaw: string,
+    pluralRaw: string,
+    colorRaw: string
+  ): PageTypeDefinition => {
+    const label = labelRaw.trim();
+    const baseId = slugifyTitle(label) || `typ-${Date.now().toString(36)}`;
+    let uniqueId = baseId;
+    let suffix = 2;
+    while (existing.some((t) => t.id === uniqueId)) {
+      uniqueId = `${baseId}-${suffix}`;
+      suffix += 1;
+    }
+    return {
+      id: uniqueId,
+      label,
+      pluralLabel: pluralRaw.trim() || label,
+      color: colorRaw || '#5CD62E',
+    };
+  };
 
   const movePageType = (idx: number, delta: -1 | 1) => {
-    const target = idx + delta;
-    if (target < 0 || target >= currentPageTypes.length) return;
     setSiteDraft((prev) => {
-      const copy = [...(prev.pageTypes && prev.pageTypes.length > 0 ? prev.pageTypes : DEFAULT_PAGE_TYPES)];
+      const copy = [...getPageTypesList(prev)];
+      const target = idx + delta;
+      if (target < 0 || target >= copy.length) return prev;
       const [item] = copy.splice(idx, 1);
       copy.splice(target, 0, item);
       return { ...prev, pageTypes: copy };
     });
   };
 
-  const handleAddPageType = (e: React.FormEvent) => {
+  const handleAddPageType = async (e: React.FormEvent) => {
     e.preventDefault();
     const label = newTypeLabel.trim();
     if (!label) return;
-    const baseId = slugifyTitle(label) || `typ-${Date.now().toString(36)}`;
-    let uniqueId = baseId;
-    let suffix = 2;
-    while (currentPageTypes.some((t) => t.id === uniqueId)) {
-      uniqueId = `${baseId}-${suffix}`;
-      suffix += 1;
-    }
-    const nextItem: PageTypeDefinition = {
-      id: uniqueId,
-      label,
-      pluralLabel: newTypePlural.trim() || label,
-      color: newTypeColor || '#5CD62E',
-    };
-    setSiteDraft((prev) => ({
-      ...prev,
-      pageTypes: [...currentPageTypes, nextItem],
-    }));
+    const nextItem = buildNextPageTypeItem(currentPageTypes, label, newTypePlural, newTypeColor);
+    const nextTypes = [...currentPageTypes, nextItem];
+    setPageTypesDirty(true);
+    setPageTypesState(nextTypes);
     setNewTypeLabel('');
     setNewTypePlural('');
+
+    // Immediately persist newly added article type to server
+    setIsSavingConfig(true);
+    try {
+      const saved = onSavePageTypes
+        ? await onSavePageTypes(nextTypes)
+        : await onUpdateSiteConfig({ ...siteDraft, pageTypes: nextTypes });
+      if (saved === false) {
+        flashStatus('Warnung: Typ lokal vorgemerkt, aber Server-Speicherung fehlgeschlagen.');
+        return;
+      }
+      setPageTypesDirty(false);
+      flashStatus(`Artikel-Typ „${label}“ hinzugefügt & auf dem Server gespeichert.`);
+    } finally {
+      setIsSavingConfig(false);
+    }
   };
 
-  const handleSavePageTypes = () => {
-    onUpdateSiteConfig(siteDraft);
-    flashStatus('Artikel-Typen gespeichert.');
+  const handleSavePageTypes = async () => {
+    let nextPageTypes: PageTypeDefinition[] = currentPageTypes.map((pt) => ({
+      ...pt,
+      label: pt.label.trim() || pt.id,
+      pluralLabel: (pt.pluralLabel || '').trim() || pt.label.trim() || pt.id,
+    }));
+
+    const pendingLabel = newTypeLabel.trim();
+    if (pendingLabel) {
+      const nextItem = buildNextPageTypeItem(
+        nextPageTypes,
+        pendingLabel,
+        newTypePlural,
+        newTypeColor
+      );
+      nextPageTypes = [...nextPageTypes, nextItem];
+      setNewTypeLabel('');
+      setNewTypePlural('');
+    }
+
+    setPageTypesDirty(true);
+    setPageTypesState(nextPageTypes);
+
+    setIsSavingConfig(true);
+    try {
+      const saved = onSavePageTypes
+        ? await onSavePageTypes(nextPageTypes)
+        : await onUpdateSiteConfig({ ...siteDraft, pageTypes: nextPageTypes });
+      if (saved === false) {
+        flashStatus('Fehler: Artikel-Typen konnten nicht auf dem Server gespeichert werden.');
+        return;
+      }
+      setPageTypesDirty(false);
+      flashStatus('Artikel-Typen gespeichert.');
+    } finally {
+      setIsSavingConfig(false);
+    }
   };
 
   const linkAssetsCount = assets.filter(
@@ -953,9 +1169,41 @@ export function CommandCenterView({
           <h1 className="mt-1 font-display text-3xl font-semibold text-[#F2EDE8] sm:text-4xl">
             Lager, Kategorien, Seiten &amp; Startseite
           </h1>
+          {activeCommandAdmins && activeCommandAdmins.filter((a) => !a.isOwnSession).length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-amber-200">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 font-semibold">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+                <span>
+                  Ebenfalls in der Kommandozentrale:{' '}
+                  {activeCommandAdmins
+                    .filter((a) => !a.isOwnSession)
+                    .map((a) => `${a.editorDisplayName} (${a.tab})`)
+                    .join(', ')}
+                </span>
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {onRefreshFromServer && (
+            <button
+              type="button"
+              onClick={() => {
+                setCatDirty(false);
+                setPageTypesDirty(false);
+                setHeaderNavDirty(false);
+                setFrontpageDirty(false);
+                onRefreshFromServer();
+                flashStatus('Aktueller Server-Stand geladen.');
+              }}
+              className="aap-shadow-control inline-flex items-center gap-1.5 rounded-full bg-[#0A0908] px-3.5 py-2 text-xs font-medium text-[#F2EDE8]/85 hover:border-[#4AB91E] hover:text-[#5CD62E] cursor-pointer"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Sync</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenLoginModal}
@@ -1616,7 +1864,11 @@ export function CommandCenterView({
           </div>
 
           <div className="aap-shadow-inset divide-y divide-black/80 rounded-xl bg-[#0A0908]">
-            {filteredPages.map((p) => (
+            {filteredPages.map((p) => {
+              const lockInfo = activePageLocks?.find(
+                (l) => !l.isOwnSession && (l.pageId === p.id || l.slug === p.slug)
+              );
+              return (
               <div
                 key={p.slug}
                 className="flex flex-wrap items-center justify-between gap-4 p-4 hover:bg-white/[0.02]"
@@ -1638,6 +1890,12 @@ export function CommandCenterView({
                     >
                       {p.status === 'published' ? 'Live' : 'Entwurf'}
                     </span>
+                    {lockInfo && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                        <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+                        In Bearbeitung · {lockInfo.editorDisplayName}
+                      </span>
+                    )}
                   </div>
                   <p className="mt-0.5 text-[11px] text-[#F2EDE8]/50 truncate">
                     /{p.slug} · {p.blocks.length} Blöcke · {p.categories.join(', ') || 'Ohne Kategorie'}
@@ -1701,7 +1959,8 @@ export function CommandCenterView({
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -1716,16 +1975,24 @@ export function CommandCenterView({
                 Wiki-Kategorien definieren
               </h2>
               <p className="text-xs text-[#F2EDE8]/60 mt-0.5">
-                Die Kommandozentrale bestimmt, welche Kategorien es im Wiki gibt. Umbenennungen werden auf allen Seiten übernommen.
+                Die Kommandozentrale bestimmt, welche Kategorien es im Wiki gibt. Neue Kategorien werden sofort auf dem Server gespeichert.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleSaveAllCategories}
-              className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white cursor-pointer"
-            >
-              <Save className="h-3.5 w-3.5" /> Kategorien speichern
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {(catDirty || newCatName.trim().length > 0) && (
+                <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-[11px] font-semibold text-amber-300">
+                  Ungespeichert
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={isSavingConfig}
+                onClick={handleSaveAllCategories}
+                className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white disabled:opacity-60 cursor-pointer"
+              >
+                <Save className="h-3.5 w-3.5" /> {isSavingConfig ? 'Speichert…' : 'Kategorien speichern'}
+              </button>
+            </div>
           </div>
 
           <form
@@ -1847,6 +2114,11 @@ export function CommandCenterView({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              {hasUnsavedPageTypes && (
+                <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-3 py-1 text-[11px] font-semibold text-amber-300">
+                  Ungespeichert
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() =>
@@ -1861,10 +2133,11 @@ export function CommandCenterView({
               </button>
               <button
                 type="button"
+                disabled={isSavingConfig}
                 onClick={handleSavePageTypes}
-                className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+                className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-5 py-2 text-xs font-semibold text-white disabled:opacity-60 cursor-pointer"
               >
-                <Save className="h-3.5 w-3.5" /> Typen speichern
+                <Save className="h-3.5 w-3.5" /> {isSavingConfig ? 'Speichert…' : 'Typen speichern'}
               </button>
             </div>
           </div>
@@ -1939,7 +2212,7 @@ export function CommandCenterView({
                       const val = e.target.value;
                       setSiteDraft((prev) => ({
                         ...prev,
-                        pageTypes: currentPageTypes.map((item) =>
+                        pageTypes: getPageTypesList(prev).map((item) =>
                           item.id === pt.id ? { ...item, color: val } : item
                         ),
                       }));
@@ -1955,7 +2228,7 @@ export function CommandCenterView({
                       const val = e.target.value;
                       setSiteDraft((prev) => ({
                         ...prev,
-                        pageTypes: currentPageTypes.map((item) =>
+                        pageTypes: getPageTypesList(prev).map((item) =>
                           item.id === pt.id ? { ...item, label: val } : item
                         ),
                       }));
@@ -1971,7 +2244,7 @@ export function CommandCenterView({
                       const val = e.target.value;
                       setSiteDraft((prev) => ({
                         ...prev,
-                        pageTypes: currentPageTypes.map((item) =>
+                        pageTypes: getPageTypesList(prev).map((item) =>
                           item.id === pt.id ? { ...item, pluralLabel: val } : item
                         ),
                       }));
@@ -1992,10 +2265,14 @@ export function CommandCenterView({
                     type="button"
                     disabled={currentPageTypes.length <= 1}
                     onClick={() =>
-                      setSiteDraft((prev) => ({
-                        ...prev,
-                        pageTypes: currentPageTypes.filter((item) => item.id !== pt.id),
-                      }))
+                      setSiteDraft((prev) => {
+                        const list = getPageTypesList(prev);
+                        if (list.length <= 1) return prev;
+                        return {
+                          ...prev,
+                          pageTypes: list.filter((item) => item.id !== pt.id),
+                        };
+                      })
                     }
                     title={
                       currentPageTypes.length <= 1
@@ -2048,10 +2325,11 @@ export function CommandCenterView({
               </button>
               <button
                 type="button"
-                onClick={handleSaveSiteConfig}
-                className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-5 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                disabled={isSavingConfig}
+                onClick={handleSaveHeaderNavClick}
+                className="aap-gradient-bg aap-shadow-control inline-flex items-center gap-1.5 rounded-full px-5 py-1.5 text-xs font-semibold text-white disabled:opacity-60 cursor-pointer"
               >
-                <Save className="h-3.5 w-3.5" /> Speichern
+                <Save className="h-3.5 w-3.5" /> {isSavingConfig ? 'Speichert…' : 'Speichern'}
               </button>
             </div>
           </div>
@@ -2111,12 +2389,30 @@ export function CommandCenterView({
 
                   <select
                     value={menu.source}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const nextSource = e.target.value as HeaderNavDropdown['source'];
+                      const allCatNames = Array.from(
+                        new Set([
+                          ...db.categories.map((c) => c.name),
+                          ...db.pages.flatMap((pg) => pg.categories),
+                        ])
+                      )
+                        .filter(Boolean)
+                        .sort((a, b) => a.localeCompare(b, 'de'));
+                      const allTypeOpts = resolvePageTypes(siteDraft);
                       updateHeaderMenu(menu.id, (m) => ({
                         ...m,
-                        source: e.target.value as HeaderNavDropdown['source'],
+                        source: nextSource,
+                        autoCategory:
+                          nextSource === 'auto-category'
+                            ? m.autoCategory || allCatNames[0] || ''
+                            : m.autoCategory,
+                        autoPageType:
+                          nextSource === 'auto-page-type'
+                            ? m.autoPageType || allTypeOpts[0]?.id || 'character'
+                            : m.autoPageType,
                         customItems:
-                          e.target.value === 'custom' && (!m.customItems || m.customItems.length === 0)
+                          nextSource === 'custom' && (!m.customItems || m.customItems.length === 0)
                             ? [
                                 {
                                   id: uid('link'),
@@ -2126,13 +2422,15 @@ export function CommandCenterView({
                                 },
                               ]
                             : m.customItems,
-                      }))
-                    }
+                      }));
+                    }}
                     className="aap-shadow-inset rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
                   >
                     <option value="auto-characters">Auto: Alle Charaktere</option>
                     <option value="auto-works">Auto: Alle Werke</option>
                     <option value="auto-world">Auto: Welt &amp; Systeme</option>
+                    <option value="auto-category">Auto: Kategorie (auch eigene)</option>
+                    <option value="auto-page-type">Auto: Artikel-Typ (auch eigene)</option>
                     <option value="custom">Eigene Links festlegen</option>
                   </select>
 
@@ -2149,6 +2447,75 @@ export function CommandCenterView({
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
+
+                {menu.source === 'auto-category' && (
+                  <div className="flex flex-wrap items-center gap-2.5 border-t border-black/80 pt-3 pl-4">
+                    <span className="text-[11px] font-semibold text-[#5CD62E]">
+                      Automatisch befüllen aus Kategorie:
+                    </span>
+                    <select
+                      value={menu.autoCategory || ''}
+                      onChange={(e) =>
+                        updateHeaderMenu(menu.id, (m) => ({
+                          ...m,
+                          autoCategory: e.target.value,
+                        }))
+                      }
+                      className="aap-shadow-inset rounded-lg bg-[#131110] px-3 py-1.5 text-xs font-medium text-[#F2EDE8]"
+                    >
+                      {(() => {
+                        const allCats = Array.from(
+                          new Set([
+                            ...db.categories.map((c) => c.name),
+                            ...db.pages.flatMap((pg) => pg.categories),
+                            ...(menu.autoCategory ? [menu.autoCategory] : []),
+                          ])
+                        )
+                          .filter(Boolean)
+                          .sort((a, b) => a.localeCompare(b, 'de'));
+                        return allCats.length > 0 ? (
+                          allCats.map((catName) => (
+                            <option key={catName} value={catName}>
+                              {catName}
+                            </option>
+                          ))
+                        ) : (
+                          <option value="">Keine Kategorien vorhanden</option>
+                        );
+                      })()}
+                    </select>
+                    <span className="text-[11px] text-[#F2EDE8]/55">
+                      Alle Artikel mit dieser Kategorie erscheinen automatisch in diesem Menü.
+                    </span>
+                  </div>
+                )}
+
+                {menu.source === 'auto-page-type' && (
+                  <div className="flex flex-wrap items-center gap-2.5 border-t border-black/80 pt-3 pl-4">
+                    <span className="text-[11px] font-semibold text-[#5CD62E]">
+                      Automatisch befüllen aus Artikel-Typ:
+                    </span>
+                    <select
+                      value={menu.autoPageType || ''}
+                      onChange={(e) =>
+                        updateHeaderMenu(menu.id, (m) => ({
+                          ...m,
+                          autoPageType: e.target.value,
+                        }))
+                      }
+                      className="aap-shadow-inset rounded-lg bg-[#131110] px-3 py-1.5 text-xs font-medium text-[#F2EDE8]"
+                    >
+                      {resolvePageTypes(siteDraft).map((pt) => (
+                        <option key={pt.id} value={pt.id}>
+                          {pt.pluralLabel || pt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="text-[11px] text-[#F2EDE8]/55">
+                      Alle Artikel dieses Typs erscheinen automatisch in diesem Menü.
+                    </span>
+                  </div>
+                )}
 
                 {menu.source === 'custom' && (
                   <div className="space-y-2 border-t border-black/80 pt-3 pl-4">

@@ -81,7 +81,11 @@ export class LocalStorageAdapter implements WikiStorageAdapter {
 
   async saveDatabase(db: WikiDatabase): Promise<void> {
     if (typeof window === 'undefined') return;
-    window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(db));
+    try {
+      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(db));
+    } catch {
+      // Ignore storage quota errors when server persistence handles full storage
+    }
   }
 
   async savePage(page: WikiPage): Promise<WikiPage> {
