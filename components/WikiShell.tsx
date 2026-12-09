@@ -2503,7 +2503,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-black/80 pt-8 text-xs text-[#F2EDE8]/45">
               <span>
-                © {currentYear} Austrian Anime Productions · In Zusammenarbeit mit Vantech Studios · {db.siteConfig?.version || DEFAULT_APP_VERSION}
+                © {currentYear} Austrian Anime Productions · In Zusammenarbeit mit Vantech Studios · {DEFAULT_APP_VERSION}
               </span>
               <div className="flex flex-wrap gap-6 text-[#F2EDE8]/70">
                 <button

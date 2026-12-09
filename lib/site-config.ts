@@ -24,7 +24,7 @@ export function getPageTypeLabel(
   return found?.label || pageType || 'Artikel';
 }
 
-export const DEFAULT_APP_VERSION = 'Sigma 1.0.0';
+export const DEFAULT_APP_VERSION = 'Sigma 1.0.1';
 
 export const DEFAULT_SITE_CONFIG: SiteConfig = {
   version: DEFAULT_APP_VERSION,
@@ -351,6 +351,6 @@ export function resolveSiteConfig(input?: Partial<SiteConfig>): SiteConfig {
       Array.isArray(input?.pageTypes) && input.pageTypes.length > 0
         ? input.pageTypes
         : DEFAULT_PAGE_TYPES,
-    version: input?.version?.trim() || DEFAULT_APP_VERSION,
+    version: DEFAULT_APP_VERSION,
   };
 }
