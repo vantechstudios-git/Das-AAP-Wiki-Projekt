@@ -1,6 +1,7 @@
 import {
   CustomGraphEdge,
   CustomGraphNode,
+  GalleryGridFormat,
   GalleryItem,
   ImageAspectRatio,
   ImageFitMode,
@@ -196,8 +197,12 @@ export function serializePageToAapSource(page: WikiPage): string {
 
       case 'gallery': {
         const modeLabel = block.mode === 'ring' ? 'rotation' : block.mode;
+        const formatFlag =
+          block.mode === 'grid' && block.gridFormat && block.gridFormat !== 'portrait'
+            ? ` | Format: ${block.gridFormat}`
+            : '';
         lines.push(
-          `[[galerie: ${modeLabel}${block.title ? ` | Titel: ${block.title}` : ''}`
+          `[[galerie: ${modeLabel}${block.title ? ` | Titel: ${block.title}` : ''}${formatFlag}`
         );
         for (const item of block.items) {
           lines.push(
@@ -538,6 +543,20 @@ export function parseAapSourceToPage(
       const galTitle = titlePart
         ? titlePart.replace(/^titel\s*:/i, '').trim()
         : undefined;
+      const formatPart = headerParts.find((p) => /^format\s*:/i.test(p));
+      const rawFormat = formatPart
+        ? formatPart.replace(/^format\s*:/i, '').trim().toLowerCase()
+        : '';
+      const gridFormat: GalleryGridFormat | undefined =
+        rawFormat === 'box' || rawFormat === 'boxen' || rawFormat === '1:1'
+          ? 'box'
+          : rawFormat === 'wide' || rawFormat === 'breit' || rawFormat === '16:9'
+          ? 'wide'
+          : rawFormat === 'full' || rawFormat === 'komplett' || rawFormat === 'auto'
+          ? 'full'
+          : rawFormat === 'portrait' || rawFormat === 'hochkant' || rawFormat === '3:4'
+          ? 'portrait'
+          : undefined;
 
       const items: GalleryItem[] = [];
       if (!trimmed.endsWith(']]')) {
@@ -575,6 +594,7 @@ export function parseAapSourceToPage(
         type: 'gallery',
         title: galTitle,
         mode,
+        ...(gridFormat ? { gridFormat } : {}),
         items,
       });
       i += 1;

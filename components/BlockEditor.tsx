@@ -6,6 +6,7 @@ import {
   BackgroundPatternType,
   CustomGraphEdge,
   CustomGraphNode,
+  GalleryGridFormat,
   GalleryItem,
   HotspotMap,
   HotspotSpot,
@@ -2216,6 +2217,28 @@ export function BlockEditor({
             <option value="slideshow">Diashow</option>
             <option value="ring">3D-Rotationsgalerie</option>
           </select>
+          {block.mode === 'grid' && (
+            <select
+              value={block.gridFormat || 'portrait'}
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'gallery'
+                    ? {
+                        ...b,
+                        gridFormat: e.target.value as GalleryGridFormat,
+                      }
+                    : b
+                )
+              }
+              aria-label="Raster-Bildformat"
+              className="aap-shadow-inset rounded-lg bg-[#131110] px-2.5 py-1.5 text-xs text-[#5CD62E]"
+            >
+              <option value="portrait">Hochkant (3:4)</option>
+              <option value="box">Boxen (1:1)</option>
+              <option value="wide">Wide (16:9)</option>
+              <option value="full">Komplett (Original)</option>
+            </select>
+          )}
         </div>
         <button
           type="button"
@@ -2321,13 +2344,27 @@ export function BlockEditor({
                   itemId: item.id,
                 });
               }}
-              className="relative aspect-[4/3] overflow-hidden rounded cursor-pointer"
+              className={`relative overflow-hidden rounded cursor-pointer ${
+                block.mode === 'grid' && block.gridFormat === 'box'
+                  ? 'aspect-square'
+                  : block.mode === 'grid' && block.gridFormat === 'wide'
+                  ? 'aspect-[16/9]'
+                  : block.mode === 'grid' && block.gridFormat === 'full'
+                  ? 'bg-[#0A0908]'
+                  : block.mode === 'grid'
+                  ? 'aspect-[3/4]'
+                  : 'aspect-[4/3]'
+              }`}
             >
               <img
                 src={withBasePath(item.url)}
                 alt={item.label}
                 referrerPolicy="no-referrer"
-                className="h-full w-full object-cover"
+                className={
+                  block.mode === 'grid' && block.gridFormat === 'full'
+                    ? 'h-auto w-full object-contain'
+                    : 'h-full w-full object-cover'
+                }
               />
             </div>
             <input
@@ -3393,8 +3430,8 @@ export function BlockEditor({
                     }}
                     className="absolute"
                   >
-                    <div className="aap-gradient-bg aap-shadow-control flex h-7 w-7 items-center justify-center rounded-full text-white">
-                      <MapPin className="h-3.5 w-3.5" />
+                    <div className="aap-gradient-bg aap-shadow-control flex h-5 w-5 items-center justify-center rounded-full text-white ring-1 ring-black/60">
+                      <MapPin className="h-2.5 w-2.5" />
                     </div>
                   </div>
                 ))}

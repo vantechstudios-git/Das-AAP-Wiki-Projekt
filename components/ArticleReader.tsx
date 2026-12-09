@@ -488,6 +488,23 @@ function GalleryRenderer({
     );
   }
 
+  const gridFormat = block.gridFormat || 'portrait';
+  const gridColsClass =
+    gridFormat === 'wide'
+      ? 'grid grid-cols-1 gap-4 sm:grid-cols-2'
+      : gridFormat === 'full'
+      ? 'grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3'
+      : 'grid grid-cols-2 gap-4 sm:grid-cols-3';
+  const imageAspectRatio =
+    gridFormat === 'box'
+      ? '1:1'
+      : gridFormat === 'wide'
+      ? '16:9'
+      : gridFormat === 'full'
+      ? 'auto'
+      : '3:4';
+  const imageFitMode = gridFormat === 'full' ? 'contain' : 'cover';
+
   return (
     <div className="my-8 clear-both">
       {block.title && (
@@ -495,7 +512,7 @@ function GalleryRenderer({
           {block.title}
         </h4>
       )}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+      <div className={gridColsClass}>
         {block.items.map((item) => (
           <div
             key={item.id}
@@ -504,7 +521,8 @@ function GalleryRenderer({
             <WikiImage
               src={item.url}
               alt={item.label}
-              aspectClass="aspect-[3/4]"
+              aspectRatio={imageAspectRatio}
+              fitMode={imageFitMode}
               enableLightbox={!item.linkSlug}
             />
             <div className="mt-2.5">

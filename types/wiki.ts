@@ -99,6 +99,7 @@ export interface WikiPageColorScheme {
 
 export type ImageFitMode = 'cover' | 'contain';
 export type ImageAspectRatio = 'auto' | '1:1' | '4:3' | '16:9' | '3:4' | 'custom';
+export type GalleryGridFormat = 'portrait' | 'box' | 'wide' | 'full';
 
 export type WikiBlock =
   | {
@@ -152,6 +153,7 @@ export type WikiBlock =
       type: 'gallery';
       title?: string;
       mode: 'grid' | 'slideshow' | 'ring';
+      gridFormat?: GalleryGridFormat;
       items: GalleryItem[];
     }
   | {
@@ -361,6 +363,8 @@ export interface HeaderNavDropdown {
     | 'auto-characters'
     | 'auto-works'
     | 'auto-world'
+    | 'auto-locations'
+    | 'auto-systems'
     | 'auto-category'
     | 'auto-page-type'
     | 'custom';

@@ -10,6 +10,7 @@ import {
   Check,
   Image as ImageIcon,
   Layers,
+  Lock,
   MapPin,
   Maximize2,
   Minimize2,
@@ -294,14 +295,21 @@ export function HotspotMapView({
     setIsPanning(false);
   };
 
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    const canWheelZoom =
-      isFullscreen || wheelZoomEnabled || e.ctrlKey || e.metaKey;
-    if (!canWheelZoom) return;
-    e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
-    applyZoom(zoom * factor, { clientX: e.clientX, clientY: e.clientY });
-  };
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      const canWheelZoom =
+        isFullscreen || wheelZoomEnabled || e.ctrlKey || e.metaKey;
+      if (!canWheelZoom) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+      applyZoom(zoom * factor, { clientX: e.clientX, clientY: e.clientY });
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [applyZoom, isFullscreen, wheelZoomEnabled, zoom]);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (e.touches.length === 2) {
@@ -372,11 +380,10 @@ export function HotspotMapView({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
-      onWheel={handleWheel}
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
-      className={`relative overflow-hidden rounded-xl bg-[#0A0908] select-none ${
+      className={`relative overflow-hidden rounded-xl bg-[#0A0908] select-none overscroll-contain ${
         inFullscreenModal ? 'h-full w-full' : 'aspect-[16/9] w-full'
       } ${
         isEditing && clickMode !== 'select'
@@ -429,15 +436,15 @@ export function HotspotMapView({
               aria-label={spot.label}
             >
               <span
-                className={`flex h-8 w-8 items-center justify-center rounded-full text-xs font-semibold tabular-nums shadow-lg transition-transform ${
+                className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold tabular-nums shadow-md ring-1 ring-black/70 transition-transform ${
                   isSelected
-                    ? 'aap-gradient-bg border border-[#4AB91E] text-white scale-110'
-                    : 'aap-shadow-control bg-[#0A0908]/95 text-[#F2EDE8] group-hover:scale-110 group-hover:bg-[#C4170A]'
+                    ? 'aap-gradient-bg border border-[#4AB91E] text-white scale-115'
+                    : 'aap-shadow-control bg-[#0A0908]/95 text-[#F2EDE8] group-hover:scale-115 group-hover:bg-[#C4170A]'
                 }`}
               >
                 {index + 1}
               </span>
-              <span className="aap-shadow-control pointer-events-none absolute top-full left-1/2 mt-1.5 -translate-x-1/2 rounded-md bg-[#0A0908]/95 px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-[#F2EDE8]">
+              <span className="aap-shadow-control pointer-events-none absolute top-full left-1/2 mt-1 -translate-x-1/2 rounded bg-[#0A0908]/95 px-1.5 py-[1px] text-[10px] font-medium leading-tight whitespace-nowrap text-[#F2EDE8]">
                 {spot.label}
               </span>
             </button>
@@ -499,17 +506,21 @@ export function HotspotMapView({
             onClick={() => setWheelZoomEnabled((v) => !v)}
             title={
               wheelZoomEnabled
-                ? 'Direkter Mausrad-Zoom aktiv (Klicken zum Deaktivieren)'
-                : 'Direkten Mausrad-Zoom aktivieren (sonst Strg + Mausrad)'
+                ? 'Mausrad-Lock aktiv: Scrollen zoomt nur die Karte (Klicken zum Deaktivieren)'
+                : 'Mausrad-Zoom & Seiten-Scroll-Lock aktivieren (sonst Strg + Mausrad)'
             }
-            className={`hidden sm:inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold cursor-pointer ${
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold cursor-pointer ${
               wheelZoomEnabled
-                ? 'bg-[#4AB91E]/25 text-[#5CD62E]'
+                ? 'bg-[#4AB91E]/25 text-[#5CD62E] ring-1 ring-[#4AB91E]/60'
                 : 'text-[#F2EDE8]/65 hover:bg-white/10 hover:text-white'
             }`}
           >
-            <MousePointerClick className="h-3 w-3" />
-            <span>Mausrad</span>
+            {wheelZoomEnabled ? (
+              <Lock className="h-3 w-3" />
+            ) : (
+              <MousePointerClick className="h-3 w-3" />
+            )}
+            <span>{wheelZoomEnabled ? 'Mausrad-Lock' : 'Mausrad'}</span>
           </button>
         )}
 
@@ -541,11 +552,13 @@ export function HotspotMapView({
         className="pointer-events-none absolute bottom-2.5 left-3 z-20 rounded-lg bg-[#0A0908]/80 px-2.5 py-1 text-[10px] text-[#F2EDE8]/65 backdrop-blur-sm"
       >
         {zoom > 1
-          ? 'Ziehen zum Verschieben · Doppelklick zum Zurücksetzen'
+          ? wheelZoomEnabled
+            ? 'Ziehen zum Verschieben · Mausrad-Lock aktiv · Doppelklick zum Zurücksetzen'
+            : 'Ziehen zum Verschieben · Doppelklick zum Zurücksetzen'
           : inFullscreenModal
-          ? 'Mausrad oder Doppelklick zum Zoomen'
+          ? 'Mausrad-Lock aktiv · Mausrad oder Doppelklick zum Zoomen'
           : wheelZoomEnabled
-          ? 'Mausrad / Doppelklick zum Zoomen'
+          ? 'Mausrad-Lock aktiv · Scrollen zoomt nur die Karte'
           : 'Doppelklick, Buttons oder Strg + Mausrad zum Zoomen'}
       </div>
     </div>
@@ -554,7 +567,7 @@ export function HotspotMapView({
   return (
     <section className="aap-top-accent aap-shadow-panel overflow-hidden rounded-2xl bg-[#131110]">
       {/* Header + Right-Side Realm Switch (Oberwelt / Unterwelt) */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-black/80 bg-[#0A0908]/45 px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 bg-[#0A0908]/45 px-4 py-3">
         <div className="min-w-0 flex-1">
           {isEditing ? (
             <div className="space-y-1.5 max-w-xl">
@@ -682,8 +695,8 @@ export function HotspotMapView({
       </div>
 
       {/* Main Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px]">
-        <div className="p-4 sm:p-5">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] xl:grid-cols-[1fr_300px]">
+        <div className="p-2 sm:p-3">
           {isEditing && clickMode !== 'select' && (
             <p className="mb-2 text-xs font-medium text-[#5CD62E]">
               {clickMode === 'add'
@@ -700,7 +713,7 @@ export function HotspotMapView({
         </div>
 
         {/* Right Info / Edit Panel */}
-        <div className="flex flex-col justify-between border-t border-black/80 bg-[#0A0908]/60 p-5 lg:border-t-0 lg:border-l">
+        <div className="flex flex-col justify-between border-t border-black/80 bg-[#0A0908]/60 p-4 lg:border-t-0 lg:border-l">
           {isEditing && selectedSpot ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
@@ -861,7 +874,7 @@ export function HotspotMapView({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="aap-top-accent aap-shadow-panel flex h-[90vh] w-full max-w-[1440px] flex-col overflow-hidden rounded-2xl bg-[#131110]"
+            className="aap-top-accent aap-shadow-panel flex h-[94vh] w-full max-w-[96vw] flex-col overflow-hidden rounded-2xl bg-[#131110]"
           >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 px-5 py-3">
               <div>

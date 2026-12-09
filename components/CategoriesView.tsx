@@ -1,14 +1,30 @@
 'use client';
 
 import React, { useState } from 'react';
-import { WikiCategory, WikiPage } from '@/types/wiki';
+import { PageTypeDefinition, WikiCategory, WikiPage } from '@/types/wiki';
 import { slugifyTitle } from '@/lib/inline-markup';
+import { withBasePath } from '@/lib/assets';
+import { getPageTypeLabel } from '@/lib/site-config';
 import { useWikiAuth } from '@/lib/auth-context';
 import { ArrowRight, Check, FolderOpen, Pencil, Plus, X } from 'lucide-react';
+
+function getArticleCardImage(page: WikiPage): string | undefined {
+  if (page.featuredImage) return page.featuredImage;
+  for (const block of page.blocks) {
+    if (block.type === 'infobox' && block.tabs?.[0]?.imageUrl) {
+      return block.tabs[0].imageUrl;
+    }
+    if (block.type === 'image' && block.url) {
+      return block.url;
+    }
+  }
+  return undefined;
+}
 
 interface CategoriesViewProps {
   categories: WikiCategory[];
   pages: WikiPage[];
+  pageTypes?: PageTypeDefinition[];
   selectedCategoryName?: string;
   onSelectCategory: (name?: string) => void;
   onNavigatePage: (slug: string) => void;
@@ -19,6 +35,7 @@ interface CategoriesViewProps {
 export function CategoriesView({
   categories,
   pages,
+  pageTypes,
   selectedCategoryName,
   onSelectCategory,
   onNavigatePage,
@@ -34,6 +51,7 @@ export function CategoriesView({
 
   const [editingDesc, setEditingDesc] = useState(false);
   const [draftDesc, setDraftDesc] = useState('');
+  const [sortOrder, setSortOrder] = useState<'alpha' | 'newest'>('alpha');
 
   const activeCategory = selectedCategoryName
     ? categories.find(
@@ -51,7 +69,14 @@ export function CategoriesView({
   };
 
   if (activeCategory) {
-    const matched = getPagesForCategory(activeCategory.name);
+    const matched = [...getPagesForCategory(activeCategory.name)].sort((a, b) => {
+      if (sortOrder === 'newest') {
+        const timeA = new Date(a.updatedAt || 0).getTime();
+        const timeB = new Date(b.updatedAt || 0).getTime();
+        return timeB - timeA || a.title.localeCompare(b.title, 'de', { sensitivity: 'base' });
+      }
+      return a.title.localeCompare(b.title, 'de', { sensitivity: 'base' });
+    });
 
     return (
       <div className="space-y-8 pb-16">
@@ -69,6 +94,32 @@ export function CategoriesView({
             </button>
 
             <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Sortierung"
+                className="aap-shadow-inset flex items-center gap-1 rounded-xl bg-[#0A0908] p-1"
+              >
+                {(
+                  [
+                    ['alpha', 'A–Z'],
+                    ['newest', 'Neueste'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setSortOrder(key)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                      sortOrder === key
+                        ? 'aap-gradient-bg text-white'
+                        : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
               {canManage && !editingDesc && (
                 <button
                   type="button"
@@ -144,30 +195,58 @@ export function CategoriesView({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {matched.map((p) => (
-            <button
-              key={p.slug}
-              type="button"
-              onClick={() => onNavigatePage(p.slug)}
-              className="aap-top-accent aap-shadow-panel group flex flex-col justify-between overflow-hidden rounded-2xl bg-[#131110] p-5 text-left transition-all hover:-translate-y-0.5 hover:border-[#C4170A]/45 cursor-pointer"
-            >
-              <div>
-                <p className="text-xs font-medium text-[#F2EDE8]/55">
-                  {p.categories.join(' · ')}
-                </p>
-                <h2 className="mt-2 font-display text-2xl font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
-                  {p.title}
-                </h2>
-                <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#F2EDE8]/65">
-                  {p.summary}
-                </p>
-              </div>
-              <span className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#5CD62E]">
-                Artikel lesen <ArrowRight className="h-3.5 w-3.5" />
-              </span>
-            </button>
-          ))}
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {matched.map((p) => {
+            const cardImage = getArticleCardImage(p);
+            const typeLabel = getPageTypeLabel(p.pageType, pageTypes);
+            return (
+              <button
+                key={p.slug}
+                type="button"
+                onClick={() => onNavigatePage(p.slug)}
+                className="aap-top-accent aap-shadow-control aap-themed-card group flex flex-col justify-between overflow-hidden rounded-2xl bg-[#0A0908] p-5 text-left transition-all hover:-translate-y-0.5 hover:border-[#C4170A]/65 cursor-pointer"
+              >
+                <div className="flex items-start gap-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2 text-xs text-[#F2EDE8]/55">
+                      <span className="font-semibold text-[#F0715E]">
+                        {typeLabel}
+                        {p.status === 'draft' ? ' · Entwurf' : ''}
+                      </span>
+                      <span className="truncate">
+                        {p.categories.join(' · ')}
+                      </span>
+                    </div>
+                    <h2 className="mt-2 font-display text-2xl font-semibold text-[#F2EDE8] group-hover:text-[#5CD62E]">
+                      {p.title}
+                    </h2>
+                    <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-[#F2EDE8]/68">
+                      {p.summary || p.subtitle}
+                    </p>
+                  </div>
+
+                  {cardImage && (
+                    <div className="relative h-28 w-20 shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#131110] sm:h-32 sm:w-24">
+                      <img
+                        src={withBasePath(cardImage)}
+                        alt={p.title}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    </div>
+                  )}
+                </div>
+                <div className="mt-4 flex items-center justify-between border-t border-black/80 pt-3 text-xs">
+                  <span className="text-[#F2EDE8]/45 tabular-nums">
+                    {new Date(p.updatedAt).toLocaleDateString('de-AT')}
+                  </span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-[#5CD62E]">
+                    Lesen <ArrowRight className="h-3 w-3" />
+                  </span>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
     );

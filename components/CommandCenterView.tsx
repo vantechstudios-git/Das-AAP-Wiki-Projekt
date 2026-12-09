@@ -231,6 +231,7 @@ export function CommandCenterView({
   // Pages Manager state
   const [pageSearch, setPageSearch] = useState('');
   const [pageStatusFilter, setPageStatusFilter] = useState<'all' | 'published' | 'draft'>('all');
+  const [pageSort, setPageSort] = useState<'alpha' | 'newest'>('alpha');
   const [confirmDeleteSlug, setConfirmDeleteSlug] = useState<string | null>(null);
 
   // Categories Manager state (auto-syncs with server db when not locally edited)
@@ -396,16 +397,25 @@ export function CommandCenterView({
 
   const filteredPages = useMemo(() => {
     const q = pageSearch.trim().toLowerCase();
-    return db.pages.filter((p) => {
-      if (pageStatusFilter !== 'all' && p.status !== pageStatusFilter) return false;
-      if (!q) return true;
-      return (
-        p.title.toLowerCase().includes(q) ||
-        p.slug.toLowerCase().includes(q) ||
-        p.categories.some((c) => c.toLowerCase().includes(q))
-      );
-    });
-  }, [db.pages, pageSearch, pageStatusFilter]);
+    return db.pages
+      .filter((p) => {
+        if (pageStatusFilter !== 'all' && p.status !== pageStatusFilter) return false;
+        if (!q) return true;
+        return (
+          p.title.toLowerCase().includes(q) ||
+          p.slug.toLowerCase().includes(q) ||
+          p.categories.some((c) => c.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => {
+        if (pageSort === 'newest') {
+          const timeA = new Date(a.updatedAt || 0).getTime();
+          const timeB = new Date(b.updatedAt || 0).getTime();
+          return timeB - timeA || a.title.localeCompare(b.title, 'de', { sensitivity: 'base' });
+        }
+        return a.title.localeCompare(b.title, 'de', { sensitivity: 'base' });
+      });
+  }, [db.pages, pageSearch, pageStatusFilter, pageSort]);
 
   const handleSelectBatchFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
@@ -1848,6 +1858,32 @@ export function CommandCenterView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Sortierung"
+                className="aap-shadow-inset flex items-center gap-1 rounded-xl bg-[#0A0908] p-1"
+              >
+                {(
+                  [
+                    ['alpha', 'A–Z'],
+                    ['newest', 'Neueste'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setPageSort(key)}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                      pageSort === key
+                        ? 'aap-gradient-bg text-white'
+                        : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
               <div className="relative w-64">
                 <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#F2EDE8]/45" />
                 <input
@@ -2435,7 +2471,11 @@ export function CommandCenterView({
                   >
                     <option value="auto-characters">Auto: Alle Charaktere</option>
                     <option value="auto-works">Auto: Alle Werke</option>
-                    <option value="auto-world">Auto: Welt &amp; Systeme</option>
+                    <option value="auto-locations">Auto: Orte</option>
+                    <option value="auto-systems">Auto: Systeme</option>
+                    {menu.source === 'auto-world' && (
+                      <option value="auto-world">Auto: Welt &amp; Systeme (Alt)</option>
+                    )}
                     <option value="auto-category">Auto: Kategorie (auch eigene)</option>
                     <option value="auto-page-type">Auto: Artikel-Typ (auch eigene)</option>
                     <option value="custom">Eigene Links festlegen</option>

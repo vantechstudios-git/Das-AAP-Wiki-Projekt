@@ -312,6 +312,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
   const [articleFilter, setArticleFilter] = useState<'all' | WikiPageType>('all');
+  const [articleSort, setArticleSort] = useState<'alpha' | 'newest'>('alpha');
   const [articleSearch, setArticleSearch] = useState('');
   const [globalQuery, setGlobalQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -930,15 +931,38 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   }, [visiblePages, globalQuery]);
 
   const characterPages = useMemo(
-    () => visiblePages.filter((p) => p.pageType === 'character'),
+    () =>
+      visiblePages
+        .filter((p) => p.pageType === 'character')
+        .sort((a, b) => a.title.localeCompare(b.title, 'de', { sensitivity: 'base' })),
     [visiblePages]
   );
   const workPages = useMemo(
-    () => visiblePages.filter((p) => p.pageType === 'work'),
+    () =>
+      visiblePages
+        .filter((p) => p.pageType === 'work')
+        .sort((a, b) => a.title.localeCompare(b.title, 'de', { sensitivity: 'base' })),
+    [visiblePages]
+  );
+  const locationPages = useMemo(
+    () =>
+      visiblePages
+        .filter((p) => p.pageType === 'location')
+        .sort((a, b) => a.title.localeCompare(b.title, 'de', { sensitivity: 'base' })),
+    [visiblePages]
+  );
+  const systemPages = useMemo(
+    () =>
+      visiblePages
+        .filter((p) => p.pageType === 'system')
+        .sort((a, b) => a.title.localeCompare(b.title, 'de', { sensitivity: 'base' })),
     [visiblePages]
   );
   const worldPages = useMemo(
-    () => visiblePages.filter((p) => p.pageType === 'location' || p.pageType === 'system'),
+    () =>
+      visiblePages
+        .filter((p) => p.pageType === 'location' || p.pageType === 'system')
+        .sort((a, b) => a.title.localeCompare(b.title, 'de', { sensitivity: 'base' })),
     [visiblePages]
   );
 
@@ -1484,16 +1508,25 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
   const filteredArticles = useMemo(() => {
     const q = articleSearch.trim().toLowerCase();
-    return visiblePages.filter((p) => {
-      if (articleFilter !== 'all' && p.pageType !== articleFilter) return false;
-      if (!q) return true;
-      return (
-        p.title.toLowerCase().includes(q) ||
-        p.subtitle.toLowerCase().includes(q) ||
-        p.categories.some((c) => c.toLowerCase().includes(q))
-      );
-    });
-  }, [visiblePages, articleFilter, articleSearch]);
+    return visiblePages
+      .filter((p) => {
+        if (articleFilter !== 'all' && p.pageType !== articleFilter) return false;
+        if (!q) return true;
+        return (
+          p.title.toLowerCase().includes(q) ||
+          p.subtitle.toLowerCase().includes(q) ||
+          p.categories.some((c) => c.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => {
+        if (articleSort === 'newest') {
+          const timeA = new Date(a.updatedAt || 0).getTime();
+          const timeB = new Date(b.updatedAt || 0).getTime();
+          return timeB - timeA || a.title.localeCompare(b.title, 'de', { sensitivity: 'base' });
+        }
+        return a.title.localeCompare(b.title, 'de', { sensitivity: 'base' });
+      });
+  }, [visiblePages, articleFilter, articleSearch, articleSort]);
 
   const currentYear = new Date().getFullYear();
 
@@ -1597,6 +1630,85 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       );
     }
 
+    if (menu.source === 'auto-locations') {
+      return (
+        <>
+          {locationPages.length > 0 ? (
+            locationPages.map((p) => (
+              <button
+                key={p.slug}
+                type="button"
+                onClick={() => navigateToPage(p.slug)}
+                className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
+              >
+                <span className="truncate">{p.title}</span>
+                <ArrowRight className="h-3 w-3 shrink-0 text-[#5CD62E]" />
+              </button>
+            ))
+          ) : (
+            <div className="px-4 py-2.5 text-xs text-[#F2EDE8]/55">
+              Noch keine Orte hinterlegt.
+            </div>
+          )}
+          <div className="mt-1 border-t border-black/80 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setArticleFilter('location');
+                navigateToView('articles');
+              }}
+              className="w-full px-4 py-2 text-left text-[11px] font-semibold text-[#F0715E] hover:bg-white/[0.05] cursor-pointer"
+            >
+              Alle Orte anzeigen →
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateToView('map')}
+              className="w-full px-4 py-2 text-left text-[11px] font-semibold text-[#5CD62E] hover:bg-white/[0.05] cursor-pointer"
+            >
+              Interaktive Weltkarte öffnen →
+            </button>
+          </div>
+        </>
+      );
+    }
+
+    if (menu.source === 'auto-systems') {
+      return (
+        <>
+          {systemPages.length > 0 ? (
+            systemPages.map((p) => (
+              <button
+                key={p.slug}
+                type="button"
+                onClick={() => navigateToPage(p.slug)}
+                className="flex w-full items-center justify-between px-4 py-2 text-left text-xs font-medium text-[#F2EDE8] hover:bg-white/[0.05] cursor-pointer"
+              >
+                <span className="truncate">{p.title}</span>
+                <ArrowRight className="h-3 w-3 shrink-0 text-[#5CD62E]" />
+              </button>
+            ))
+          ) : (
+            <div className="px-4 py-2.5 text-xs text-[#F2EDE8]/55">
+              Noch keine Systeme hinterlegt.
+            </div>
+          )}
+          <div className="mt-1 border-t border-black/80 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setArticleFilter('system');
+                navigateToView('articles');
+              }}
+              className="w-full px-4 py-2 text-left text-[11px] font-semibold text-[#F0715E] hover:bg-white/[0.05] cursor-pointer"
+            >
+              Alle Systeme anzeigen →
+            </button>
+          </div>
+        </>
+      );
+    }
+
     if (menu.source === 'auto-world') {
       return (
         <>
@@ -1632,7 +1744,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
             (c) => c.trim().toLowerCase() === targetCategory.toLowerCase()
           )
         )
-        .sort((a, b) => a.title.localeCompare(b.title, 'de'));
+        .sort((a, b) => a.title.localeCompare(b.title, 'de', { sensitivity: 'base' }));
 
       return (
         <>
@@ -1675,7 +1787,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       const targetType = (menu.autoPageType || '').trim();
       const typePages = visiblePages
         .filter((p) => p.pageType === targetType)
-        .sort((a, b) => a.title.localeCompare(b.title, 'de'));
+        .sort((a, b) => a.title.localeCompare(b.title, 'de', { sensitivity: 'base' }));
       const typeLabel = getPageTypeLabel(targetType, resolvePageTypes(resolvedSiteConfig));
 
       return (
@@ -2145,6 +2257,8 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           className={`relative z-10 mx-auto w-full flex-1 px-4 sm:px-6 ${
             view === 'home'
               ? 'max-w-[1280px] pt-0'
+              : view === 'map'
+              ? 'max-w-[1720px] pt-5 pb-12'
               : theaterMode || view === 'editor' || view === 'command'
               ? 'max-w-[1440px] pt-8 pb-16'
               : 'max-w-[1240px] pt-8 pb-16'
@@ -2251,6 +2365,32 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                         placeholder="Liste filtern..."
                         className="aap-shadow-inset rounded-full bg-[#0A0908] py-1.5 pr-4 pl-8 text-xs text-[#F2EDE8] placeholder:text-[#F2EDE8]/40 focus:border-[#C4170A] focus:outline-none"
                       />
+                    </div>
+
+                    <div
+                      role="group"
+                      aria-label="Sortierung"
+                      className="aap-shadow-inset flex items-center gap-1 rounded-xl bg-[#0A0908] p-1"
+                    >
+                      {(
+                        [
+                          ['alpha', 'A–Z'],
+                          ['newest', 'Neueste'],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => setArticleSort(key)}
+                          className={`rounded-lg px-2.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                            articleSort === key
+                              ? 'aap-gradient-bg text-white'
+                              : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
 
                     <div className="aap-shadow-inset flex flex-wrap items-center gap-1 rounded-xl bg-[#0A0908] p-1">
@@ -2411,6 +2551,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 <CategoriesView
                   categories={db.categories}
                   pages={visiblePages}
+                  pageTypes={resolvePageTypes(resolvedSiteConfig)}
                   selectedCategoryName={selectedCategory}
                   onSelectCategory={setSelectedCategory}
                   onNavigatePage={(slug) => navigateToPage(slug)}
@@ -2421,14 +2562,16 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
             )}
 
             {view === 'map' && db.hotspotMaps.length > 0 && (
-              <div className="aap-shadow-panel aap-themed-sheet space-y-6 rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
-                <div className="border-b border-black/80 pb-4">
-                  <p className="grad-text inline-block text-xs font-semibold tracking-[0.2em] uppercase">
-                    Interaktive Weltkarte
-                  </p>
-                  <h1 className="mt-1 font-display text-4xl font-semibold text-[#F2EDE8] sm:text-5xl">
-                    Oberwelt &amp; Unterwelt
-                  </h1>
+              <div className="aap-shadow-panel aap-themed-sheet space-y-4 rounded-2xl bg-[#131110]/94 p-3.5 backdrop-blur-md sm:p-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-black/80 pb-3">
+                  <div>
+                    <p className="grad-text inline-block text-[11px] font-semibold tracking-[0.2em] uppercase">
+                      Interaktive Weltkarte
+                    </p>
+                    <h1 className="mt-0.5 font-display text-3xl font-semibold text-[#F2EDE8] sm:text-4xl">
+                      Oberwelt &amp; Unterwelt
+                    </h1>
+                  </div>
                 </div>
                 <HotspotMapView
                   hotspotMaps={db.hotspotMaps}
