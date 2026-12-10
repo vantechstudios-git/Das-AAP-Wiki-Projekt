@@ -5,6 +5,8 @@ import { promisify } from 'node:util';
 import { NextRequest, NextResponse } from 'next/server';
 import { isTrustedMutationRequest, verifyRequestAuth } from '@/lib/server/auth-store';
 
+export const dynamic = 'force-dynamic';
+
 const execAsync = promisify(exec);
 
 interface GitServerStatus {

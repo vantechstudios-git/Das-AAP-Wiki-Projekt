@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   HotspotMap,
   PageEditPresence,
@@ -231,6 +232,20 @@ function RotationGalleryBlock({
     };
   }, [count]);
 
+  useEffect(() => {
+    if (lightboxIdx === null) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxIdx(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [lightboxIdx]);
+
   const safeActiveIdx = Math.max(0, Math.min(count - 1, centerIdx));
   const activeItem = block.items[safeActiveIdx];
   const lightboxItem = lightboxIdx !== null ? block.items[lightboxIdx] : null;
@@ -368,43 +383,46 @@ function RotationGalleryBlock({
         </div>
       )}
 
-      {lightboxItem && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setLightboxIdx(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
-        >
+      {lightboxItem &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="aap-shadow-panel max-h-[88vh] max-w-3xl overflow-hidden rounded-2xl bg-[#131110] p-3"
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setLightboxIdx(null)}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
           >
-            <img
-              src={withBasePath(lightboxItem.url)}
-              alt={lightboxItem.label}
-              referrerPolicy="no-referrer"
-              className="max-h-[72vh] w-auto rounded-xl object-contain"
-            />
-            <div className="mt-3 flex items-center justify-between gap-3 px-2 pb-1 text-xs">
-              <div>
-                <p className="font-display text-lg font-semibold text-[#F2EDE8]">
-                  {lightboxItem.label}
-                </p>
-                {lightboxItem.caption && (
-                  <p className="text-[#F2EDE8]/65">{lightboxItem.caption}</p>
-                )}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="aap-shadow-panel max-h-[88vh] max-w-3xl overflow-hidden rounded-2xl bg-[#131110] p-3"
+            >
+              <img
+                src={withBasePath(lightboxItem.url)}
+                alt={lightboxItem.label}
+                referrerPolicy="no-referrer"
+                className="max-h-[72vh] w-auto rounded-xl object-contain"
+              />
+              <div className="mt-3 flex items-center justify-between gap-3 px-2 pb-1 text-xs">
+                <div>
+                  <p className="font-display text-lg font-semibold text-[#F2EDE8]">
+                    {lightboxItem.label}
+                  </p>
+                  {lightboxItem.caption && (
+                    <p className="text-[#F2EDE8]/65">{lightboxItem.caption}</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLightboxIdx(null)}
+                  className="aap-shadow-control rounded-lg bg-[#0A0908] px-3 py-1.5 text-xs font-semibold text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+                >
+                  Schließen
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setLightboxIdx(null)}
-                className="aap-shadow-control rounded-lg bg-[#0A0908] px-3 py-1.5 text-xs font-semibold text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
-              >
-                Schließen
-              </button>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </section>
   );
 }
@@ -894,19 +912,26 @@ function VideoPlayerBlock({
       </div>
 
       <div className="relative aspect-video w-full overflow-hidden rounded-xl bg-black">
-        <video
-          ref={videoRef}
-          src={withBasePath(block.url)}
-          poster={block.posterUrl ? withBasePath(block.posterUrl) : undefined}
-          controls
-          playsInline
-          loop={block.loop}
-          muted={block.muted}
-          autoPlay={block.autoplay}
-          onPlay={() => setIsPlaying(true)}
-          onPause={() => setIsPlaying(false)}
-          className="h-full w-full object-contain"
-        />
+        {block.url && block.url.trim() && !/\.svg(\?.*)?$/i.test(block.url.trim()) ? (
+          <video
+            ref={videoRef}
+            src={withBasePath(block.url)}
+            poster={block.posterUrl ? withBasePath(block.posterUrl) : undefined}
+            controls
+            playsInline
+            loop={block.loop}
+            muted={block.muted}
+            autoPlay={block.autoplay}
+            onPlay={() => setIsPlaying(true)}
+            onPause={() => setIsPlaying(false)}
+            className="h-full w-full object-contain"
+          />
+        ) : (
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center text-xs text-[#F2EDE8]/55">
+            <VideoIcon className="h-7 w-7 text-[#5CD62E]/70" />
+            <span>Noch keine Videodatei verknüpft.</span>
+          </div>
+        )}
       </div>
 
       {block.caption && (
@@ -923,7 +948,18 @@ function AudioPlayerBlock({
 }: {
   block: Extract<WikiBlock, { type: 'audio' }>;
 }) {
+  return <AudioPlayerBlockInner key={block.url || block.id} block={block} />;
+}
+
+function AudioPlayerBlockInner({
+  block,
+}: {
+  block: Extract<WikiBlock, { type: 'audio' }>;
+}) {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const hasValidAudioUrl = Boolean(
+    block.url && block.url.trim() && !/\.svg(\?.*)?$/i.test(block.url.trim())
+  );
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -931,16 +967,6 @@ function AudioPlayerBlock({
   const [volume, setVolume] = useState(1);
   const [isLoop, setIsLoop] = useState(Boolean(block.loop));
   const [playbackError, setPlaybackError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setIsPlaying(false);
-    setCurrentTime(0);
-    setDuration(0);
-    setPlaybackError(null);
-    if (audioRef.current) {
-      audioRef.current.load();
-    }
-  }, [block.url]);
 
   const posClass =
     block.align === 'wide'
@@ -1017,39 +1043,42 @@ function AudioPlayerBlock({
       }
       className={`aap-themed-card aap-shadow-panel my-6 clear-both rounded-2xl bg-[#0A0908]/95 p-4 sm:p-5 ${posClass}`}
     >
-      <audio
-        ref={audioRef}
-        src={withBasePath(block.url)}
-        preload="metadata"
-        loop={isLoop}
-        onTimeUpdate={() => {
-          if (audioRef.current) {
-            setCurrentTime(audioRef.current.currentTime);
-          }
-        }}
-        onLoadedMetadata={() => {
-          if (audioRef.current) {
-            setDuration(audioRef.current.duration);
-          }
-        }}
-        onCanPlay={() => setPlaybackError(null)}
-        onError={() => {
-          setIsPlaying(false);
-          setPlaybackError('Audiodatei konnte nicht geladen werden.');
-        }}
-        onEnded={() => {
-          if (!isLoop) setIsPlaying(false);
-        }}
-        onPlay={() => setIsPlaying(true)}
-        onPause={() => setIsPlaying(false)}
-      />
+      {hasValidAudioUrl && (
+        <audio
+          ref={audioRef}
+          src={withBasePath(block.url)}
+          preload="metadata"
+          loop={isLoop}
+          onTimeUpdate={() => {
+            if (audioRef.current) {
+              setCurrentTime(audioRef.current.currentTime);
+            }
+          }}
+          onLoadedMetadata={() => {
+            if (audioRef.current) {
+              setDuration(audioRef.current.duration);
+            }
+          }}
+          onCanPlay={() => setPlaybackError(null)}
+          onError={() => {
+            setIsPlaying(false);
+            setPlaybackError('Audiodatei konnte nicht geladen werden.');
+          }}
+          onEnded={() => {
+            if (!isLoop) setIsPlaying(false);
+          }}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+        />
+      )}
 
       <div className="flex items-center gap-3.5">
         <button
           type="button"
           onClick={togglePlay}
+          disabled={!hasValidAudioUrl}
           aria-label={isPlaying ? 'Pause' : 'Abspielen'}
-          className="aap-gradient-bg relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white shadow-lg transition-transform hover:scale-105 active:scale-95 cursor-pointer"
+          className="aap-gradient-bg relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-white shadow-lg transition-transform hover:scale-105 active:scale-95 disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
         >
           {isPlaying ? (
             <Pause className="h-5 w-5 fill-current" />
@@ -1306,41 +1335,53 @@ export function ArticleReader({
   }, [page.blocks, spoilerIdx]);
 
   const backlinks = useMemo(() => {
+    const targetSlugs = new Set(
+      [page.slug, slugifyTitle(page.title), slugifyTitle(page.slug)].filter(Boolean)
+    );
+    const hasMatchInText = (text?: string) =>
+      Boolean(text && extractWikiLinksFromText(text).some((s) => targetSlugs.has(s)));
+    const matchesSlug = (slug?: string) =>
+      Boolean(slug && (targetSlugs.has(slug) || targetSlugs.has(slugifyTitle(slug))));
+
     return allPages.filter((other) => {
       if (other.slug === page.slug) return false;
+      if (hasMatchInText(other.summary)) return true;
       for (const b of other.blocks) {
         if (b.type === 'paragraph' || b.type === 'quote' || b.type === 'callout') {
-          if (extractWikiLinksFromText(b.text).includes(page.slug)) return true;
+          if (hasMatchInText(b.text)) return true;
+          if (b.type === 'callout' && hasMatchInText(b.title)) return true;
         } else if (b.type === 'list') {
-          if (b.items.some((it) => extractWikiLinksFromText(it).includes(page.slug))) {
+          if (b.items.some((it) => hasMatchInText(it))) {
             return true;
           }
         } else if (b.type === 'infobox') {
-          if (b.fields.some((f) => extractWikiLinksFromText(f.value).includes(page.slug))) {
+          if (b.fields.some((f) => hasMatchInText(f.value))) {
+            return true;
+          }
+        } else if (b.type === 'gallery') {
+          if (b.items.some((it) => matchesSlug(it.linkSlug))) {
             return true;
           }
         } else if (b.type === 'tabs') {
-          if (b.tabs.some((t) => extractWikiLinksFromText(t.body).includes(page.slug))) {
+          if (b.tabs.some((t) => hasMatchInText(t.body))) {
             return true;
           }
         } else if (b.type === 'timeline') {
           if (
             b.entries.some(
-              (en) =>
-                en.linkSlug === page.slug ||
-                extractWikiLinksFromText(en.detail).includes(page.slug)
+              (en) => matchesSlug(en.linkSlug) || hasMatchInText(en.detail)
             )
           ) {
             return true;
           }
         } else if (b.type === 'lore_graph') {
-          if (b.nodes.some((n) => n.linkSlug === page.slug)) {
+          if (b.nodes.some((n) => matchesSlug(n.linkSlug))) {
             return true;
           }
         } else if (b.type === 'table') {
           if (
-            b.headers.some((h) => extractWikiLinksFromText(h).includes(page.slug)) ||
-            b.rows.some((r) => r.some((cell) => extractWikiLinksFromText(cell).includes(page.slug)))
+            b.headers.some((h) => hasMatchInText(h)) ||
+            b.rows.some((r) => r.some((cell) => hasMatchInText(cell)))
           ) {
             return true;
           }
@@ -1348,7 +1389,7 @@ export function ArticleReader({
       }
       return false;
     });
-  }, [allPages, page.slug]);
+  }, [allPages, page.slug, page.title]);
 
   const newestPages = useMemo(() => {
     return allPages

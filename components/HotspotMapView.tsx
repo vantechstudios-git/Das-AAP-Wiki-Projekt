@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { HotspotMap, HotspotSpot, WikiPage } from '@/types/wiki';
 import { withBasePath } from '@/lib/assets';
 import { useWikiAuth } from '@/lib/auth-context';
@@ -861,64 +862,67 @@ export function HotspotMapView({
       </div>
 
       {/* Fullscreen Zoomable Map Modal */}
-      {isFullscreen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={currentMap.title}
-          onClick={() => {
-            setIsFullscreen(false);
-            resetZoom();
-          }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#050403]/90 p-3 backdrop-blur-md sm:p-6"
-        >
+      {isFullscreen &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="aap-top-accent aap-shadow-panel flex h-[94vh] w-full max-w-[96vw] flex-col overflow-hidden rounded-2xl bg-[#131110]"
+            role="dialog"
+            aria-modal="true"
+            aria-label={currentMap.title}
+            onClick={() => {
+              setIsFullscreen(false);
+              resetZoom();
+            }}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-[#050403]/90 p-3 backdrop-blur-md sm:p-6"
           >
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 px-5 py-3">
-              <div>
-                <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
-                  {currentMap.title}
-                </h3>
-                {selectedSpot && (
-                  <p className="text-xs text-[#5CD62E]">
-                    Ausgewählt: {selectedSpot.label}
-                    {selectedSpot.targetSlug && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsFullscreen(false);
-                          resetZoom();
-                          onNavigatePage(selectedSpot.targetSlug);
-                        }}
-                        className="ml-2 underline cursor-pointer"
-                      >
-                        Artikel öffnen →
-                      </button>
-                    )}
-                  </p>
-                )}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="aap-top-accent aap-shadow-panel flex h-[94vh] w-full max-w-[96vw] flex-col overflow-hidden rounded-2xl bg-[#131110]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/80 px-5 py-3">
+                <div>
+                  <h3 className="font-display text-xl font-semibold text-[#F2EDE8]">
+                    {currentMap.title}
+                  </h3>
+                  {selectedSpot && (
+                    <p className="text-xs text-[#5CD62E]">
+                      Ausgewählt: {selectedSpot.label}
+                      {selectedSpot.targetSlug && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsFullscreen(false);
+                            resetZoom();
+                            onNavigatePage(selectedSpot.targetSlug);
+                          }}
+                          className="ml-2 underline cursor-pointer"
+                        >
+                          Artikel öffnen →
+                        </button>
+                      )}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsFullscreen(false);
+                    resetZoom();
+                  }}
+                  aria-label="Vollbild schließen"
+                  className="aap-shadow-control inline-flex items-center gap-1.5 rounded-full bg-[#0A0908] px-3.5 py-1.5 text-xs font-semibold text-[#F2EDE8] hover:bg-[#C4170A] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>Schließen</span>
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsFullscreen(false);
-                  resetZoom();
-                }}
-                aria-label="Vollbild schließen"
-                className="aap-shadow-control inline-flex items-center gap-1.5 rounded-full bg-[#0A0908] px-3.5 py-1.5 text-xs font-semibold text-[#F2EDE8] hover:bg-[#C4170A] cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-                <span>Schließen</span>
-              </button>
+              <div className="min-h-0 flex-1 p-3 sm:p-4">
+                {renderMapViewport(true)}
+              </div>
             </div>
-            <div className="min-h-0 flex-1 p-3 sm:p-4">
-              {renderMapViewport(true)}
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
 
       <MediaPickerModal
         isOpen={imagePickerOpen}

@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Besucher-Kennung fehlt.' }, { status: 400 });
     }
 
-    const result = togglePageFlame({ slug, voterKey });
+    const result = togglePageFlame({ slug, voterKey, allowDrafts: Boolean(admin) });
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.statusCode });
     }

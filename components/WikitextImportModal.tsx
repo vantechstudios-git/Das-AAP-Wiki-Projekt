@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ImportedWikitextResult, importFandomWikitext } from '@/lib/wikitext-importer';
 import { FileCode2, Sparkles, Upload, X } from 'lucide-react';
 
@@ -51,15 +52,15 @@ export function WikitextImportModal({
     return importFandomWikitext(rawText);
   }, [rawText]);
 
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Fandom Wikitext importieren"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#050403]/85 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-[#050403]/85 p-4 backdrop-blur-md"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -213,6 +214,7 @@ export function WikitextImportModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

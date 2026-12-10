@@ -11,13 +11,13 @@ export function detectMediaType(filenameOrUrlOrMime?: string): 'image' | 'video'
   const lower = filenameOrUrlOrMime.toLowerCase();
   if (
     lower.startsWith('video/') ||
-    /\.(mp4|webm|ogv|mov|m4v)(\?.*)?$/i.test(lower)
+    /\.(mp4|webm|ogv|mov|m4v|mkv)(\?.*)?$/i.test(lower)
   ) {
     return 'video';
   }
   if (
     lower.startsWith('audio/') ||
-    /\.(mp3|ogg|wav|m4a|aac|flac|wma)(\?.*)?$/i.test(lower)
+    /\.(mp3|ogg|wav|m4a|aac|flac|wma|opus|weba)(\?.*)?$/i.test(lower)
   ) {
     return 'audio';
   }
@@ -411,9 +411,10 @@ export function saveCustomMediaAsset(asset: {
     asset.sourceType ||
     (asset.url.startsWith('http://') || asset.url.startsWith('https://') ? 'link' : 'upload');
 
+  const resolvedFilename = asset.filename || `upload-${Date.now()}.webp`;
   const newAsset: MediaAsset = {
     id: `media-custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    filename: asset.filename || `upload-${Date.now()}.webp`,
+    filename: resolvedFilename,
     url: asset.url,
     title: asset.title.trim() || 'Eigenes Medium',
     caption: asset.caption?.trim() || undefined,
@@ -422,6 +423,7 @@ export function saveCustomMediaAsset(asset: {
     fileSizeBytes: asset.fileSizeBytes,
     isPlaceholder: false,
     sourceType: inferredType,
+    mediaType: detectMediaType(resolvedFilename || asset.url),
     category: asset.category,
   };
 

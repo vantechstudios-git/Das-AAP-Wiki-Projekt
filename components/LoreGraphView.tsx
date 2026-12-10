@@ -9,7 +9,7 @@ import {
   WikiPageType,
 } from '@/types/wiki';
 import { DEFAULT_PAGE_TYPES, getPageTypeLabel } from '@/lib/site-config';
-import { extractWikiLinksFromText } from '@/lib/inline-markup';
+import { extractWikiLinksFromText, slugifyTitle } from '@/lib/inline-markup';
 import { useWikiAuth } from '@/lib/auth-context';
 import {
   ArrowRight,
@@ -244,7 +244,17 @@ export function LoreGraphView({
 
   // Fast O(V + E) edge extraction + deduplication across blocks
   const edges = useMemo(() => {
-    const slugSet = new Set(visiblePages.map((p) => p.slug));
+    const aliasToSlug = new Map<string, string>();
+    for (const p of visiblePages) {
+      aliasToSlug.set(p.slug, p.slug);
+      const titleSlug = slugifyTitle(p.title);
+      if (titleSlug && !aliasToSlug.has(titleSlug)) aliasToSlug.set(titleSlug, p.slug);
+      const normSlug = slugifyTitle(p.slug);
+      if (normSlug && !aliasToSlug.has(normSlug)) aliasToSlug.set(normSlug, p.slug);
+    }
+    const resolveSlug = (raw?: string) =>
+      raw ? aliasToSlug.get(raw) || aliasToSlug.get(slugifyTitle(raw)) : undefined;
+
     const pairSeen = new Set<string>();
     const list: {
       id?: string;
@@ -257,16 +267,14 @@ export function LoreGraphView({
     const pairKey = (a: string, b: string) => (a < b ? `${a}::${b}` : `${b}::${a}`);
 
     for (const rel of relations) {
-      if (
-        rel.sourceSlug !== rel.targetSlug &&
-        slugSet.has(rel.sourceSlug) &&
-        slugSet.has(rel.targetSlug)
-      ) {
-        pairSeen.add(pairKey(rel.sourceSlug, rel.targetSlug));
+      const src = resolveSlug(rel.sourceSlug);
+      const tgt = resolveSlug(rel.targetSlug);
+      if (src && tgt && src !== tgt) {
+        pairSeen.add(pairKey(src, tgt));
         list.push({
           id: rel.id,
-          source: rel.sourceSlug,
-          target: rel.targetSlug,
+          source: src,
+          target: tgt,
           label: rel.label,
           curated: true,
         });
@@ -311,8 +319,9 @@ export function LoreGraphView({
         }
       }
 
-      for (const target of autoTargets) {
-        if (target === page.slug || !slugSet.has(target)) continue;
+      for (const rawTarget of autoTargets) {
+        const target = resolveSlug(rawTarget);
+        if (!target || target === page.slug) continue;
         const key = pairKey(page.slug, target);
         if (pairSeen.has(key)) continue;
         pairSeen.add(key);
@@ -1156,6 +1165,10 @@ export function LoreGraphView({
       .filter((p) => !q || p.title.toLowerCase().includes(q))
       .sort((a, b) => a.title.localeCompare(b.title, 'de', { sensitivity: 'base' }));
   }, [pages, activePage?.slug, targetFilterQuery]);
+
+  const effectiveTargetSlug = filteredTargetOptions.some((p) => p.slug === newTargetSlug)
+    ? newTargetSlug
+    : filteredTargetOptions[0]?.slug || '';
 
   const beginEditEdge = (edge: (typeof edges)[number]) => {
     if (!canEditRelations) return;
@@ -2075,12 +2088,12 @@ export function LoreGraphView({
                 <form
                   onSubmit={(ev) => {
                     ev.preventDefault();
-                    if (!newTargetSlug || !newRelLabel.trim()) return;
-                    if (newTargetSlug === activePage.slug) return;
+                    if (!effectiveTargetSlug || !newRelLabel.trim()) return;
+                    if (effectiveTargetSlug === activePage.slug) return;
                     onAddRelation({
                       id: createRelId(),
                       sourceSlug: activePage.slug,
-                      targetSlug: newTargetSlug,
+                      targetSlug: effectiveTargetSlug,
                       label: newRelLabel.trim(),
                     });
                     setNewRelLabel('');
@@ -2100,7 +2113,7 @@ export function LoreGraphView({
                     />
                   )}
                   <select
-                    value={newTargetSlug}
+                    value={effectiveTargetSlug}
                     onChange={(e) => setNewTargetSlug(e.target.value)}
                     className="aap-shadow-inset w-full rounded-lg bg-[#0A0908] px-2.5 py-1.5 text-xs text-[#F2EDE8]"
                   >
@@ -2120,7 +2133,7 @@ export function LoreGraphView({
                     />
                     <button
                       type="submit"
-                      disabled={!newRelLabel.trim()}
+                      disabled={!effectiveTargetSlug || !newRelLabel.trim()}
                       className="inline-flex items-center gap-1 rounded-lg border border-[#4AB91E]/50 bg-[#4AB91E]/20 px-3 py-1.5 text-xs font-semibold text-[#5CD62E] disabled:opacity-40 cursor-pointer"
                     >
                       <Plus className="h-3.5 w-3.5" />

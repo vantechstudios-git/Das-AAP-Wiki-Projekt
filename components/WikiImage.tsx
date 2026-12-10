@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ImageAspectRatio, ImageFitMode } from '@/types/wiki';
 import { withBasePath } from '@/lib/assets';
 import { ImageOff, Maximize2, X } from 'lucide-react';
@@ -39,8 +40,23 @@ export function WikiImage({
   hideCaption = false,
   enableLightbox = true,
 }: WikiImageProps) {
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const failed = failedSrc === src;
   const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [lightboxOpen]);
 
   const isAutoAspect = aspectRatio === 'auto';
   const isCustomAspect = aspectRatio === 'custom' && (customHeightPx || 0) > 0;
@@ -75,7 +91,7 @@ export function WikiImage({
                 src={withBasePath(src)}
                 alt={alt}
                 referrerPolicy="no-referrer"
-                onError={() => setFailed(true)}
+                onError={() => setFailedSrc(src)}
                 className={`${
                   isAutoAspect ? 'h-auto w-full' : 'h-full w-full'
                 } ${objectFitClass} transition-transform duration-300 group-hover:scale-[1.03]`}
@@ -109,40 +125,44 @@ export function WikiImage({
         )}
       </figure>
 
-      {lightboxOpen && !failed && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={alt}
-          onClick={() => setLightboxOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#050403]/90 p-6 backdrop-blur-sm"
-        >
+      {lightboxOpen &&
+        !failed &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="aap-top-accent aap-shadow-panel relative max-h-[90vh] max-w-4xl overflow-hidden rounded-2xl bg-[#131110] p-3"
+            role="dialog"
+            aria-modal="true"
+            aria-label={alt}
+            onClick={() => setLightboxOpen(false)}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-[#050403]/90 p-6 backdrop-blur-sm"
           >
-            <button
-              type="button"
-              onClick={() => setLightboxOpen(false)}
-              aria-label="Schließen"
-              className="aap-shadow-control absolute top-4 right-4 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#0A0908]/90 text-[#F2EDE8] transition-colors hover:bg-[#C4170A] cursor-pointer"
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="aap-top-accent aap-shadow-panel relative max-h-[90vh] max-w-4xl overflow-hidden rounded-2xl bg-[#131110] p-3"
             >
-              <X className="h-5 w-5" />
-            </button>
-            <img
-              src={withBasePath(src)}
-              alt={alt}
-              referrerPolicy="no-referrer"
-              className="max-h-[78vh] w-auto max-w-full rounded-lg object-contain"
-            />
-            {!hideCaption && caption && (
-              <p className="mt-2.5 text-center font-display text-sm text-[#F2EDE8]/80">
-                {caption}
-              </p>
-            )}
-          </div>
-        </div>
-      )}
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(false)}
+                aria-label="Schließen"
+                className="aap-shadow-control absolute top-4 right-4 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#0A0908]/90 text-[#F2EDE8] transition-colors hover:bg-[#C4170A] cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+              <img
+                src={withBasePath(src)}
+                alt={alt}
+                referrerPolicy="no-referrer"
+                className="max-h-[78vh] w-auto max-w-full rounded-lg object-contain"
+              />
+              {!hideCaption && caption && (
+                <p className="mt-2.5 text-center font-display text-sm text-[#F2EDE8]/80">
+                  {caption}
+                </p>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </>
   );
 }

@@ -23,7 +23,12 @@ export async function HEAD(
   context: { params: Promise<{ filename: string }> }
 ) {
   const { filename: rawFilename } = await context.params;
-  const filename = decodeURIComponent(rawFilename || '');
+  let filename = '';
+  try {
+    filename = decodeURIComponent(rawFilename || '');
+  } catch {
+    return new NextResponse(null, { status: 400 });
+  }
   const info = getPhysicalMediaFileInfo(filename);
   if (!info) {
     return new NextResponse(null, { status: 404 });
@@ -43,7 +48,12 @@ export async function GET(
   context: { params: Promise<{ filename: string }> }
 ) {
   const { filename: rawFilename } = await context.params;
-  const filename = decodeURIComponent(rawFilename || '');
+  let filename = '';
+  try {
+    filename = decodeURIComponent(rawFilename || '');
+  } catch {
+    return NextResponse.json({ error: 'Ungültiger Dateiname.' }, { status: 400 });
+  }
   const info = getPhysicalMediaFileInfo(filename);
   if (!info) {
     return NextResponse.json({ error: 'Mediendatei nicht gefunden.' }, { status: 404 });
@@ -53,7 +63,8 @@ export async function GET(
   const rangeHeader = req.headers.get('range');
 
   if (rangeHeader && rangeHeader.startsWith('bytes=')) {
-    const [rawStart, rawEnd] = rangeHeader.slice(6).split('-');
+    const firstRange = rangeHeader.slice(6).split(',')[0].trim();
+    const [rawStart, rawEnd] = firstRange.split('-');
     let start = rawStart ? Number.parseInt(rawStart, 10) : NaN;
     let end = rawEnd ? Number.parseInt(rawEnd, 10) : NaN;
 

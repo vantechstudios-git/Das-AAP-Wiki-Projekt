@@ -392,7 +392,10 @@ export function mutateServerWikiDatabase(
     case 'save_page': {
       const isExisting = db.pages.some((p) => p.id === op.page.id);
       let targetSlug = op.page.slug;
-      if (!isExisting && db.pages.some((p) => p.slug === targetSlug)) {
+      const slugCollides = db.pages.some(
+        (p) => p.slug === targetSlug && (!isExisting || p.id !== op.page.id)
+      );
+      if (slugCollides) {
         targetSlug = `${targetSlug}-${Date.now().toString(36).slice(-4)}`;
       }
       const finalPage: WikiPage = { ...op.page, slug: targetSlug };
@@ -446,9 +449,20 @@ export function mutateServerWikiDatabase(
     }
 
     case 'duplicate_page': {
+      let dupSlug = op.page.slug;
+      if (db.pages.some((p) => p.slug === dupSlug)) {
+        dupSlug = `${dupSlug}-${Date.now().toString(36).slice(-4)}`;
+      }
+      const cleanCopy: WikiPage = {
+        ...op.page,
+        slug: dupSlug,
+        flames: 0,
+        flamedBy: [],
+        revisions: [],
+      };
       nextDb = {
         ...db,
-        pages: [op.page, ...db.pages],
+        pages: [cleanCopy, ...db.pages],
       };
       break;
     }
@@ -532,6 +546,7 @@ export function mutateServerWikiDatabase(
 export function togglePageFlame(input: {
   slug: string;
   voterKey: string;
+  allowDrafts?: boolean;
 }): { ok: true; slug: string; flames: number; flamedBy: string[]; hasFlamed: boolean } | { ok: false; statusCode: number; error: string } {
   const db = loadServerWikiDatabase();
   const idx = db.pages.findIndex((p) => p.slug === input.slug);
@@ -540,6 +555,9 @@ export function togglePageFlame(input: {
   }
 
   const page = db.pages[idx];
+  if (page.status === 'draft' && !input.allowDrafts) {
+    return { ok: false, statusCode: 404, error: 'Wiki-Seite nicht gefunden.' };
+  }
   const currentFlamedBy = Array.isArray(page.flamedBy) ? [...page.flamedBy] : [];
   const existingIdx = currentFlamedBy.indexOf(input.voterKey);
   let nextFlames = typeof page.flames === 'number' ? page.flames : 0;
@@ -783,14 +801,20 @@ export function registerExternalMediaLink(input: {
     return { ok: false, statusCode: 400, error: 'Nur http:// oder https:// Bild-Links sind erlaubt.' };
   }
 
-  const hostname = parsed.hostname.toLowerCase();
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (
     hostname === 'localhost' ||
     hostname === '127.0.0.1' ||
+    hostname === '0.0.0.0' ||
     hostname === '::1' ||
+    hostname.startsWith('127.') ||
     hostname.startsWith('169.254.') ||
     hostname.startsWith('10.') ||
-    hostname.startsWith('192.168.')
+    hostname.startsWith('192.168.') ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(hostname) ||
+    hostname.startsWith('fc') ||
+    hostname.startsWith('fd') ||
+    hostname.startsWith('fe80:')
   ) {
     return { ok: false, statusCode: 400, error: 'Interne Netzwerk-URLs sind nicht zulässig.' };
   }
@@ -836,6 +860,16 @@ export function replaceImageUrlAcrossDatabase(oldUrl: string, newUrl: string): W
         : page.background,
     blocks: page.blocks.map((block) => {
       if (block.type === 'image' && block.url === oldUrl) {
+        return { ...block, url: newUrl };
+      }
+      if (block.type === 'video' && (block.url === oldUrl || block.posterUrl === oldUrl)) {
+        return {
+          ...block,
+          url: block.url === oldUrl ? newUrl : block.url,
+          posterUrl: block.posterUrl === oldUrl ? newUrl : block.posterUrl,
+        };
+      }
+      if (block.type === 'audio' && block.url === oldUrl) {
         return { ...block, url: newUrl };
       }
       if (block.type === 'infobox') {

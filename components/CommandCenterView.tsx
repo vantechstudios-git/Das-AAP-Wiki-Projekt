@@ -345,26 +345,48 @@ export function CommandCenterView({
     setAssets(res.assets);
   };
 
-  // Determine which pages reference each media URL
+  // Determine which pages/maps/timelines/frontpage entries reference each media URL
   const mediaUsageMap = useMemo(() => {
     const map = new Map<string, string[]>();
+    const addUsage = (url: string | undefined, label: string) => {
+      if (!url) return;
+      const list = map.get(url) || [];
+      if (!list.includes(label)) list.push(label);
+      map.set(url, list);
+    };
     for (const p of db.pages) {
-      const addRef = (url?: string) => {
-        if (!url) return;
-        const list = map.get(url) || [];
-        if (!list.includes(p.title)) list.push(p.title);
-        map.set(url, list);
-      };
-      addRef(p.featuredImage);
-      addRef(p.background?.imageUrl);
+      addUsage(p.featuredImage, p.title);
+      addUsage(p.background?.imageUrl, p.title);
       for (const b of p.blocks) {
-        if (b.type === 'image') addRef(b.url);
-        else if (b.type === 'infobox') b.tabs.forEach((t) => addRef(t.imageUrl));
-        else if (b.type === 'gallery') b.items.forEach((it) => addRef(it.url));
+        if (b.type === 'image') addUsage(b.url, p.title);
+        else if (b.type === 'infobox') b.tabs.forEach((t) => addUsage(t.imageUrl, p.title));
+        else if (b.type === 'gallery') b.items.forEach((it) => addUsage(it.url, p.title));
+        else if (b.type === 'video') {
+          addUsage(b.url, p.title);
+          addUsage(b.posterUrl, p.title);
+        } else if (b.type === 'audio') {
+          addUsage(b.url, p.title);
+        } else if (b.type === 'hotspot_map') {
+          addUsage(b.customMap?.imageUrl, p.title);
+        } else if (b.type === 'timeline') {
+          b.entries.forEach((en) => addUsage(en.imageUrl, p.title));
+        }
       }
     }
+    for (const m of db.hotspotMaps) {
+      addUsage(m.imageUrl, `Karte: ${m.title}`);
+    }
+    for (const tl of db.timelines || []) {
+      tl.entries.forEach((en) => addUsage(en.imageUrl, `Timeline: ${tl.title}`));
+    }
+    if (db.siteConfig?.heroBackdropUrl) {
+      addUsage(db.siteConfig.heroBackdropUrl, 'Startseite: Hero-Hintergrund');
+    }
+    for (const w of db.siteConfig?.ringWorks || []) {
+      addUsage(w.image, `Startseite: ${w.title}`);
+    }
     return map;
-  }, [db.pages]);
+  }, [db.pages, db.hotspotMaps, db.timelines, db.siteConfig]);
 
   // Count pages missing featuredImage or having empty infobox tab URLs
   const pagesMissingImagesCount = useMemo(() => {
@@ -441,7 +463,7 @@ export function CommandCenterView({
   const handleBatchUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (pendingFiles.length === 0) {
-      flashStatus('Bitte zuerst ein oder mehrere Bilder auswählen.');
+      flashStatus('Bitte zuerst eine oder mehrere Medien-Dateien auswählen.');
       return;
     }
     setIsUploading(true);
@@ -519,8 +541,8 @@ export function CommandCenterView({
     if (imageFileInputRef.current) imageFileInputRef.current.value = '';
     flashStatus(
       firstServerError
-        ? `${totalSavedCount} Bild(er) als WebP gespeichert (${serverSavedCount} auf Server). Hinweis: ${firstServerError}`
-        : `${totalSavedCount} Bild(er) automatisch als WebP gespeichert (${serverSavedCount} physisch auf Server).`
+        ? `${totalSavedCount} Datei(en) gespeichert (${serverSavedCount} auf Server). Hinweis: ${firstServerError}`
+        : `${totalSavedCount} Datei(en) gespeichert (${serverSavedCount} physisch auf Server).`
     );
   };
 
@@ -561,6 +583,16 @@ export function CommandCenterView({
           : page.background,
       blocks: page.blocks.map((block) => {
         if (block.type === 'image' && block.url === oldUrl) {
+          return { ...block, url: newUrl };
+        }
+        if (block.type === 'video' && (block.url === oldUrl || block.posterUrl === oldUrl)) {
+          return {
+            ...block,
+            url: block.url === oldUrl ? newUrl : block.url,
+            posterUrl: block.posterUrl === oldUrl ? newUrl : block.posterUrl,
+          };
+        }
+        if (block.type === 'audio' && block.url === oldUrl) {
           return { ...block, url: newUrl };
         }
         if (block.type === 'infobox') {

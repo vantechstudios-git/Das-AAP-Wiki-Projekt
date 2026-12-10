@@ -83,6 +83,28 @@ type ActiveView =
   | 'timeline'
   | 'command';
 
+const URL_NAVIGABLE_VIEWS: ReadonlySet<ActiveView> = new Set([
+  'home',
+  'articles',
+  'article',
+  'categories',
+  'map',
+  'graph',
+  'timeline',
+  'command',
+]);
+
+function findPageBySlugOrAlias(pages: WikiPage[], rawSlug?: string | null): WikiPage | undefined {
+  if (!rawSlug) return undefined;
+  const direct = pages.find((p) => p.slug === rawSlug);
+  if (direct) return direct;
+  const normalized = slugifyTitle(rawSlug);
+  if (!normalized) return undefined;
+  return pages.find(
+    (p) => slugifyTitle(p.slug) === normalized || slugifyTitle(p.title) === normalized
+  );
+}
+
 interface ServerStatsState {
   dataDirLabel: string;
   uploadsDirLabel: string;
@@ -277,7 +299,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       const params = new URLSearchParams(window.location.search);
       if (params.get('page')) return 'article';
       const v = params.get('view') as ActiveView | null;
-      if (v) return v;
+      if (v && URL_NAVIGABLE_VIEWS.has(v)) return v;
     }
     return 'home';
   });
@@ -289,7 +311,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   }, [db.pages, isLoggedIn]);
 
   const activePage = useMemo(
-    () => visiblePages.find((p) => p.slug === activeSlug) || visiblePages[0],
+    () => findPageBySlugOrAlias(visiblePages, activeSlug) || visiblePages[0],
     [visiblePages, activeSlug]
   );
 
@@ -630,12 +652,14 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       const urlPage = params.get('page');
       const urlView = params.get('view') as ActiveView | null;
       if (urlPage) {
-        const found = db.pages.find((p) => p.slug === urlPage);
+        const found = findPageBySlugOrAlias(visiblePages, urlPage);
         if (found) {
           setActiveSlug(found.slug);
           setView('article');
+        } else {
+          setView('articles');
         }
-      } else if (urlView) {
+      } else if (urlView && URL_NAVIGABLE_VIEWS.has(urlView)) {
         setView(urlView);
       } else {
         setView('home');
@@ -644,7 +668,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [db.pages]);
+  }, [visiblePages]);
 
   // Sync address bar URL and title when view or activePage changes
   useEffect(() => {
@@ -653,9 +677,13 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     const baseTitle = 'AAP Kanon Wiki';
 
     if (view === 'article' && activePage) {
-      const pageUrl = `?page=${encodeURIComponent(activePage.slug)}`;
-      if (window.location.search !== pageUrl) {
-        window.history.pushState({ view: 'article', slug: activePage.slug }, '', pageUrl);
+      // Wait for session & server DB hydration before replacing a deep-linked slug (e.g. drafts)
+      const exactMatch = Boolean(findPageBySlugOrAlias(visiblePages, activeSlug));
+      if (exactMatch || (dbHydrated && sessionChecked)) {
+        const pageUrl = `?page=${encodeURIComponent(activePage.slug)}`;
+        if (window.location.search !== pageUrl) {
+          window.history.pushState({ view: 'article', slug: activePage.slug }, '', pageUrl);
+        }
       }
       document.title = `${activePage.title} | ${baseTitle}`;
     } else if (view === 'home') {
@@ -663,7 +691,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         window.history.pushState({ view: 'home' }, '', window.location.pathname);
       }
       document.title = `${baseTitle} - ${resolvedSiteConfig.heroSubheadline || 'Austrian Anime Productions Kanon Wiki'}`;
-    } else {
+    } else if (view !== 'editor') {
       const viewUrl = `?view=${view}`;
       if (window.location.search !== viewUrl) {
         window.history.pushState({ view }, '', viewUrl);
@@ -678,8 +706,10 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
         editor: 'Artikel-Editor',
       };
       document.title = `${viewTitleMap[view] || view} | ${baseTitle}`;
+    } else {
+      document.title = `Artikel-Editor | ${baseTitle}`;
     }
-  }, [view, activePage, resolvedSiteConfig]);
+  }, [view, activePage, activeSlug, visiblePages, dbHydrated, sessionChecked, resolvedSiteConfig]);
 
   // Serialized sequential persistence queue prevents stale state overwrites or lost images/revisions
   const persistDb = useCallback(
@@ -914,6 +944,10 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     const map = new Map<string, string>();
     for (const p of visiblePages) {
       map.set(p.slug, p.title);
+      const titleAlias = slugifyTitle(p.title);
+      if (titleAlias && !map.has(titleAlias)) map.set(titleAlias, p.title);
+      const slugAlias = slugifyTitle(p.slug);
+      if (slugAlias && !map.has(slugAlias)) map.set(slugAlias, p.title);
     }
     return map;
   }, [visiblePages]);
@@ -1011,7 +1045,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     setOpenNavPopup(null);
     setSearchFocused(false);
     setGlobalQuery('');
-    const existing = visiblePages.find((p) => p.slug === slug);
+    const existing = findPageBySlugOrAlias(visiblePages, slug);
     if (existing) {
       setActiveSlug(existing.slug);
       setRecommendationNonce((n) => n + 1);
@@ -1087,7 +1121,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     const curDb = dbRef.current;
     let targetSlug = updatedPage.slug;
     const isExisting = curDb.pages.some((p) => p.id === updatedPage.id);
-    if (!isExisting && curDb.pages.some((p) => p.slug === targetSlug)) {
+    if (curDb.pages.some((p) => p.id !== updatedPage.id && p.slug === targetSlug)) {
       targetSlug = `${targetSlug}-${Date.now().toString(36).slice(-4)}`;
     }
     const finalPage: WikiPage = { ...updatedPage, slug: targetSlug };
@@ -1154,12 +1188,21 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
     const curDb = dbRef.current;
     const stamp = Date.now().toString(36).slice(-4);
     const copyTitle = `${page.title} (Kopie)`;
+    let copySlug = `${page.slug}-kopie-${stamp}`;
+    let suffix = 2;
+    while (curDb.pages.some((p) => p.slug === copySlug)) {
+      copySlug = `${page.slug}-kopie-${stamp}-${suffix}`;
+      suffix += 1;
+    }
     const copyPage: WikiPage = {
       ...structuredClone(page),
-      id: `page-${Date.now().toString(36)}`,
-      slug: `${page.slug}-kopie-${stamp}`,
+      id: `page-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      slug: copySlug,
       title: copyTitle,
       status: 'draft',
+      flames: 0,
+      flamedBy: [],
+      revisions: [],
       updatedAt: new Date().toISOString(),
     };
     void mutateServerDb(
@@ -1264,6 +1307,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       categories: rev.categories,
       background: rev.background,
       colorScheme: rev.colorScheme,
+      tocPosition: rev.tocPosition ?? activePage.tocPosition,
       blocks: structuredClone(rev.blocks),
       updatedAt: new Date().toISOString(),
       revisions: [
@@ -1279,6 +1323,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
           categories: activePage.categories,
           background: activePage.background,
           colorScheme: activePage.colorScheme,
+          tocPosition: activePage.tocPosition,
           blocks: structuredClone(activePage.blocks),
         },
         ...activePage.revisions.slice(0, 14),
@@ -2145,6 +2190,44 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 className="aap-shadow-inset w-full rounded-full bg-[#131110] py-1.5 pr-4 pl-9 text-xs text-[#F2EDE8] focus:outline-none"
               />
             </div>
+            {globalQuery.trim().length > 0 && (
+              <div className="aap-shadow-control max-h-60 overflow-y-auto rounded-xl bg-[#131110] p-1.5">
+                {globalSearchResults.length === 0 ? (
+                  <div className="space-y-2 p-2.5 text-center">
+                    <p className="text-xs text-[#F2EDE8]/65">
+                      Kein Eintrag für „{globalQuery.trim()}“.
+                    </p>
+                    {canCreate && (
+                      <button
+                        type="button"
+                        onClick={() => startNewPage(globalQuery.trim())}
+                        className="aap-gradient-bg inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>„{globalQuery.trim()}“ anlegen</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  globalSearchResults.map((p) => (
+                    <button
+                      key={p.slug}
+                      type="button"
+                      onClick={() => navigateToPage(p.slug)}
+                      className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs hover:bg-[#1A1613] cursor-pointer"
+                    >
+                      <div className="min-w-0 pr-2">
+                        <div className="truncate font-semibold text-[#F2EDE8]">{p.title}</div>
+                        <div className="truncate text-[11px] text-[#F2EDE8]/55">
+                          {p.subtitle || p.categories.join(' · ')}
+                        </div>
+                      </div>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#5CD62E]" />
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
             <nav className="flex flex-wrap gap-4 text-xs font-medium">
               <button type="button" onClick={() => navigateToView('home')} className="text-[#F2EDE8] cursor-pointer">
                 Startseite
@@ -2300,6 +2383,37 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                   navigateToView('categories');
                 }}
               />
+            )}
+
+            {view === 'command' && !isLoggedIn && (
+              <div className="aap-shadow-panel mx-auto max-w-lg space-y-4 rounded-2xl bg-[#131110]/95 p-8 text-center">
+                <h2 className="font-display text-2xl font-semibold text-[#F2EDE8]">
+                  {sessionChecked ? 'Anmeldung erforderlich' : 'Prüfe Sitzung…'}
+                </h2>
+                <p className="text-sm text-[#F2EDE8]/70">
+                  {sessionChecked
+                    ? 'Die Kollektiv-Kommandozentrale steht angemeldeten Mitgliedern zur Verfügung.'
+                    : 'Aktueller Anmeldestatus wird geladen…'}
+                </p>
+                {sessionChecked && (
+                  <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setLoginModalOpen(true)}
+                      className="aap-gradient-bg rounded-full px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      Anmelden
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigateToView('home')}
+                      className="aap-shadow-control rounded-full bg-[#0A0908] px-4 py-2 text-xs font-medium text-[#F2EDE8]/80 hover:text-[#F2EDE8] cursor-pointer"
+                    >
+                      Zur Startseite
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
 
             {view === 'command' && isLoggedIn && !dbHydrated && (
@@ -2535,6 +2649,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
 
             {view === 'editor' && editingDraft && canEdit && (
               <BlockEditor
+                key={editingDraft.isNew ? `new-${editingDraft.page.id}` : editingDraft.page.id}
                 initialPage={editingDraft.page}
                 isNewPage={editingDraft.isNew}
                 allPages={db.pages}
@@ -2559,6 +2674,33 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 onPreviewBackground={setPreviewBackground}
                 onPreviewColorScheme={setPreviewColorScheme}
               />
+            )}
+
+            {view === 'editor' && (!editingDraft || !canEdit) && (
+              <div className="aap-shadow-panel mx-auto max-w-lg space-y-4 rounded-2xl bg-[#131110]/95 p-8 text-center">
+                <h2 className="font-display text-2xl font-semibold text-[#F2EDE8]">
+                  Kein aktiver Entwurf geöffnet
+                </h2>
+                <p className="text-sm text-[#F2EDE8]/70">
+                  Wähle einen Artikel aus, um ihn zu bearbeiten, oder kehre zur Übersicht zurück.
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => navigateToView('articles')}
+                    className="aap-gradient-bg rounded-full px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Zu allen Artikeln
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigateToView('home')}
+                    className="aap-shadow-control rounded-full bg-[#0A0908] px-4 py-2 text-xs font-medium text-[#F2EDE8]/80 hover:text-[#F2EDE8] cursor-pointer"
+                  >
+                    Zur Startseite
+                  </button>
+                </div>
+              </div>
             )}
 
             {view === 'categories' && (

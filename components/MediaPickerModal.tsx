@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MediaAsset, MediaAssetCategory } from '@/types/media';
 import { withBasePath } from '@/lib/assets';
 import {
@@ -76,8 +77,13 @@ function resolveFileMediaType(file: File): 'image' | 'video' | 'audio' {
   return detectMediaType(file.name);
 }
 
-export function MediaPickerModal({
-  isOpen,
+export function MediaPickerModal(props: MediaPickerModalProps) {
+  if (!props.isOpen) return null;
+  const modalKey = `${props.initialCategory ?? 'all'}-${props.allowedMediaType ?? 'all'}`;
+  return <MediaPickerModalContent key={modalKey} {...props} />;
+}
+
+function MediaPickerModalContent({
   initialCategory = 'all',
   allowedMediaType = 'all',
   selectedUrl,
@@ -102,44 +108,40 @@ export function MediaPickerModal({
   );
   const [externalUrl, setExternalUrl] = useState('');
   const [queuedFiles, setQueuedFiles] = useState<QueuedFileItem[]>([]);
+  const queuedFilesRef = useRef<QueuedFileItem[]>([]);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    setMediaTypeFilter(allowedMediaType);
-  }, [allowedMediaType]);
+    queuedFilesRef.current = queuedFiles;
+  }, [queuedFiles]);
 
   useEffect(() => {
-    setFilter(initialCategory);
-    if (initialCategory !== 'all' && initialCategory !== 'links') {
-      setUploadCategory(initialCategory);
-    }
-  }, [initialCategory]);
+    return () => {
+      revokeQueuedPreviews(queuedFilesRef.current);
+    };
+  }, []);
 
   useEffect(() => {
-    if (!isOpen) {
-      setQueuedFiles((prev) => {
-        revokeQueuedPreviews(prev);
-        return [];
-      });
-      setUploadError(null);
-      setExternalUrl('');
-      setUploadTitle('');
-      setUploadCaption('');
-      setActiveTab('library');
-      return;
-    }
     let active = true;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     fetchMediaAssetsFromServer().then((res) => {
       if (active) {
         setAssets(res.assets);
       }
     });
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
     return () => {
       active = false;
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
     };
-  }, [isOpen]);
+  }, [onClose]);
 
   const filteredAssets = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -169,8 +171,6 @@ export function MediaPickerModal({
       );
     });
   }, [assets, filter, search, mediaTypeFilter, allowedMediaType]);
-
-  if (!isOpen) return null;
 
   const acceptAttr =
     allowedMediaType === 'image'
@@ -367,13 +367,15 @@ export function MediaPickerModal({
     ? 'image'
     : allowedMediaType;
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Mediathek & Medienauswahl"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#050403]/85 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-[#050403]/85 p-4 backdrop-blur-md"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -766,6 +768,7 @@ export function MediaPickerModal({
           </form>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -348,6 +348,10 @@ export function BlockEditor({
     const map = new Map<string, string>();
     for (const p of allPages) {
       map.set(p.slug, p.title);
+      const titleAlias = slugifyTitle(p.title);
+      if (titleAlias && !map.has(titleAlias)) map.set(titleAlias, p.title);
+      const slugAlias = slugifyTitle(p.slug);
+      if (slugAlias && !map.has(slugAlias)) map.set(slugAlias, p.title);
     }
     return map;
   }, [allPages]);
@@ -731,6 +735,8 @@ export function BlockEditor({
       setFeaturedImage(parsed.featuredImage || '');
       if (parsed.colorScheme) {
         setColorScheme(parsed.colorScheme);
+      } else {
+        setColorScheme((prev) => ({ ...prev, enabled: false }));
       }
       setTocPosition(parsed.tocPosition || 'inline');
       setBlocks(parsed.blocks);
@@ -957,7 +963,7 @@ export function BlockEditor({
             id: uid('cmap'),
             title: 'Seiten-Karte',
             description: 'Eigene interaktive Karte für diesen Artikel',
-            imageUrl: '/temp/temp-map-voslau.svg',
+            imageUrl: '/temp/temp-bad-voslau-map.svg',
             spots: [],
             updatedAt: new Date().toISOString(),
           },
@@ -1041,9 +1047,9 @@ export function BlockEditor({
         created = {
           id: uid('vid'),
           type: 'video',
-          url: '/temp/temp-aap-hero.svg',
+          url: '',
           title: 'Videoaufnahme',
-          caption: 'TEMP-VIDEO',
+          caption: '',
           align: options?.align || 'center',
           widthPx: 480,
           loop: false,
@@ -1055,10 +1061,10 @@ export function BlockEditor({
         created = {
           id: uid('aud'),
           type: 'audio',
-          url: '/temp/temp-aap-hero.svg',
+          url: '',
           title: 'Audiotrack',
           artist: 'Kollektiv',
-          caption: 'TEMP-AUDIO',
+          caption: '',
           align: options?.align || 'center',
           widthPx: 480,
           loop: false,
@@ -3814,7 +3820,7 @@ export function BlockEditor({
       id: uid('cmap'),
       title: block.title || 'Eigene Karte',
       description: '',
-      imageUrl: '/temp/temp-map-voslau.svg',
+      imageUrl: '/temp/temp-bad-voslau-map.svg',
       spots: [],
       updatedAt: new Date().toISOString(),
     };

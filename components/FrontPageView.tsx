@@ -932,35 +932,45 @@ export function FrontPageView({
               </p>
             </div>
 
-            {spotlightPage.slug === 'rodriguez-sanchez' ? (
-              <div className="mt-6 grid grid-cols-2 gap-4">
-                <div className="aap-shadow-inset aspect-[3/4] overflow-hidden rounded-xl bg-[#0A0908]">
+            {(() => {
+              const spotlightBox = spotlightPage.blocks.find(
+                (b): b is Extract<(typeof spotlightPage.blocks)[number], { type: 'infobox' }> =>
+                  b.type === 'infobox' && b.tabs.length >= 2
+              );
+              if (spotlightBox) {
+                const [firstTab, secondTab] = spotlightBox.tabs;
+                return (
+                  <div className="mt-6 grid grid-cols-2 gap-4">
+                    <div className="aap-shadow-inset aspect-[3/4] overflow-hidden rounded-xl bg-[#0A0908]">
+                      <img
+                        src={withBasePath(firstTab.imageUrl || '/temp/temp-rodriguez-haupt.svg')}
+                        alt={`${spotlightPage.title} - ${firstTab.label}`}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <div className="aap-shadow-inset aspect-[3/4] overflow-hidden rounded-xl bg-[#0A0908]">
+                      <img
+                        src={withBasePath(secondTab.imageUrl || '/temp/temp-rodriguez-ura.svg')}
+                        alt={`${spotlightPage.title} - ${secondTab.label}`}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <div className="aap-shadow-inset mt-6 aspect-[16/9] overflow-hidden rounded-xl bg-[#0A0908]">
                   <img
-                    src={withBasePath('/temp/temp-rodriguez-haupt.svg')}
-                    alt="Rodriguez Sanchez - GP Tower"
+                    src={withBasePath(spotlightPage.featuredImage || '/temp/temp-aap-hero.svg')}
+                    alt={spotlightPage.title}
                     referrerPolicy="no-referrer"
                     className="h-full w-full object-cover"
                   />
                 </div>
-                <div className="aap-shadow-inset aspect-[3/4] overflow-hidden rounded-xl bg-[#0A0908]">
-                  <img
-                    src={withBasePath('/temp/temp-rodriguez-ura.svg')}
-                    alt="Rodriguez Sanchez - URA"
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-              </div>
-            ) : (
-              <div className="aap-shadow-inset mt-6 aspect-[16/9] overflow-hidden rounded-xl bg-[#0A0908]">
-                <img
-                  src={withBasePath(spotlightPage.featuredImage || '/temp/temp-aap-hero.svg')}
-                  alt={spotlightPage.title}
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover"
-                />
-              </div>
-            )}
+              );
+            })()}
 
             <div className="mt-6 flex items-center justify-between border-t border-black/80 pt-4 text-xs">
               <span className="text-[#F2EDE8]/55">
@@ -1150,11 +1160,19 @@ export function FrontPageView({
           )}
           <ul className="mt-4 divide-y divide-black/80 text-sm">
             {officialChannels.map((ch) => {
-              const isExternal = ch.url.startsWith('http://') || ch.url.startsWith('https://');
+              const trimmedUrl = (ch.url || '').trim();
+              const isSafeUrl =
+                trimmedUrl.startsWith('https://') ||
+                trimmedUrl.startsWith('http://') ||
+                trimmedUrl.startsWith('mailto:') ||
+                trimmedUrl.startsWith('/') ||
+                trimmedUrl.startsWith('#');
+              const safeHref = isSafeUrl ? trimmedUrl : '#';
+              const isExternal = safeHref.startsWith('http://') || safeHref.startsWith('https://');
               return (
                 <li key={ch.id} className="py-2.5">
                   <a
-                    href={ch.url}
+                    href={safeHref}
                     target={isExternal ? '_blank' : undefined}
                     rel={isExternal ? 'noopener noreferrer' : undefined}
                     className="group flex items-center justify-between gap-3"
