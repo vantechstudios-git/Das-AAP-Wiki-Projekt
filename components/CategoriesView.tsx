@@ -6,7 +6,7 @@ import { slugifyTitle } from '@/lib/inline-markup';
 import { withBasePath } from '@/lib/assets';
 import { getPageTypeLabel } from '@/lib/site-config';
 import { useWikiAuth } from '@/lib/auth-context';
-import { ArrowRight, Check, FolderOpen, Pencil, Plus, X } from 'lucide-react';
+import { ArrowRight, Check, FolderOpen, Network, Pencil, Plus, X } from 'lucide-react';
 
 function getArticleCardImage(page: WikiPage): string | undefined {
   if (page.featuredImage) return page.featuredImage;
@@ -28,6 +28,7 @@ interface CategoriesViewProps {
   selectedCategoryName?: string;
   onSelectCategory: (name?: string) => void;
   onNavigatePage: (slug: string) => void;
+  onOpenCategoryGraph?: (categoryName: string) => void;
   onCreatePageInCategory?: (categoryName: string) => void;
   onSaveCategory?: (category: WikiCategory) => void;
 }
@@ -39,6 +40,7 @@ export function CategoriesView({
   selectedCategoryName,
   onSelectCategory,
   onNavigatePage,
+  onOpenCategoryGraph,
   onCreatePageInCategory,
   onSaveCategory,
 }: CategoriesViewProps) {
@@ -119,6 +121,17 @@ export function CategoriesView({
                   </button>
                 ))}
               </div>
+
+              {onOpenCategoryGraph && matched.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onOpenCategoryGraph(activeCategory.name)}
+                  className="aap-shadow-control inline-flex items-center gap-1.5 rounded-full bg-[#0A0908] px-3.5 py-1.5 text-xs font-medium text-[#5CD62E] hover:border-[#4AB91E] hover:text-white cursor-pointer"
+                >
+                  <Network className="h-3.5 w-3.5" />
+                  <span>Beziehungs-Graph</span>
+                </button>
+              )}
 
               {canManage && !editingDesc && (
                 <button

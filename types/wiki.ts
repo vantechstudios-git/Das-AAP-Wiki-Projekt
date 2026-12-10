@@ -100,6 +100,9 @@ export interface WikiPageColorScheme {
 export type ImageFitMode = 'cover' | 'contain';
 export type ImageAspectRatio = 'auto' | '1:1' | '4:3' | '16:9' | '3:4' | 'custom';
 export type GalleryGridFormat = 'portrait' | 'box' | 'wide' | 'full';
+export type TableBlockScale = 'sm' | 'md' | 'lg';
+export type TableBlockWidth = 'auto' | 'compact' | 'normal' | 'wide' | 'full';
+export type TableCellAlign = 'left' | 'center' | 'right';
 
 export type WikiBlock =
   | {
@@ -230,6 +233,23 @@ export type WikiBlock =
       heightPx?: number;
       nodes: CustomGraphNode[];
       edges: CustomGraphEdge[];
+    }
+  | {
+      id: string;
+      type: 'table';
+      title?: string;
+      caption?: string;
+      headers: string[];
+      rows: string[][];
+      hasHeaderRow?: boolean;
+      highlightFirstCol?: boolean;
+      striped?: boolean;
+      bordered?: boolean;
+      scale?: TableBlockScale;
+      widthMode?: TableBlockWidth;
+      widthPercent?: number;
+      align?: 'left' | 'center' | 'right';
+      colAligns?: TableCellAlign[];
     };
 
 export type BackgroundGradientVariant =

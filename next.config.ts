@@ -22,7 +22,11 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  output: isStaticExport ? 'export' : 'standalone',
+  output: isStaticExport
+    ? 'export'
+    : process.env.NEXT_STANDALONE === 'false'
+    ? undefined
+    : 'standalone',
   ...(isStaticExport && basePath ? { basePath } : {}),
   ...(isStaticExport ? { trailingSlash: true } : {}),
   transpilePackages: ['motion'],

@@ -6,6 +6,7 @@ import {
   PageEditPresence,
   PageTypeDefinition,
   WikiBlock,
+  WikiCategory,
   WikiPage,
   WikiPageType,
   WikiRevision,
@@ -48,6 +49,7 @@ import {
   Shield,
   ShieldAlert,
   Shuffle,
+  Table as TableIcon,
   Video as VideoIcon,
   Volume2,
   VolumeX,
@@ -58,6 +60,7 @@ import { useWikiAuth } from '@/lib/auth-context';
 interface ArticleReaderProps {
   page: WikiPage;
   allPages: WikiPage[];
+  categories?: WikiCategory[];
   pageTypes?: PageTypeDefinition[];
   hotspotMaps: HotspotMap[];
   knownSlugs: Map<string, string>;
@@ -552,10 +555,14 @@ function CalloutBlockRenderer({
   block,
   knownSlugs,
   onNavigatePage,
+  knownCategories,
+  onNavigateCategory,
 }: {
   block: Extract<WikiBlock, { type: 'callout' }>;
   knownSlugs: Map<string, string>;
   onNavigatePage: (slug: string, missingTitle?: string) => void;
+  knownCategories?: string[] | Map<string, string>;
+  onNavigateCategory?: (categoryName: string) => void;
 }) {
   const isSummary = block.kind === 'summary';
   const defaultCollapsed = isSummary ? (block.collapsedByDefault ?? true) : Boolean(block.collapsedByDefault);
@@ -620,6 +627,8 @@ function CalloutBlockRenderer({
             text={block.text}
             knownSlugs={knownSlugs}
             onNavigatePage={onNavigatePage}
+            knownCategories={knownCategories}
+            onNavigateCategory={onNavigateCategory}
           />
         </div>
       )}
@@ -775,10 +784,14 @@ function TabsBlockRenderer({
   block,
   knownSlugs,
   onNavigatePage,
+  knownCategories,
+  onNavigateCategory,
 }: {
   block: Extract<WikiBlock, { type: 'tabs' }>;
   knownSlugs: Map<string, string>;
   onNavigatePage: (slug: string, missingTitle?: string) => void;
+  knownCategories?: string[] | Map<string, string>;
+  onNavigateCategory?: (categoryName: string) => void;
 }) {
   const [activeIdx, setActiveIdx] = useState(0);
   if (block.tabs.length === 0) return null;
@@ -831,6 +844,8 @@ function TabsBlockRenderer({
             text={current.body}
             knownSlugs={knownSlugs}
             onNavigatePage={onNavigatePage}
+            knownCategories={knownCategories}
+            onNavigateCategory={onNavigateCategory}
           />
         </div>
       </div>
@@ -1137,6 +1152,7 @@ function AudioPlayerBlock({
 export function ArticleReader({
   page,
   allPages,
+  categories,
   pageTypes,
   hotspotMaps,
   knownSlugs,
@@ -1155,6 +1171,19 @@ export function ArticleReader({
   onNavigateCategory,
 }: ArticleReaderProps) {
   const { canEdit } = useWikiAuth();
+  const knownCategoriesMap = useMemo(() => {
+    const map = new Map<string, string>();
+    (categories || []).forEach((c) => {
+      if (c.name.trim()) map.set(slugifyTitle(c.name), c.name);
+    });
+    allPages.forEach((p) => {
+      p.categories.forEach((cat) => {
+        const s = slugifyTitle(cat);
+        if (s && !map.has(s)) map.set(s, cat);
+      });
+    });
+    return map;
+  }, [categories, allPages]);
   const [shuffleTick, setShuffleTick] = useState(0);
   const [spoilersRevealed, setSpoilersRevealed] = useState(false);
   const [tocExpanded, setTocExpanded] = useState(true);
@@ -1308,6 +1337,13 @@ export function ArticleReader({
           if (b.nodes.some((n) => n.linkSlug === page.slug)) {
             return true;
           }
+        } else if (b.type === 'table') {
+          if (
+            b.headers.some((h) => extractWikiLinksFromText(h).includes(page.slug)) ||
+            b.rows.some((r) => r.some((cell) => extractWikiLinksFromText(cell).includes(page.slug)))
+          ) {
+            return true;
+          }
         }
       }
       return false;
@@ -1349,6 +1385,11 @@ export function ArticleReader({
         for (const e of b.entries) {
           addLinksFrom(e.detail);
           if (e.linkSlug) slugs.add(e.linkSlug);
+        }
+      } else if (b.type === 'table') {
+        for (const h of b.headers) addLinksFrom(h);
+        for (const r of b.rows) {
+          for (const cell of r) addLinksFrom(cell);
         }
       }
     }
@@ -1460,6 +1501,8 @@ export function ArticleReader({
                 text={block.text}
                 knownSlugs={knownSlugs}
                 onNavigatePage={onNavigatePage}
+                knownCategories={knownCategoriesMap}
+                onNavigateCategory={onNavigateCategory}
               />
             </h1>
           );
@@ -1475,6 +1518,8 @@ export function ArticleReader({
                 text={block.text}
                 knownSlugs={knownSlugs}
                 onNavigatePage={onNavigatePage}
+                knownCategories={knownCategoriesMap}
+                onNavigateCategory={onNavigateCategory}
               />
             </h2>
           );
@@ -1490,6 +1535,8 @@ export function ArticleReader({
                 text={block.text}
                 knownSlugs={knownSlugs}
                 onNavigatePage={onNavigatePage}
+                knownCategories={knownCategoriesMap}
+                onNavigateCategory={onNavigateCategory}
               />
             </h4>
           );
@@ -1504,6 +1551,8 @@ export function ArticleReader({
               text={block.text}
               knownSlugs={knownSlugs}
               onNavigatePage={onNavigatePage}
+              knownCategories={knownCategoriesMap}
+              onNavigateCategory={onNavigateCategory}
             />
           </h3>
         );
@@ -1523,6 +1572,8 @@ export function ArticleReader({
                   text={para}
                   knownSlugs={knownSlugs}
                   onNavigatePage={onNavigatePage}
+                  knownCategories={knownCategoriesMap}
+                  onNavigateCategory={onNavigateCategory}
                 />
               </p>
             ))}
@@ -1543,6 +1594,8 @@ export function ArticleReader({
                 text={block.text}
                 knownSlugs={knownSlugs}
                 onNavigatePage={onNavigatePage}
+                knownCategories={knownCategoriesMap}
+                onNavigateCategory={onNavigateCategory}
               />
               “
             </p>
@@ -1571,6 +1624,8 @@ export function ArticleReader({
                   text={item}
                   knownSlugs={knownSlugs}
                   onNavigatePage={onNavigatePage}
+                  knownCategories={knownCategoriesMap}
+                  onNavigateCategory={onNavigateCategory}
                 />
               </li>
             ))}
@@ -1631,6 +1686,8 @@ export function ArticleReader({
             block={block}
             knownSlugs={knownSlugs}
             onNavigatePage={onNavigatePage}
+            knownCategories={knownCategoriesMap}
+            onNavigateCategory={onNavigateCategory}
           />
         );
 
@@ -1692,6 +1749,8 @@ export function ArticleReader({
             entries={block.entries}
             knownSlugs={knownSlugs}
             onNavigatePage={onNavigatePage}
+            knownCategories={knownCategoriesMap}
+            onNavigateCategory={onNavigateCategory}
           />
         );
 
@@ -1702,6 +1761,8 @@ export function ArticleReader({
             block={block}
             knownSlugs={knownSlugs}
             onNavigatePage={onNavigatePage}
+            knownCategories={knownCategoriesMap}
+            onNavigateCategory={onNavigateCategory}
           />
         );
 
@@ -1713,6 +1774,159 @@ export function ArticleReader({
             onNavigatePage={(slug) => onNavigatePage(slug)}
           />
         );
+
+      case 'table': {
+        const scale = block.scale || 'md';
+        const cellPadClass =
+          scale === 'sm'
+            ? 'px-2.5 py-1.5 text-xs'
+            : scale === 'lg'
+            ? 'px-4 py-3 text-[15px]'
+            : 'px-3.5 py-2.5 text-sm';
+        const headPadClass =
+          scale === 'sm'
+            ? 'px-2.5 py-2 text-[11px]'
+            : scale === 'lg'
+            ? 'px-4 py-3 text-sm'
+            : 'px-3.5 py-2.5 text-xs';
+
+        const defaultWidthPct =
+          block.widthMode === 'compact'
+            ? 55
+            : block.widthMode === 'normal'
+            ? 78
+            : block.widthMode === 'wide'
+            ? 92
+            : 100;
+        const resolvedWidthPct =
+          typeof block.widthPercent === 'number'
+            ? Math.max(35, Math.min(100, block.widthPercent))
+            : defaultWidthPct;
+        const alignMarginClass =
+          resolvedWidthPct >= 100
+            ? 'w-full'
+            : block.align === 'left'
+            ? 'mr-auto'
+            : block.align === 'right'
+            ? 'ml-auto'
+            : 'mx-auto';
+        const showHeaderRow = block.hasHeaderRow !== false && block.headers.length > 0;
+        const isStriped = block.striped !== false;
+        const isBordered = block.bordered !== false;
+
+        return (
+          <section
+            key={block.id}
+            style={
+              resolvedWidthPct < 100
+                ? { width: `${resolvedWidthPct}%`, maxWidth: '100%' }
+                : undefined
+            }
+            className={`aap-themed-card aap-shadow-panel my-7 clear-both overflow-hidden rounded-2xl bg-[#0A0908]/92 ${alignMarginClass}`}
+          >
+            {block.title && (
+              <div className="flex items-center gap-2 border-b border-black/80 bg-black/25 px-4 py-3">
+                <TableIcon className="h-4 w-4 shrink-0 aap-themed-accent text-[#5CD62E]" />
+                <h4 className="font-display text-xl font-semibold text-[#F2EDE8]">
+                  {block.title}
+                </h4>
+              </div>
+            )}
+
+            <div className="w-full overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                {showHeaderRow && (
+                  <thead>
+                    <tr className="border-b border-black/90 bg-white/[0.04]">
+                      {block.headers.map((headerText, colIdx) => {
+                        const colAlign = block.colAligns?.[colIdx] || 'left';
+                        const alignCls =
+                          colAlign === 'center'
+                            ? 'text-center'
+                            : colAlign === 'right'
+                            ? 'text-right'
+                            : 'text-left';
+                        return (
+                          <th
+                            key={colIdx}
+                            className={`font-semibold uppercase tracking-wider text-[#5CD62E] aap-themed-accent ${headPadClass} ${alignCls} ${
+                              isBordered && colIdx > 0 ? 'border-l border-black/60' : ''
+                            }`}
+                          >
+                            <InlineWikiText
+                              text={headerText}
+                              knownSlugs={knownSlugs}
+                              onNavigatePage={onNavigatePage}
+                              knownCategories={knownCategoriesMap}
+                              onNavigateCategory={onNavigateCategory}
+                            />
+                          </th>
+                        );
+                      })}
+                    </tr>
+                  </thead>
+                )}
+                <tbody className="divide-y divide-black/70">
+                  {block.rows.map((row, rowIdx) => (
+                    <tr
+                      key={rowIdx}
+                      className={
+                        isStriped && rowIdx % 2 === 1
+                          ? 'bg-white/[0.025] transition-colors hover:bg-white/[0.045]'
+                          : 'transition-colors hover:bg-white/[0.04]'
+                      }
+                    >
+                      {row.map((cell, colIdx) => {
+                        const colAlign = block.colAligns?.[colIdx] || 'left';
+                        const alignCls =
+                          colAlign === 'center'
+                            ? 'text-center'
+                            : colAlign === 'right'
+                            ? 'text-right'
+                            : 'text-left';
+                        const isFirstColHighlighted =
+                          Boolean(block.highlightFirstCol) && colIdx === 0;
+                        return (
+                          <td
+                            key={colIdx}
+                            className={`align-top leading-relaxed ${cellPadClass} ${alignCls} ${
+                              isBordered && colIdx > 0 ? 'border-l border-black/55' : ''
+                            } ${
+                              isFirstColHighlighted
+                                ? 'font-semibold text-[#F2EDE8] bg-white/[0.02]'
+                                : 'text-[#F2EDE8]/88'
+                            }`}
+                          >
+                            <InlineWikiText
+                              text={cell}
+                              knownSlugs={knownSlugs}
+                              onNavigatePage={onNavigatePage}
+                              knownCategories={knownCategoriesMap}
+                              onNavigateCategory={onNavigateCategory}
+                            />
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {block.caption && (
+              <div className="border-t border-black/80 bg-black/20 px-4 py-2 text-xs text-[#F2EDE8]/60">
+                <InlineWikiText
+                  text={block.caption}
+                  knownSlugs={knownSlugs}
+                  onNavigatePage={onNavigatePage}
+                  knownCategories={knownCategoriesMap}
+                  onNavigateCategory={onNavigateCategory}
+                />
+              </div>
+            )}
+          </section>
+        );
+      }
 
       case 'hotspot_map': {
         const customOrGlobalMap =
@@ -1909,6 +2123,8 @@ export function ArticleReader({
               imageDisplayMode={box.imageDisplayMode}
               knownSlugs={knownSlugs}
               onNavigatePage={onNavigatePage}
+              knownCategories={knownCategoriesMap}
+              onNavigateCategory={onNavigateCategory}
             />
           ))}
 

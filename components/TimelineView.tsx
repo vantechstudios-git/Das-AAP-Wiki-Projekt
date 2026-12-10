@@ -28,6 +28,8 @@ interface VerticalTimelineRendererProps {
   entries: TimelineEntry[];
   knownSlugs: Map<string, string>;
   onNavigatePage: (slug: string, missingTitle?: string) => void;
+  knownCategories?: string[] | Map<string, string>;
+  onNavigateCategory?: (categoryName: string) => void;
   className?: string;
 }
 
@@ -38,6 +40,8 @@ export function VerticalTimelineRenderer({
   entries,
   knownSlugs,
   onNavigatePage,
+  knownCategories,
+  onNavigateCategory,
   className = '',
 }: VerticalTimelineRendererProps) {
   if (entries.length === 0) {
@@ -119,6 +123,8 @@ export function VerticalTimelineRenderer({
                       text={entry.detail}
                       knownSlugs={knownSlugs}
                       onNavigatePage={onNavigatePage}
+                      knownCategories={knownCategories}
+                      onNavigateCategory={onNavigateCategory}
                     />
                   </p>
                 )}
@@ -214,6 +220,8 @@ export function VerticalTimelineRenderer({
                             text={entry.detail}
                             knownSlugs={knownSlugs}
                             onNavigatePage={onNavigatePage}
+                            knownCategories={knownCategories}
+                            onNavigateCategory={onNavigateCategory}
                           />
                         </p>
                       )}
@@ -309,6 +317,8 @@ export function VerticalTimelineRenderer({
                             text={entry.detail}
                             knownSlugs={knownSlugs}
                             onNavigatePage={onNavigatePage}
+                            knownCategories={knownCategories}
+                            onNavigateCategory={onNavigateCategory}
                           />
                         </p>
                       )}

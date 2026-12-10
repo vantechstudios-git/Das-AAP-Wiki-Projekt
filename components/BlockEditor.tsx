@@ -15,6 +15,9 @@ import {
   InfoboxTemplate,
   PageEditPresence,
   PageTypeDefinition,
+  TableBlockScale,
+  TableBlockWidth,
+  TableCellAlign,
   WikiBlock,
   WikiCategory,
   WikiPage,
@@ -54,6 +57,7 @@ import {
   Copy,
   Eye,
   FileCode2,
+  FolderOpen,
   GripVertical,
   Heading1,
   Heading2,
@@ -76,9 +80,11 @@ import {
   Quote,
   RotateCw,
   Save,
+  Search,
   Settings2,
   ShieldAlert,
   Sparkles,
+  Table as TableIcon,
   Trash2,
   Video as VideoIcon,
   Music,
@@ -335,6 +341,8 @@ export function BlockEditor({
   const [mediaTarget, setMediaTarget] = useState<MediaTarget>(null);
   const [wikitextModalOpen, setWikitextModalOpen] = useState(false);
   const [linkHelperBlockId, setLinkHelperBlockId] = useState<string | null>(null);
+  const [linkDropdownTab, setLinkDropdownTab] = useState<'pages' | 'categories'>('pages');
+  const [linkDropdownQuery, setLinkDropdownQuery] = useState('');
 
   const knownSlugs = useMemo(() => {
     const map = new Map<string, string>();
@@ -343,6 +351,24 @@ export function BlockEditor({
     }
     return map;
   }, [allPages]);
+
+  const { knownCategoriesMap, availableCategoryNames } = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of categories) {
+      if (c.name.trim()) map.set(slugifyTitle(c.name), c.name.trim());
+    }
+    for (const p of allPages) {
+      for (const cat of p.categories) {
+        const clean = cat.trim();
+        const s = slugifyTitle(clean);
+        if (s && !map.has(s)) map.set(s, clean);
+      }
+    }
+    const list = Array.from(new Set(map.values())).sort((a, b) =>
+      a.localeCompare(b, 'de', { sensitivity: 'base' })
+    );
+    return { knownCategoriesMap: map, availableCategoryNames: list };
+  }, [categories, allPages]);
 
   const initialSourceSnapshot = useMemo(
     () => serializePageToAapSource(initialPage),
@@ -1036,6 +1062,27 @@ export function BlockEditor({
           align: options?.align || 'center',
           widthPx: 480,
           loop: false,
+        };
+        break;
+      case 'table':
+        created = {
+          id: uid('tbl'),
+          type: 'table',
+          title: 'Übersichtstabelle',
+          headers: ['Bezeichnung', 'Kategorie / Bereich', 'Status'],
+          rows: [
+            ['Eintrag 1', 'Details...', 'Aktiv'],
+            ['Eintrag 2', 'Details...', 'Unbekannt'],
+          ],
+          hasHeaderRow: true,
+          highlightFirstCol: false,
+          striped: true,
+          bordered: true,
+          scale: 'md',
+          widthMode: 'full',
+          widthPercent: 100,
+          align: 'center',
+          colAligns: ['left', 'left', 'left'],
         };
         break;
     }
@@ -2743,6 +2790,624 @@ export function BlockEditor({
     </div>
   );
 
+  const renderTableEditor = (block: Extract<WikiBlock, { type: 'table' }>) => {
+    const colCount = Math.max(
+      1,
+      block.headers.length,
+      ...block.rows.map((r) => r.length)
+    );
+    const safeHeaders = Array.from({ length: colCount }, (_, idx) =>
+      block.headers[idx] !== undefined ? block.headers[idx] : `Spalte ${idx + 1}`
+    );
+    const safeRows = block.rows.map((r) =>
+      Array.from({ length: colCount }, (_, idx) => (r[idx] !== undefined ? r[idx] : ''))
+    );
+    const safeColAligns: TableCellAlign[] = Array.from(
+      { length: colCount },
+      (_, idx) => block.colAligns?.[idx] || 'left'
+    );
+    const currentScale: TableBlockScale = block.scale || 'md';
+    const currentWidthPct =
+      typeof block.widthPercent === 'number'
+        ? block.widthPercent
+        : block.widthMode === 'compact'
+        ? 55
+        : block.widthMode === 'normal'
+        ? 78
+        : block.widthMode === 'wide'
+        ? 92
+        : 100;
+
+    const addColumn = () => {
+      updateBlock(block.id, (b) => {
+        if (b.type !== 'table') return b;
+        return {
+          ...b,
+          headers: [...safeHeaders, `Spalte ${colCount + 1}`],
+          rows: safeRows.map((r) => [...r, '']),
+          colAligns: [...safeColAligns, 'left'],
+        };
+      });
+    };
+
+    const removeColumn = (colIdx: number) => {
+      if (colCount <= 1) return;
+      updateBlock(block.id, (b) => {
+        if (b.type !== 'table') return b;
+        return {
+          ...b,
+          headers: safeHeaders.filter((_, i) => i !== colIdx),
+          rows: safeRows.map((r) => r.filter((_, i) => i !== colIdx)),
+          colAligns: safeColAligns.filter((_, i) => i !== colIdx),
+        };
+      });
+    };
+
+    const moveColumn = (colIdx: number, dir: -1 | 1) => {
+      const target = colIdx + dir;
+      if (target < 0 || target >= colCount) return;
+      const swap = <T,>(arr: T[]): T[] => {
+        const copy = [...arr];
+        const tmp = copy[colIdx];
+        copy[colIdx] = copy[target];
+        copy[target] = tmp;
+        return copy;
+      };
+      updateBlock(block.id, (b) =>
+        b.type === 'table'
+          ? {
+              ...b,
+              headers: swap(safeHeaders),
+              rows: safeRows.map(swap),
+              colAligns: swap(safeColAligns),
+            }
+          : b
+      );
+    };
+
+    const cycleColAlign = (colIdx: number) => {
+      const order: TableCellAlign[] = ['left', 'center', 'right'];
+      const cur = safeColAligns[colIdx];
+      const next = order[(order.indexOf(cur) + 1) % order.length];
+      updateBlock(block.id, (b) => {
+        if (b.type !== 'table') return b;
+        const nextAligns = [...safeColAligns];
+        nextAligns[colIdx] = next;
+        return { ...b, colAligns: nextAligns };
+      });
+    };
+
+    const addRow = (insertAfterIdx?: number) => {
+      updateBlock(block.id, (b) => {
+        if (b.type !== 'table') return b;
+        const emptyRow = Array.from({ length: colCount }, () => '');
+        const nextRows = [...safeRows];
+        if (typeof insertAfterIdx === 'number') {
+          nextRows.splice(insertAfterIdx + 1, 0, emptyRow);
+        } else {
+          nextRows.push(emptyRow);
+        }
+        return { ...b, rows: nextRows };
+      });
+    };
+
+    const removeRow = (rowIdx: number) => {
+      if (safeRows.length <= 1) return;
+      updateBlock(block.id, (b) =>
+        b.type === 'table'
+          ? { ...b, rows: safeRows.filter((_, i) => i !== rowIdx) }
+          : b
+      );
+    };
+
+    const moveRow = (rowIdx: number, dir: -1 | 1) => {
+      const target = rowIdx + dir;
+      if (target < 0 || target >= safeRows.length) return;
+      updateBlock(block.id, (b) => {
+        if (b.type !== 'table') return b;
+        const copy = [...safeRows];
+        const [moved] = copy.splice(rowIdx, 1);
+        copy.splice(target, 0, moved);
+        return { ...b, rows: copy };
+      });
+    };
+
+    const cellInputSizeCls =
+      currentScale === 'sm'
+        ? 'px-2 py-1 text-[11px]'
+        : currentScale === 'lg'
+        ? 'px-3 py-2 text-sm'
+        : 'px-2.5 py-1.5 text-xs';
+
+    return (
+      <div className="space-y-3 text-xs">
+        {/* Top Row: Title + Quick Add Buttons */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <TableIcon className="h-4 w-4 shrink-0 text-[#5CD62E]" />
+            <input
+              type="text"
+              value={block.title || ''}
+              onFocus={(e) =>
+                registerActiveField(
+                  e.currentTarget,
+                  () => block.title || '',
+                  (nextVal) =>
+                    updateBlock(block.id, (b) =>
+                      b.type === 'table' ? { ...b, title: nextVal } : b
+                    )
+                )
+              }
+              onChange={(e) =>
+                updateBlock(block.id, (b) =>
+                  b.type === 'table' ? { ...b, title: e.target.value } : b
+                )
+              }
+              placeholder="Tabellentitel (optional)..."
+              className="aap-shadow-inset min-w-[180px] flex-1 rounded-lg bg-[#131110] px-3 py-1.5 font-semibold text-[#F2EDE8]"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={addColumn}
+              className="aap-shadow-control rounded-lg bg-[#131110] px-2.5 py-1 font-semibold text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
+            >
+              + Spalte
+            </button>
+            <button
+              type="button"
+              onClick={() => addRow()}
+              className="aap-shadow-control rounded-lg bg-[#131110] px-2.5 py-1 font-semibold text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
+            >
+              + Zeile
+            </button>
+          </div>
+        </div>
+
+        {/* Scale, Width, Alignment & Style Config Bar */}
+        <div className="aap-shadow-inset flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-[#131110] p-2.5 text-[11px]">
+          <div className="flex items-center gap-1">
+            <span className="font-semibold text-[#F2EDE8]/65 mr-1">Scale:</span>
+            {(
+              [
+                ['sm', 'Klein'],
+                ['md', 'Normal'],
+                ['lg', 'Groß'],
+              ] as const
+            ).map(([sc, lbl]) => (
+              <button
+                key={sc}
+                type="button"
+                onClick={() =>
+                  updateBlock(block.id, (b) =>
+                    b.type === 'table' ? { ...b, scale: sc } : b
+                  )
+                }
+                className={`rounded px-2 py-0.5 font-medium cursor-pointer ${
+                  currentScale === sc
+                    ? 'aap-gradient-bg text-white'
+                    : 'bg-[#0A0908] text-[#F2EDE8]/70 hover:text-white'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold text-[#F2EDE8]/65">Breite:</span>
+            {(
+              [
+                ['compact', '55%', 55],
+                ['normal', '78%', 78],
+                ['wide', '92%', 92],
+                ['full', '100%', 100],
+              ] as const
+            ).map(([wMode, lbl, pct]) => (
+              <button
+                key={wMode}
+                type="button"
+                onClick={() =>
+                  updateBlock(block.id, (b) =>
+                    b.type === 'table'
+                      ? { ...b, widthMode: wMode, widthPercent: pct }
+                      : b
+                  )
+                }
+                className={`rounded px-1.5 py-0.5 font-mono text-[10px] cursor-pointer ${
+                  currentWidthPct === pct
+                    ? 'aap-gradient-bg text-white'
+                    : 'bg-[#0A0908] text-[#F2EDE8]/70 hover:text-white'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+            <input
+              type="range"
+              min={35}
+              max={100}
+              step={1}
+              value={currentWidthPct}
+              onChange={(e) => {
+                const pct = Number(e.target.value);
+                const wMode: TableBlockWidth =
+                  pct <= 60
+                    ? 'compact'
+                    : pct <= 82
+                    ? 'normal'
+                    : pct < 98
+                    ? 'wide'
+                    : 'full';
+                updateBlock(block.id, (b) =>
+                  b.type === 'table'
+                    ? { ...b, widthMode: wMode, widthPercent: pct }
+                    : b
+                );
+              }}
+              className="w-20 accent-[#5CD62E] cursor-pointer"
+            />
+            <span className="w-9 font-mono text-[10px] text-[#5CD62E] tabular-nums">
+              {currentWidthPct}%
+            </span>
+          </div>
+
+          {currentWidthPct < 100 && (
+            <div className="flex items-center gap-1">
+              <span className="font-semibold text-[#F2EDE8]/65">Position:</span>
+              {(
+                [
+                  ['left', 'Links'],
+                  ['center', 'Mitte'],
+                  ['right', 'Rechts'],
+                ] as const
+              ).map(([al, lbl]) => (
+                <button
+                  key={al}
+                  type="button"
+                  onClick={() =>
+                    updateBlock(block.id, (b) =>
+                      b.type === 'table' ? { ...b, align: al } : b
+                    )
+                  }
+                  className={`rounded px-1.5 py-0.5 text-[10px] cursor-pointer ${
+                    (block.align || 'center') === al
+                      ? 'aap-gradient-bg text-white'
+                      : 'bg-[#0A0908] text-[#F2EDE8]/70 hover:text-white'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3 text-[#F2EDE8]/80">
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={block.hasHeaderRow !== false}
+                onChange={(e) =>
+                  updateBlock(block.id, (b) =>
+                    b.type === 'table' ? { ...b, hasHeaderRow: e.target.checked } : b
+                  )
+                }
+                className="accent-[#4AB91E]"
+              />
+              <span>Kopfzeile</span>
+            </label>
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(block.highlightFirstCol)}
+                onChange={(e) =>
+                  updateBlock(block.id, (b) =>
+                    b.type === 'table'
+                      ? { ...b, highlightFirstCol: e.target.checked }
+                      : b
+                  )
+                }
+                className="accent-[#4AB91E]"
+              />
+              <span>1. Spalte hervorheben</span>
+            </label>
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={block.striped !== false}
+                onChange={(e) =>
+                  updateBlock(block.id, (b) =>
+                    b.type === 'table' ? { ...b, striped: e.target.checked } : b
+                  )
+                }
+                className="accent-[#4AB91E]"
+              />
+              <span>Zebra</span>
+            </label>
+            <label className="inline-flex items-center gap-1 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={block.bordered !== false}
+                onChange={(e) =>
+                  updateBlock(block.id, (b) =>
+                    b.type === 'table' ? { ...b, bordered: e.target.checked } : b
+                  )
+                }
+                className="accent-[#4AB91E]"
+              />
+              <span>Rahmen</span>
+            </label>
+          </div>
+        </div>
+
+        {/* Editable Table Grid (scaled preview width) */}
+        <div
+          style={
+            currentWidthPct < 100
+              ? { width: `${currentWidthPct}%`, maxWidth: '100%' }
+              : undefined
+          }
+          className={`aap-shadow-inset overflow-x-auto rounded-xl border border-black/80 bg-[#0A0908] ${
+            currentWidthPct >= 100
+              ? 'w-full'
+              : block.align === 'left'
+              ? 'mr-auto'
+              : block.align === 'right'
+              ? 'ml-auto'
+              : 'mx-auto'
+          }`}
+        >
+          <table className="w-full border-collapse">
+            <thead>
+              <tr className="border-b border-black/80 bg-[#131110]/70">
+                {safeHeaders.map((_, colIdx) => {
+                  const colAlign = safeColAligns[colIdx];
+                  return (
+                    <th key={colIdx} className="p-1.5 text-left align-middle">
+                      <div className="flex items-center justify-between gap-1 rounded bg-[#0A0908] px-1.5 py-0.5 text-[10px] text-[#F2EDE8]/65">
+                        <span className="font-mono">Sp {colIdx + 1}</span>
+                        <div className="flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => cycleColAlign(colIdx)}
+                            title={`Ausrichtung: ${colAlign} (Klicken zum Wechseln)`}
+                            className="rounded p-0.5 text-[#5CD62E] hover:bg-white/10 cursor-pointer"
+                          >
+                            {colAlign === 'center' ? (
+                              <AlignCenter className="h-3 w-3" />
+                            ) : colAlign === 'right' ? (
+                              <AlignRight className="h-3 w-3" />
+                            ) : (
+                              <AlignLeft className="h-3 w-3" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={colIdx === 0}
+                            onClick={() => moveColumn(colIdx, -1)}
+                            title="Spalte nach links"
+                            className="rounded p-0.5 hover:bg-white/10 disabled:opacity-25 cursor-pointer"
+                          >
+                            <ArrowLeft className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={colIdx === colCount - 1}
+                            onClick={() => moveColumn(colIdx, 1)}
+                            title="Spalte nach rechts"
+                            className="rounded p-0.5 hover:bg-white/10 disabled:opacity-25 cursor-pointer"
+                          >
+                            <ArrowRight className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={colCount <= 1}
+                            onClick={() => removeColumn(colIdx)}
+                            title="Spalte entfernen"
+                            className="rounded p-0.5 text-[#F0715E] hover:bg-white/10 disabled:opacity-25 cursor-pointer"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                    </th>
+                  );
+                })}
+                <th className="w-20 p-1.5 text-center text-[10px] text-[#F2EDE8]/45">
+                  Zeile
+                </th>
+              </tr>
+
+              {block.hasHeaderRow !== false && (
+                <tr className="border-b border-black/90 bg-white/[0.04]">
+                  {safeHeaders.map((hdr, colIdx) => {
+                    const colAlign = safeColAligns[colIdx];
+                    return (
+                      <th
+                        key={colIdx}
+                        className={`p-1 ${
+                          block.bordered !== false && colIdx > 0
+                            ? 'border-l border-black/60'
+                            : ''
+                        }`}
+                      >
+                        <input
+                          type="text"
+                          value={hdr}
+                          onFocus={(e) =>
+                            registerActiveField(
+                              e.currentTarget,
+                              () => hdr,
+                              (nextVal) =>
+                                updateBlock(block.id, (b) => {
+                                  if (b.type !== 'table') return b;
+                                  const nextHeaders = [...safeHeaders];
+                                  nextHeaders[colIdx] = nextVal;
+                                  return { ...b, headers: nextHeaders };
+                                })
+                            )
+                          }
+                          onChange={(e) =>
+                            updateBlock(block.id, (b) => {
+                              if (b.type !== 'table') return b;
+                              const nextHeaders = [...safeHeaders];
+                              nextHeaders[colIdx] = e.target.value;
+                              return { ...b, headers: nextHeaders };
+                            })
+                          }
+                          placeholder={`Kopf ${colIdx + 1}`}
+                          style={{ textAlign: colAlign }}
+                          className={`w-full rounded bg-transparent font-semibold text-[#5CD62E] focus:bg-[#131110] focus:outline-none ${cellInputSizeCls}`}
+                        />
+                      </th>
+                    );
+                  })}
+                  <th className="p-1 text-center text-[10px] text-[#5CD62E]/70">
+                    Kopf
+                  </th>
+                </tr>
+              )}
+            </thead>
+
+            <tbody className="divide-y divide-black/75">
+              {safeRows.map((row, rowIdx) => (
+                <tr
+                  key={rowIdx}
+                  className={
+                    block.striped !== false && rowIdx % 2 === 1
+                      ? 'bg-white/[0.025]'
+                      : ''
+                  }
+                >
+                  {row.map((cell, colIdx) => {
+                    const colAlign = safeColAligns[colIdx];
+                    const isFirstCol = Boolean(block.highlightFirstCol) && colIdx === 0;
+                    return (
+                      <td
+                        key={colIdx}
+                        className={`p-1 ${
+                          block.bordered !== false && colIdx > 0
+                            ? 'border-l border-black/55'
+                            : ''
+                        } ${isFirstCol ? 'bg-white/[0.02]' : ''}`}
+                      >
+                        <input
+                          type="text"
+                          value={cell}
+                          onFocus={(e) =>
+                            registerActiveField(
+                              e.currentTarget,
+                              () => cell,
+                              (nextVal) =>
+                                updateBlock(block.id, (b) => {
+                                  if (b.type !== 'table') return b;
+                                  const nextRows = safeRows.map((r, rIdx) =>
+                                    rIdx === rowIdx
+                                      ? r.map((c, cIdx) => (cIdx === colIdx ? nextVal : c))
+                                      : r
+                                  );
+                                  return { ...b, rows: nextRows };
+                                })
+                            )
+                          }
+                          onChange={(e) =>
+                            updateBlock(block.id, (b) => {
+                              if (b.type !== 'table') return b;
+                              const nextRows = safeRows.map((r, rIdx) =>
+                                rIdx === rowIdx
+                                  ? r.map((c, cIdx) => (cIdx === colIdx ? e.target.value : c))
+                                  : r
+                              );
+                              return { ...b, rows: nextRows };
+                            })
+                          }
+                          placeholder="Zelle..."
+                          style={{ textAlign: colAlign }}
+                          className={`w-full rounded bg-transparent focus:bg-[#131110] focus:outline-none ${cellInputSizeCls} ${
+                            isFirstCol
+                              ? 'font-semibold text-[#F2EDE8]'
+                              : 'text-[#F2EDE8]/88'
+                          }`}
+                        />
+                      </td>
+                    );
+                  })}
+                  <td className="p-1">
+                    <div className="flex items-center justify-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => addRow(rowIdx)}
+                        title="Zeile darunter einfügen"
+                        className="rounded p-1 text-[#5CD62E] hover:bg-white/10 cursor-pointer"
+                      >
+                        <Plus className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={rowIdx === 0}
+                        onClick={() => moveRow(rowIdx, -1)}
+                        title="Nach oben"
+                        className="rounded p-1 text-[#F2EDE8]/60 hover:bg-white/10 disabled:opacity-25 cursor-pointer"
+                      >
+                        <ArrowUp className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={rowIdx === safeRows.length - 1}
+                        onClick={() => moveRow(rowIdx, 1)}
+                        title="Nach unten"
+                        className="rounded p-1 text-[#F2EDE8]/60 hover:bg-white/10 disabled:opacity-25 cursor-pointer"
+                      >
+                        <ArrowDown className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeRows.length <= 1}
+                        onClick={() => removeRow(rowIdx)}
+                        title="Zeile löschen"
+                        className="rounded p-1 text-[#F0715E] hover:bg-white/10 disabled:opacity-25 cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <input
+            type="text"
+            value={block.caption || ''}
+            onFocus={(e) =>
+              registerActiveField(
+                e.currentTarget,
+                () => block.caption || '',
+                (nextVal) =>
+                  updateBlock(block.id, (b) =>
+                    b.type === 'table' ? { ...b, caption: nextVal } : b
+                  )
+              )
+            }
+            onChange={(e) =>
+              updateBlock(block.id, (b) =>
+                b.type === 'table' ? { ...b, caption: e.target.value } : b
+              )
+            }
+            placeholder="Tabellen-Unterschrift / Quelle (optional)..."
+            className="aap-shadow-inset min-w-[200px] flex-1 rounded-lg bg-[#131110] px-3 py-1.5 text-[11px] text-[#F2EDE8]/85"
+          />
+          <span className="text-[10px] text-[#F2EDE8]/50">
+            Tipp: Text in Zellen markieren für Fett, Farbe, Seiten- oder [[Kategorie:...]]-Links.
+          </span>
+        </div>
+      </div>
+    );
+  };
+
   const renderCustomLoreGraphEditor = (
     block: Extract<WikiBlock, { type: 'lore_graph' }>
   ) => (
@@ -3870,34 +4535,124 @@ export function BlockEditor({
                 <button
                   type="button"
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => setToolbarLinkDropdownOpen((v) => !v)}
+                  onClick={() => {
+                    setLinkDropdownQuery('');
+                    setToolbarLinkDropdownOpen((v) => !v);
+                  }}
                   className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
                 >
                   <LinkIcon className="h-3 w-3" />
                   <span>Wiki-Link</span>
                 </button>
                 {toolbarLinkDropdownOpen && (
-                  <div className="aap-top-accent aap-shadow-panel absolute top-full left-0 z-50 mt-1.5 max-h-56 w-60 overflow-y-auto rounded-xl bg-[#131110] p-1.5">
-                    {allPages.map((p) => (
+                  <div
+                    onMouseDown={(e) => e.stopPropagation()}
+                    className="aap-top-accent aap-shadow-panel absolute top-full left-0 z-50 mt-1.5 w-68 rounded-xl bg-[#131110] p-2 space-y-2"
+                  >
+                    <div className="aap-shadow-inset grid grid-cols-2 gap-1 rounded-lg bg-[#0A0908] p-0.5 text-[10px] font-semibold">
                       <button
-                        key={p.slug}
                         type="button"
-                        onClick={() => {
-                          applySelectionTransform(
-                            (sel) =>
-                              sel && sel !== 'Text'
-                                ? `[[${p.title}|${sel}]]`
-                                : `[[${p.title}]]`,
-                            `[[${p.title}]]`
-                          );
-                          setToolbarLinkDropdownOpen(false);
-                        }}
-                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[11px] text-[#F2EDE8] hover:bg-white/[0.06] cursor-pointer"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => setLinkDropdownTab('pages')}
+                        className={`rounded-md py-1 cursor-pointer ${
+                          linkDropdownTab === 'pages'
+                            ? 'aap-gradient-bg text-white'
+                            : 'text-[#F2EDE8]/65 hover:text-white'
+                        }`}
                       >
-                        <span className="truncate">{p.title}</span>
-                        <Plus className="h-3 w-3 shrink-0 text-[#4AB91E]" />
+                        Seiten ({allPages.length})
                       </button>
-                    ))}
+                      <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => setLinkDropdownTab('categories')}
+                        className={`inline-flex items-center justify-center gap-1 rounded-md py-1 cursor-pointer ${
+                          linkDropdownTab === 'categories'
+                            ? 'aap-gradient-bg text-white'
+                            : 'text-[#34D399]/85 hover:text-white'
+                        }`}
+                      >
+                        <FolderOpen className="h-3 w-3" />
+                        <span>Kategorien ({availableCategoryNames.length})</span>
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[#F2EDE8]/45" />
+                      <input
+                        type="text"
+                        value={linkDropdownQuery}
+                        onChange={(e) => setLinkDropdownQuery(e.target.value)}
+                        placeholder={
+                          linkDropdownTab === 'pages' ? 'Seite suchen...' : 'Kategorie suchen...'
+                        }
+                        className="aap-shadow-inset w-full rounded-lg bg-[#0A0908] py-1 pr-2 pl-7 text-[11px] text-[#F2EDE8] focus:outline-none"
+                      />
+                    </div>
+                    <div className="max-h-52 overflow-y-auto space-y-0.5">
+                      {linkDropdownTab === 'pages'
+                        ? allPages
+                            .filter((p) => {
+                              const q = linkDropdownQuery.trim().toLowerCase();
+                              return (
+                                !q ||
+                                p.title.toLowerCase().includes(q) ||
+                                p.slug.toLowerCase().includes(q)
+                              );
+                            })
+                            .sort((a, b) =>
+                              a.title.localeCompare(b.title, 'de', { sensitivity: 'base' })
+                            )
+                            .map((p) => (
+                              <button
+                                key={p.slug}
+                                type="button"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                  applySelectionTransform(
+                                    (sel) =>
+                                      sel && sel !== 'Text'
+                                        ? `[[${p.title}|${sel}]]`
+                                        : `[[${p.title}]]`,
+                                    `[[${p.title}]]`
+                                  );
+                                  setToolbarLinkDropdownOpen(false);
+                                }}
+                                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[11px] text-[#F2EDE8] hover:bg-white/[0.06] cursor-pointer"
+                              >
+                                <span className="truncate">{p.title}</span>
+                                <Plus className="h-3 w-3 shrink-0 text-[#4AB91E]" />
+                              </button>
+                            ))
+                        : availableCategoryNames
+                            .filter((cat) => {
+                              const q = linkDropdownQuery.trim().toLowerCase();
+                              return !q || cat.toLowerCase().includes(q);
+                            })
+                            .map((cat) => (
+                              <button
+                                key={cat}
+                                type="button"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                  applySelectionTransform(
+                                    (sel) =>
+                                      sel && sel !== 'Text'
+                                        ? `[[Kategorie:${cat}|${sel}]]`
+                                        : `[[Kategorie:${cat}]]`,
+                                    `[[Kategorie:${cat}]]`
+                                  );
+                                  setToolbarLinkDropdownOpen(false);
+                                }}
+                                className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] text-[#34D399] hover:bg-white/[0.06] cursor-pointer"
+                              >
+                                <span className="inline-flex min-w-0 items-center gap-1.5">
+                                  <FolderOpen className="h-3 w-3 shrink-0 opacity-85" />
+                                  <span className="truncate text-[#F2EDE8]">{cat}</span>
+                                </span>
+                                <Plus className="h-3 w-3 shrink-0 text-[#34D399]" />
+                              </button>
+                            ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -3989,6 +4744,14 @@ export function BlockEditor({
               >
                 <BarChart3 className="h-3 w-3 text-[#5CD62E]" />
                 <span>Werte</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => addBlock('table')}
+                className="aap-shadow-control inline-flex items-center gap-1 rounded bg-[#0A0908] px-2 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
+              >
+                <TableIcon className="h-3 w-3 text-[#5CD62E]" />
+                <span>Tabelle</span>
               </button>
               <button
                 type="button"
@@ -4707,6 +5470,8 @@ export function BlockEditor({
                         ? 'Reiter / Tabs'
                         : block.type === 'lore_graph'
                         ? 'Custom Graph'
+                        : block.type === 'table'
+                        ? 'Tabelle'
                         : block.type}
                     </span>
                     <div className="flex items-center gap-1">
@@ -5104,6 +5869,7 @@ export function BlockEditor({
                                 text={block.text}
                                 knownSlugs={knownSlugs}
                                 onNavigatePage={() => {}}
+                                knownCategories={knownCategoriesMap}
                               />
                             </span>
                           </div>
@@ -5115,6 +5881,7 @@ export function BlockEditor({
                               text={block.text}
                               knownSlugs={knownSlugs}
                               onNavigatePage={() => {}}
+                              knownCategories={knownCategoriesMap}
                             />
                           ) : (
                             <span className="text-[#F2EDE8]/35">
@@ -5223,6 +5990,7 @@ export function BlockEditor({
                             text={block.text}
                             knownSlugs={knownSlugs}
                             onNavigatePage={() => {}}
+                            knownCategories={knownCategoriesMap}
                             textClassName="text-xs leading-relaxed"
                           />
                         </div>
@@ -5705,6 +6473,21 @@ export function BlockEditor({
                   );
                 }
 
+                if (block.type === 'table') {
+                  return (
+                    <div
+                      key={block.id}
+                      onClick={() => setSelectedBlockId(block.id)}
+                      className={`aap-shadow-panel aap-themed-card my-6 clear-both rounded-xl bg-[#0A0908] p-4 ${
+                        isSelected ? 'ring-2 ring-[#4AB91E]' : ''
+                      }`}
+                    >
+                      {blockControls}
+                      {renderTableEditor(block)}
+                    </div>
+                  );
+                }
+
                 return null;
               })}
             </div>
@@ -5784,6 +6567,7 @@ export function BlockEditor({
                   ['image', 'Bild'],
                   ['infobox', 'Infobox'],
                   ['gallery', 'Galerie'],
+                  ['table', 'Tabelle'],
                   ['stats', 'Werte'],
                   ['timeline', 'Chronik'],
                   ['tabs', 'Reiter'],
@@ -5920,34 +6704,112 @@ export function BlockEditor({
                     <div className="relative">
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          setLinkDropdownQuery('');
                           setLinkHelperBlockId((cur) =>
                             cur === block.id ? null : block.id
-                          )
-                        }
+                          );
+                        }}
                         className="aap-shadow-control rounded bg-[#0A0908] px-2 py-1 text-[11px] text-[#5CD62E] cursor-pointer"
                       >
-                        [[WikiLink]]
+                        [[WikiLink / Kategorie]]
                       </button>
                       {linkHelperBlockId === block.id && (
-                        <div className="aap-top-accent aap-shadow-panel absolute top-full left-0 z-30 mt-1 max-h-48 w-56 overflow-y-auto rounded-xl bg-[#0A0908] p-1">
-                          {allPages.map((p) => (
+                        <div className="aap-top-accent aap-shadow-panel absolute top-full left-0 z-30 mt-1 w-68 rounded-xl bg-[#0A0908] p-2 space-y-2">
+                          <div className="aap-shadow-inset grid grid-cols-2 gap-1 rounded-lg bg-[#131110] p-0.5 text-[10px] font-semibold">
                             <button
-                              key={p.slug}
                               type="button"
-                              onClick={() => {
-                                updateBlock(block.id, (b) =>
-                                  b.type === 'paragraph'
-                                    ? { ...b, text: `${b.text} [[${p.title}]]` }
-                                    : b
-                                );
-                                setLinkHelperBlockId(null);
-                              }}
-                              className="block w-full truncate rounded px-2 py-1 text-left text-[11px] text-[#F2EDE8] hover:bg-white/10 cursor-pointer"
+                              onClick={() => setLinkDropdownTab('pages')}
+                              className={`rounded-md py-1 cursor-pointer ${
+                                linkDropdownTab === 'pages'
+                                  ? 'aap-gradient-bg text-white'
+                                  : 'text-[#F2EDE8]/65 hover:text-white'
+                              }`}
                             >
-                              {p.title}
+                              Seiten ({allPages.length})
                             </button>
-                          ))}
+                            <button
+                              type="button"
+                              onClick={() => setLinkDropdownTab('categories')}
+                              className={`inline-flex items-center justify-center gap-1 rounded-md py-1 cursor-pointer ${
+                                linkDropdownTab === 'categories'
+                                  ? 'aap-gradient-bg text-white'
+                                  : 'text-[#34D399]/85 hover:text-white'
+                              }`}
+                            >
+                              <FolderOpen className="h-3 w-3" />
+                              <span>Kategorien ({availableCategoryNames.length})</span>
+                            </button>
+                          </div>
+                          <div className="relative">
+                            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3 w-3 -translate-y-1/2 text-[#F2EDE8]/45" />
+                            <input
+                              type="text"
+                              value={linkDropdownQuery}
+                              onChange={(e) => setLinkDropdownQuery(e.target.value)}
+                              placeholder={
+                                linkDropdownTab === 'pages'
+                                  ? 'Seite suchen...'
+                                  : 'Kategorie suchen...'
+                              }
+                              className="aap-shadow-inset w-full rounded-lg bg-[#131110] py-1 pr-2 pl-7 text-[11px] text-[#F2EDE8] focus:outline-none"
+                            />
+                          </div>
+                          <div className="max-h-48 overflow-y-auto space-y-0.5">
+                            {linkDropdownTab === 'pages'
+                              ? allPages
+                                  .filter((p) => {
+                                    const q = linkDropdownQuery.trim().toLowerCase();
+                                    return (
+                                      !q ||
+                                      p.title.toLowerCase().includes(q) ||
+                                      p.slug.toLowerCase().includes(q)
+                                    );
+                                  })
+                                  .sort((a, b) =>
+                                    a.title.localeCompare(b.title, 'de', { sensitivity: 'base' })
+                                  )
+                                  .map((p) => (
+                                    <button
+                                      key={p.slug}
+                                      type="button"
+                                      onClick={() => {
+                                        updateBlock(block.id, (b) =>
+                                          b.type === 'paragraph'
+                                            ? { ...b, text: `${b.text} [[${p.title}]]` }
+                                            : b
+                                        );
+                                        setLinkHelperBlockId(null);
+                                      }}
+                                      className="block w-full truncate rounded px-2 py-1 text-left text-[11px] text-[#F2EDE8] hover:bg-white/10 cursor-pointer"
+                                    >
+                                      {p.title}
+                                    </button>
+                                  ))
+                              : availableCategoryNames
+                                  .filter((cat) => {
+                                    const q = linkDropdownQuery.trim().toLowerCase();
+                                    return !q || cat.toLowerCase().includes(q);
+                                  })
+                                  .map((cat) => (
+                                    <button
+                                      key={cat}
+                                      type="button"
+                                      onClick={() => {
+                                        updateBlock(block.id, (b) =>
+                                          b.type === 'paragraph'
+                                            ? { ...b, text: `${b.text} [[Kategorie:${cat}]]` }
+                                            : b
+                                        );
+                                        setLinkHelperBlockId(null);
+                                      }}
+                                      className="flex w-full items-center gap-1.5 truncate rounded px-2 py-1 text-left text-[11px] text-[#34D399] hover:bg-white/10 cursor-pointer"
+                                    >
+                                      <FolderOpen className="h-3 w-3 shrink-0 opacity-85" />
+                                      <span className="truncate text-[#F2EDE8]">{cat}</span>
+                                    </button>
+                                  ))}
+                          </div>
                         </div>
                       )}
                     </div>
@@ -6519,6 +7381,8 @@ export function BlockEditor({
                   ))}
                 </div>
               )}
+
+              {block.type === 'table' && renderTableEditor(block)}
             </div>
           ))}
         </section>
@@ -6605,6 +7469,17 @@ export function BlockEditor({
                 className="aap-shadow-control rounded-lg bg-[#0A0908] px-2.5 py-1 text-[11px] font-medium text-[#F2EDE8] hover:border-[#4AB91E] cursor-pointer"
               >
                 + Werte
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  insertSnippetInSource(
+                    '[[tabelle: Übersichtstabelle | scale: md | breite: full\nkopf: Name :: Bereich :: Status\nzeile: Eintrag 1 :: Details :: Aktiv\n]]'
+                  )
+                }
+                className="aap-shadow-control rounded-lg bg-[#0A0908] px-2.5 py-1 text-[11px] font-medium text-[#5CD62E] hover:border-[#4AB91E] cursor-pointer"
+              >
+                + Tabelle
               </button>
               <button
                 type="button"
@@ -6700,8 +7575,45 @@ export function BlockEditor({
                             text={b.text}
                             knownSlugs={knownSlugs}
                             onNavigatePage={() => {}}
+                            knownCategories={knownCategoriesMap}
                           />
                         </p>
+                      );
+                    }
+                    if (b.type === 'table') {
+                      return (
+                        <div key={b.id} className="overflow-x-auto rounded-lg border border-black/80 bg-[#0A0908] p-2">
+                          {b.title && <p className="mb-1 font-semibold text-[#5CD62E]">{b.title}</p>}
+                          <table className="w-full border-collapse text-[11px]">
+                            {b.hasHeaderRow !== false && (
+                              <thead>
+                                <tr className="border-b border-black/80">
+                                  {b.headers.map((h, i) => (
+                                    <th key={i} className="px-2 py-1 text-left font-semibold text-[#5CD62E]">
+                                      {h}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                            )}
+                            <tbody>
+                              {b.rows.map((r, ri) => (
+                                <tr key={ri} className="border-b border-black/50 last:border-b-0">
+                                  {r.map((c, ci) => (
+                                    <td key={ci} className="px-2 py-1 text-[#F2EDE8]/85">
+                                      <InlineWikiText
+                                        text={c}
+                                        knownSlugs={knownSlugs}
+                                        onNavigatePage={() => {}}
+                                        knownCategories={knownCategoriesMap}
+                                      />
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
                       );
                     }
                     if (b.type === 'callout') {
@@ -6758,6 +7670,7 @@ export function BlockEditor({
       <SelectionFormattingPopover
         activeFieldRef={activeFieldRef}
         allPages={allPages}
+        categories={categories}
         onApplyTransform={(transform) => applySelectionTransform(transform)}
         enabled={mode !== 'source'}
       />

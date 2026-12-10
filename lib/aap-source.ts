@@ -9,6 +9,9 @@ import {
   InfoboxTab,
   SectionTabItem,
   StatBarItem,
+  TableBlockScale,
+  TableBlockWidth,
+  TableCellAlign,
   TimelineEntry,
   WikiBlock,
   WikiPage,
@@ -287,6 +290,34 @@ export function serializePageToAapSource(page: WikiPage): string {
         lines.push(']]');
         lines.push('');
         break;
+
+      case 'table': {
+        const flags: string[] = [];
+        if (block.title) flags.push(block.title);
+        if (block.scale && block.scale !== 'md') flags.push(`scale: ${block.scale}`);
+        if (block.widthMode && block.widthMode !== 'full') flags.push(`breite: ${block.widthMode}`);
+        if (typeof block.widthPercent === 'number') flags.push(`prozent: ${block.widthPercent}`);
+        if (block.align && block.align !== 'center') flags.push(`ausrichtung: ${block.align}`);
+        if (block.hasHeaderRow === false) flags.push('kopfzeile: aus');
+        if (block.highlightFirstCol) flags.push('spalte1: ein');
+        if (block.striped === false) flags.push('zebra: aus');
+        if (block.bordered === false) flags.push('rahmen: aus');
+        if (block.colAligns && block.colAligns.length > 0) {
+          flags.push(`spalten: ${block.colAligns.join(',')}`);
+        }
+        if (block.caption) flags.push(`untertitel: ${block.caption}`);
+
+        lines.push(`[[tabelle:${flags.length > 0 ? ` ${flags.join(' | ')}` : ''}`);
+        if (block.headers.length > 0) {
+          lines.push(`kopf: ${block.headers.map((h) => h.replace(/\n+/g, ' ')).join(' :: ')}`);
+        }
+        for (const row of block.rows) {
+          lines.push(`zeile: ${row.map((c) => c.replace(/\n+/g, ' ')).join(' :: ')}`);
+        }
+        lines.push(']]');
+        lines.push('');
+        break;
+      }
     }
   }
 
@@ -811,6 +842,134 @@ export function parseAapSourceToPage(
         heightPx,
         nodes,
         edges,
+      });
+      i += 1;
+      continue;
+    }
+
+    // Multi-line Table block: [[tabelle: Titel | scale: sm|md|lg | breite: compact|normal|wide|full | prozent: 80 \n kopf: A :: B \n zeile: 1 :: 2 \n ]]
+    if (/^\[\[tabelle:/i.test(trimmed)) {
+      flushParagraph();
+      const headerRaw = trimmed
+        .replace(/^\[\[tabelle:/i, '')
+        .replace(/\]\]$/, '')
+        .trim();
+      const headerParts = headerRaw ? headerRaw.split('|').map((s) => s.trim()) : [];
+      let tableTitle: string | undefined;
+      let caption: string | undefined;
+      let scale: TableBlockScale = 'md';
+      let widthMode: TableBlockWidth = 'full';
+      let widthPercent: number | undefined;
+      let align: 'left' | 'center' | 'right' = 'center';
+      let hasHeaderRow = true;
+      let highlightFirstCol = false;
+      let striped = true;
+      let bordered = true;
+      let colAligns: TableCellAlign[] | undefined;
+
+      for (let p = 0; p < headerParts.length; p += 1) {
+        const seg = headerParts[p];
+        if (!seg) continue;
+        const cIdx = seg.indexOf(':');
+        if (cIdx < 0) {
+          if (p === 0) tableTitle = seg;
+          continue;
+        }
+        const k = seg.slice(0, cIdx).trim().toLowerCase();
+        const v = seg.slice(cIdx + 1).trim();
+        if (k === 'scale' || k === 'skalierung') {
+          if (v === 'sm' || v === 'md' || v === 'lg') scale = v;
+        } else if (k === 'breite' || k === 'width') {
+          if (v === 'auto' || v === 'compact' || v === 'normal' || v === 'wide' || v === 'full') {
+            widthMode = v;
+          }
+        } else if (k === 'prozent' || k === 'percent') {
+          const pct = parseInt(v, 10);
+          if (!Number.isNaN(pct) && pct >= 35 && pct <= 100) widthPercent = pct;
+        } else if (k === 'ausrichtung' || k === 'align') {
+          if (v === 'left' || v === 'center' || v === 'right') align = v;
+        } else if (k === 'kopfzeile') {
+          hasHeaderRow = v !== 'aus' && v !== 'false' && v !== 'nein';
+        } else if (k === 'spalte1') {
+          highlightFirstCol = v === 'ein' || v === 'true' || v === 'ja';
+        } else if (k === 'zebra') {
+          striped = v !== 'aus' && v !== 'false' && v !== 'nein';
+        } else if (k === 'rahmen') {
+          bordered = v !== 'aus' && v !== 'false' && v !== 'nein';
+        } else if (k === 'spalten') {
+          colAligns = v
+            .split(',')
+            .map((s) => s.trim())
+            .filter((s): s is TableCellAlign => s === 'left' || s === 'center' || s === 'right');
+        } else if (k === 'untertitel' || k === 'caption') {
+          caption = v;
+        } else if (p === 0) {
+          tableTitle = seg;
+        }
+      }
+
+      let headers: string[] = [];
+      const rows: string[][] = [];
+      if (!trimmed.endsWith(']]')) {
+        i += 1;
+        while (i < rawLines.length) {
+          const inner = rawLines[i].trim();
+          if (inner === ']]' || inner.endsWith(']]')) {
+            break;
+          }
+          if (/^kopf\s*:/i.test(inner)) {
+            const rest = inner.replace(/^kopf\s*:/i, '').trim();
+            headers = rest.split('::').map((s) => s.trim());
+          } else if (/^zeile\s*:/i.test(inner)) {
+            const rest = inner.replace(/^zeile\s*:/i, '').trim();
+            rows.push(rest.split('::').map((s) => s.trim()));
+          } else if (inner.includes('::')) {
+            const cells = inner.split('::').map((s) => s.trim());
+            if (headers.length === 0) {
+              headers = cells;
+            } else {
+              rows.push(cells);
+            }
+          }
+          i += 1;
+        }
+      }
+
+      const colCount = Math.max(
+        1,
+        headers.length,
+        ...rows.map((r) => r.length)
+      );
+      if (headers.length === 0) {
+        headers = Array.from({ length: colCount }, (_, idx) => `Spalte ${idx + 1}`);
+      } else {
+        while (headers.length < colCount) headers.push(`Spalte ${headers.length + 1}`);
+      }
+      const normalizedRows =
+        rows.length > 0
+          ? rows.map((r) => {
+              const copy = [...r];
+              while (copy.length < colCount) copy.push('');
+              return copy.slice(0, colCount);
+            })
+          : [Array.from({ length: colCount }, () => '')];
+
+      blocks.push({
+        id: uid('tbl'),
+        type: 'table',
+        title: tableTitle,
+        caption,
+        headers,
+        rows: normalizedRows,
+        hasHeaderRow,
+        highlightFirstCol: highlightFirstCol || undefined,
+        striped,
+        bordered,
+        scale,
+        widthMode,
+        widthPercent,
+        align,
+        colAligns,
       });
       i += 1;
       continue;

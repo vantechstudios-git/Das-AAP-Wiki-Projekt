@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Sicheres Update-Skript für den AAP-Wiki-Server (ohne Verlust von data/, Uploads oder Passwörtern)
+# Sicheres Update-Skript für den AAP-Wiki-Server (Bare-Metal / PM2)
+# Sichert data/ + .env.local, zieht neuesten GitHub-Stand, löscht altes .next, baut sauber neu und startet PM2 frisch.
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKUP_ROOT="${APP_DIR}/../aap-wiki-backups"
 STAMP="$(date +%Y-%m-%d_%H-%M-%S)"
@@ -19,36 +20,35 @@ if [ -f "${APP_DIR}/.env.local" ]; then
 fi
 
 echo "[2/5] Hole neuesten Code von GitHub..."
-BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-git pull --ff-only origin "${BRANCH}"
+GIT_CMD=(git -c "safe.directory=${APP_DIR}" -c "core.fileMode=false")
+BRANCH="$("${GIT_CMD[@]}" rev-parse --abbrev-ref HEAD 2>/dev/null || echo "main")"
+"${GIT_CMD[@]}" fetch origin "${BRANCH}"
+"${GIT_CMD[@]}" reset --hard "origin/${BRANCH}"
 
 echo "[3/5] Stelle sicher, dass Live-Daten & .env.local erhalten sind..."
-mkdir -p "${APP_DIR}/data"
+mkdir -p "${APP_DIR}/data/uploads"
 if [ -d "${BACKUP_DIR}" ]; then
-  for item in wiki-db.json media-index.json kollektiv-auth.json .session-secret uploads; do
-    if [ -e "${BACKUP_DIR}/${item}" ] && [ ! -e "${APP_DIR}/data/${item}" ]; then
-      cp -a "${BACKUP_DIR}/${item}" "${APP_DIR}/data/${item}"
-    fi
-  done
-  if [ -f "${BACKUP_DIR}/.env.local" ] && [ ! -f "${APP_DIR}/.env.local" ]; then
+  cp -a "${BACKUP_DIR}/." "${APP_DIR}/data/" 2>/dev/null || true
+  if [ -f "${BACKUP_DIR}/.env.local" ]; then
     cp -a "${BACKUP_DIR}/.env.local" "${APP_DIR}/.env.local"
   fi
 fi
 
-echo "[4/5] Installiere Pakete & baue Next.js neu..."
+echo "[4/5] Räume altes .next auf, installiere Pakete & baue Next.js sauber neu..."
+if [ -t 1 ] && command -v pm2 >/dev/null 2>&1; then
+  pm2 stop aapwiki >/dev/null 2>&1 || true
+fi
+rm -rf "${APP_DIR}/.next"
 npm install --no-audit --no-fund
-npm run build
+NEXT_STANDALONE=false npm run build
 
-echo "[5/5] Starte Wiki-Prozess über PM2 neu..."
+echo "[5/5] Starte Wiki-Prozess sauber über PM2 neu..."
 if command -v pm2 >/dev/null 2>&1; then
-  if pm2 describe aapwiki >/dev/null 2>&1; then
-    pm2 restart aapwiki
-  else
-    pm2 start npm --name aapwiki -- start
-  fi
+  pm2 delete aapwiki >/dev/null 2>&1 || true
+  pm2 start npm --name aapwiki --cwd "${APP_DIR}" -- start
   pm2 save
 else
-  echo "Hinweis: PM2 nicht gefunden - bitte Server-Prozess manuell neu starten."
+  echo "Hinweis: PM2 nicht gefunden - bitte Server-Prozess manuell mit 'npm start' neu starten."
 fi
 
-echo "Fertig! Backup liegt weiterhin unter: ${BACKUP_DIR}"
+echo "Fertig! Aktiver Commit: $("${GIT_CMD[@]}" rev-parse --short HEAD) | Backup: ${BACKUP_DIR}"

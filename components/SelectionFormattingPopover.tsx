@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { WikiPage } from '@/types/wiki';
+import { WikiCategory, WikiPage } from '@/types/wiki';
 import {
   Bold,
+  FolderOpen,
   Italic,
   Link as LinkIcon,
   ListOrdered,
@@ -21,6 +22,7 @@ export interface ActiveSelectionField {
 interface SelectionFormattingPopoverProps {
   activeFieldRef: React.MutableRefObject<ActiveSelectionField | null>;
   allPages: WikiPage[];
+  categories?: WikiCategory[];
   onApplyTransform: (transform: (selected: string) => string) => void;
   enabled: boolean;
 }
@@ -142,26 +144,57 @@ function measureSelectionCoords(
 export function SelectionFormattingPopover({
   activeFieldRef,
   allPages,
+  categories,
   onApplyTransform,
   enabled,
 }: SelectionFormattingPopoverProps) {
   const popoverRef = useRef<HTMLDivElement>(null);
   const [coords, setCoords] = useState<PopoverCoords | null>(null);
   const [subPanel, setSubPanel] = useState<'none' | 'color' | 'link'>('none');
+  const [linkMode, setLinkMode] = useState<'pages' | 'categories'>('pages');
   const [customColor, setCustomColor] = useState('#4AB91E');
   const [linkQuery, setLinkQuery] = useState('');
   const rafRef = useRef<number | null>(null);
 
+  const availableCategories = useMemo(() => {
+    const map = new Map<string, string>();
+    (categories || []).forEach((c) => {
+      if (c.name.trim()) map.set(c.name.trim().toLowerCase(), c.name.trim());
+    });
+    allPages.forEach((p) => {
+      p.categories.forEach((cat) => {
+        const clean = cat.trim();
+        if (clean && !map.has(clean.toLowerCase())) {
+          map.set(clean.toLowerCase(), clean);
+        }
+      });
+    });
+    return Array.from(map.values()).sort((a, b) =>
+      a.localeCompare(b, 'de', { sensitivity: 'base' })
+    );
+  }, [categories, allPages]);
+
   const filteredPages = useMemo(() => {
     const q = linkQuery.trim().toLowerCase();
-    if (!q) return allPages.slice(0, 14);
-    return allPages
+    const sorted = [...allPages].sort((a, b) =>
+      a.title.localeCompare(b.title, 'de', { sensitivity: 'base' })
+    );
+    if (!q) return sorted.slice(0, 18);
+    return sorted
       .filter(
         (p) =>
           p.title.toLowerCase().includes(q) || p.slug.toLowerCase().includes(q)
       )
-      .slice(0, 14);
+      .slice(0, 18);
   }, [allPages, linkQuery]);
+
+  const filteredCategories = useMemo(() => {
+    const q = linkQuery.trim().toLowerCase();
+    if (!q) return availableCategories.slice(0, 18);
+    return availableCategories
+      .filter((c) => c.toLowerCase().includes(q))
+      .slice(0, 18);
+  }, [availableCategories, linkQuery]);
 
   const recompute = useCallback(() => {
     if (!enabled) {
@@ -402,45 +435,108 @@ export function SelectionFormattingPopover({
         </div>
       )}
 
-      {/* Wiki-Link Sub-Popover */}
+      {/* Wiki-Link & Kategorie-Link Sub-Popover */}
       {subPanel === 'link' && (
-        <div className="aap-top-accent aap-shadow-panel mt-1.5 w-64 rounded-xl bg-[#131110] p-2 space-y-1.5">
+        <div className="aap-top-accent aap-shadow-panel mt-1.5 w-68 rounded-xl bg-[#131110] p-2 space-y-2">
+          <div className="aap-shadow-inset grid grid-cols-2 gap-1 rounded-lg bg-[#0A0908] p-0.5 text-[10px] font-semibold">
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setLinkMode('pages')}
+              className={`rounded-md py-1 transition-colors cursor-pointer ${
+                linkMode === 'pages'
+                  ? 'aap-gradient-bg text-white'
+                  : 'text-[#F2EDE8]/65 hover:text-[#F2EDE8]'
+              }`}
+            >
+              Seiten ({allPages.length})
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setLinkMode('categories')}
+              className={`inline-flex items-center justify-center gap-1 rounded-md py-1 transition-colors cursor-pointer ${
+                linkMode === 'categories'
+                  ? 'aap-gradient-bg text-white'
+                  : 'text-[#34D399]/85 hover:text-[#F2EDE8]'
+              }`}
+            >
+              <FolderOpen className="h-3 w-3" />
+              <span>Kategorien ({availableCategories.length})</span>
+            </button>
+          </div>
+
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-[#F2EDE8]/45" />
             <input
               type="text"
               value={linkQuery}
               onChange={(e) => setLinkQuery(e.target.value)}
-              placeholder="Zielseite suchen..."
+              placeholder={
+                linkMode === 'pages' ? 'Zielseite suchen...' : 'Kategorie suchen...'
+              }
               className="aap-shadow-inset w-full rounded-lg bg-[#0A0908] py-1.5 pl-7 pr-2.5 text-[11px] text-[#F2EDE8] focus:outline-none"
             />
           </div>
-          <div className="max-h-48 overflow-y-auto space-y-0.5">
-            {filteredPages.map((p) => (
-              <button
-                key={p.slug}
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  onApplyTransform((sel) =>
-                    sel && sel.trim() && sel.trim() !== p.title
-                      ? `[[${p.title}|${sel}]]`
-                      : `[[${p.title}]]`
-                  );
-                  setSubPanel('none');
-                }}
-                className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[11px] text-[#F2EDE8] hover:bg-white/[0.06] cursor-pointer"
-              >
-                <span className="truncate">{p.title}</span>
-                <Plus className="h-3 w-3 shrink-0 text-[#4AB91E]" />
-              </button>
-            ))}
-            {filteredPages.length === 0 && (
-              <p className="px-2 py-2 text-[11px] text-[#F2EDE8]/50">
-                Keine passende Seite gefunden.
-              </p>
-            )}
-          </div>
+
+          {linkMode === 'pages' ? (
+            <div className="max-h-48 overflow-y-auto space-y-0.5">
+              {filteredPages.map((p) => (
+                <button
+                  key={p.slug}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    onApplyTransform((sel) =>
+                      sel && sel.trim() && sel.trim() !== p.title
+                        ? `[[${p.title}|${sel}]]`
+                        : `[[${p.title}]]`
+                    );
+                    setSubPanel('none');
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[11px] text-[#F2EDE8] hover:bg-white/[0.06] cursor-pointer"
+                >
+                  <span className="truncate">{p.title}</span>
+                  <Plus className="h-3 w-3 shrink-0 text-[#4AB91E]" />
+                </button>
+              ))}
+              {filteredPages.length === 0 && (
+                <p className="px-2 py-2 text-[11px] text-[#F2EDE8]/50">
+                  Keine passende Seite gefunden.
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="max-h-48 overflow-y-auto space-y-0.5">
+              {filteredCategories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    onApplyTransform((sel) =>
+                      sel && sel.trim() && sel.trim() !== cat
+                        ? `[[Kategorie:${cat}|${sel}]]`
+                        : `[[Kategorie:${cat}]]`
+                    );
+                    setSubPanel('none');
+                  }}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] text-[#34D399] hover:bg-white/[0.06] cursor-pointer"
+                >
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    <FolderOpen className="h-3 w-3 shrink-0 opacity-85" />
+                    <span className="truncate text-[#F2EDE8]">{cat}</span>
+                  </span>
+                  <Plus className="h-3 w-3 shrink-0 text-[#34D399]" />
+                </button>
+              ))}
+              {filteredCategories.length === 0 && (
+                <p className="px-2 py-2 text-[11px] text-[#F2EDE8]/50">
+                  Keine passende Kategorie gefunden.
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

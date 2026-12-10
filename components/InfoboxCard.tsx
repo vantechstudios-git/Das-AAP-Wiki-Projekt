@@ -14,6 +14,8 @@ interface InfoboxCardProps {
   imageDisplayMode?: 'crop' | 'fit-frame';
   knownSlugs: Map<string, string>;
   onNavigatePage: (slug: string, missingTitle?: string) => void;
+  knownCategories?: string[] | Map<string, string>;
+  onNavigateCategory?: (categoryName: string) => void;
 }
 
 interface InfoboxFieldSegment {
@@ -29,6 +31,8 @@ export function InfoboxCard({
   imageDisplayMode = 'fit-frame',
   knownSlugs,
   onNavigatePage,
+  knownCategories,
+  onNavigateCategory,
 }: InfoboxCardProps) {
   const [activeTabIdx, setActiveTabIdx] = useState(0);
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<string, boolean>>({});
@@ -87,6 +91,8 @@ export function InfoboxCard({
             text={field.value}
             knownSlugs={knownSlugs}
             onNavigatePage={onNavigatePage}
+            knownCategories={knownCategories}
+            onNavigateCategory={onNavigateCategory}
           />
         </dd>
       </div>

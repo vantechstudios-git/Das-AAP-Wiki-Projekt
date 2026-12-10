@@ -311,6 +311,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
   const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
 
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>(undefined);
+  const [graphCategoryFilter, setGraphCategoryFilter] = useState<string>('all');
   const [articleFilter, setArticleFilter] = useState<'all' | WikiPageType>('all');
   const [articleSort, setArticleSort] = useState<'alpha' | 'newest'>('alpha');
   const [articleSearch, setArticleSearch] = useState('');
@@ -1066,6 +1067,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
       targetValue === 'timeline'
     ) {
       if (targetValue === 'categories') setSelectedCategory(undefined);
+      if (targetValue === 'graph') setGraphCategoryFilter('all');
       navigateToView(targetValue);
     }
   };
@@ -2018,7 +2020,10 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               </button>
               <button
                 type="button"
-                onClick={() => navigateToView('graph')}
+                onClick={() => {
+                  setGraphCategoryFilter('all');
+                  navigateToView('graph');
+                }}
                 title="Lore-Graph"
                 className={`border-l border-black/80 px-2.5 py-1.5 transition-colors cursor-pointer ${
                   view === 'graph'
@@ -2163,7 +2168,14 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               <button type="button" onClick={() => navigateToView('timeline')} className="text-[#F2EDE8] cursor-pointer">
                 Timeline
               </button>
-              <button type="button" onClick={() => navigateToView('graph')} className="text-[#F2EDE8] cursor-pointer">
+              <button
+                type="button"
+                onClick={() => {
+                  setGraphCategoryFilter('all');
+                  navigateToView('graph');
+                }}
+                className="text-[#F2EDE8] cursor-pointer"
+              >
                 Lore-Graph
               </button>
               {isLoggedIn && (
@@ -2259,6 +2271,8 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               ? 'max-w-[1280px] pt-0'
               : view === 'map'
               ? 'max-w-[1720px] pt-5 pb-12'
+              : view === 'graph'
+              ? 'max-w-[1680px] pt-6 pb-12'
               : theaterMode || view === 'editor' || view === 'command'
               ? 'max-w-[1440px] pt-8 pb-16'
               : 'max-w-[1240px] pt-8 pb-16'
@@ -2490,6 +2504,7 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                 key={activePage.slug}
                 page={activePage}
                 allPages={visiblePages}
+                categories={db.categories}
                 pageTypes={resolvePageTypes(resolvedSiteConfig)}
                 hotspotMaps={db.hotspotMaps}
                 knownSlugs={knownSlugs}
@@ -2555,6 +2570,10 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
                   selectedCategoryName={selectedCategory}
                   onSelectCategory={setSelectedCategory}
                   onNavigatePage={(slug) => navigateToPage(slug)}
+                  onOpenCategoryGraph={(catName) => {
+                    setGraphCategoryFilter(catName);
+                    navigateToView('graph');
+                  }}
                   onCreatePageInCategory={(catName) => startNewPage('', catName)}
                   onSaveCategory={handleSaveCategory}
                 />
@@ -2587,8 +2606,11 @@ function WikiShellInner({ initialDb }: WikiShellProps) {
               <div className="aap-shadow-panel aap-themed-sheet rounded-2xl bg-[#131110]/94 p-6 backdrop-blur-md sm:p-9">
                 <LoreGraphView
                   pages={visiblePages}
+                  categories={db.categories}
                   pageTypes={resolvePageTypes(resolvedSiteConfig)}
                   relations={db.relations}
+                  selectedCategoryFilter={graphCategoryFilter}
+                  onChangeCategoryFilter={setGraphCategoryFilter}
                   onNavigatePage={(slug) => navigateToPage(slug)}
                   onAddRelation={handleAddRelation}
                   onUpdateRelation={handleUpdateRelation}

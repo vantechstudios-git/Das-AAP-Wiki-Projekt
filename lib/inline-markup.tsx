@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { FolderOpen } from 'lucide-react';
 import { slugifyTitle, extractWikiLinksFromText } from '@/lib/slug';
 
 export { slugifyTitle, extractWikiLinksFromText };
@@ -9,6 +10,8 @@ interface InlineMarkupProps {
   text: string;
   knownSlugs: Map<string, string>;
   onNavigatePage: (slug: string, missingTitle?: string) => void;
+  knownCategories?: string[] | Map<string, string>;
+  onNavigateCategory?: (categoryName: string) => void;
 }
 
 const COLOR_PRESETS: Record<string, string> = {
@@ -45,6 +48,34 @@ function resolveSafeColor(input: string): string {
   return '#4AB91E';
 }
 
+function resolveCategoryTarget(
+  rawCat: string,
+  knownCategories?: string[] | Map<string, string>
+): { resolved: string; exists: boolean } {
+  const targetSlug = slugifyTitle(rawCat);
+  const targetLower = rawCat.trim().toLowerCase();
+
+  if (knownCategories instanceof Map) {
+    const bySlug = knownCategories.get(targetSlug);
+    if (bySlug) return { resolved: bySlug, exists: true };
+    for (const val of knownCategories.values()) {
+      if (val.trim().toLowerCase() === targetLower || slugifyTitle(val) === targetSlug) {
+        return { resolved: val, exists: true };
+      }
+    }
+    return { resolved: rawCat.trim(), exists: false };
+  }
+
+  if (Array.isArray(knownCategories)) {
+    const match = knownCategories.find(
+      (c) => c.trim().toLowerCase() === targetLower || slugifyTitle(c) === targetSlug
+    );
+    if (match) return { resolved: match, exists: true };
+  }
+
+  return { resolved: rawCat.trim(), exists: true };
+}
+
 /**
  * Strips inline AAP markup into plain readable text (e.g. for TOC entries).
  */
@@ -52,6 +83,7 @@ export function stripInlineMarkup(text: string): string {
   return text
     .replace(/\{\{(?:farbe|color):[^|}]+(?:\|([^}]*))?\}\}/gi, '$1')
     .replace(/\[\[[^\]|]+\|([^\]]+)\]\]/g, '$1')
+    .replace(/\[\[(?:kategorie|category)\s*:([^\]]+)\]\]/gi, '$1')
     .replace(/\[\[([^\]]+)\]\]/g, '$1')
     .replace(/\[https?:\/\/[^\s\]]+\s+([^\]]+)\]/g, '$1')
     .replace(/\[https?:\/\/[^\s\]]+\]/g, '$1')
@@ -61,10 +93,16 @@ export function stripInlineMarkup(text: string): string {
 }
 
 /**
- * Safely renders inline wiki markup (**bold**, *italic*, [[Target|Label]], [https://url Label], {{farbe:Color|Text}})
+ * Safely renders inline wiki markup (**bold**, *italic*, [[Target|Label]], [[Kategorie:Name|Label]], [https://url Label], {{farbe:Color|Text}})
  * into React nodes without ever using innerHTML or raw HTML injection.
  */
-export function InlineWikiText({ text, knownSlugs, onNavigatePage }: InlineMarkupProps) {
+export function InlineWikiText({
+  text,
+  knownSlugs,
+  onNavigatePage,
+  knownCategories,
+  onNavigateCategory,
+}: InlineMarkupProps) {
   if (!text) return null;
 
   const tokenRegex =
@@ -92,17 +130,49 @@ export function InlineWikiText({ text, knownSlugs, onNavigatePage }: InlineMarku
                   text={textContent}
                   knownSlugs={knownSlugs}
                   onNavigatePage={onNavigatePage}
+                  knownCategories={knownCategories}
+                  onNavigateCategory={onNavigateCategory}
                 />
               </span>
             );
           }
         }
 
-        // [[Target|Label]] or [[Target]]
+        // [[Target|Label]] or [[Target]] (including [[Kategorie:Name|Label]])
         if (part.startsWith('[[') && part.endsWith(']]')) {
           const inner = part.slice(2, -2);
           const pipeIndex = inner.indexOf('|');
           const targetRaw = (pipeIndex >= 0 ? inner.slice(0, pipeIndex) : inner).trim();
+
+          const catMatch = targetRaw.match(/^(?:kategorie|category)\s*:\s*(.+)$/i);
+          if (catMatch) {
+            const rawCatName = catMatch[1].trim();
+            const { resolved, exists } = resolveCategoryTarget(rawCatName, knownCategories);
+            const catLabel =
+              pipeIndex >= 0 ? inner.slice(pipeIndex + 1).trim() || resolved : resolved;
+
+            return (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => {
+                  if (onNavigateCategory) {
+                    onNavigateCategory(resolved);
+                  }
+                }}
+                title={
+                  exists
+                    ? `Zur Kategorie "${resolved}"`
+                    : `Kategorie "${rawCatName}" öffnen`
+                }
+                className="aap-wiki-category-link inline items-center font-medium text-[#34D399] underline decoration-[#34D399]/50 decoration-dashed underline-offset-3 transition-colors hover:text-[#F2EDE8] hover:decoration-[#5CD62E] cursor-pointer"
+              >
+                <FolderOpen className="mr-1 inline h-3 w-3 align-[-1.5px] opacity-85" />
+                {catLabel}
+              </button>
+            );
+          }
+
           const label = (pipeIndex >= 0 ? inner.slice(pipeIndex + 1) : inner).trim();
           const targetSlug = slugifyTitle(targetRaw);
           const exists = knownSlugs.has(targetSlug);
@@ -155,6 +225,8 @@ export function InlineWikiText({ text, knownSlugs, onNavigatePage }: InlineMarku
                 text={part.slice(2, -2)}
                 knownSlugs={knownSlugs}
                 onNavigatePage={onNavigatePage}
+                knownCategories={knownCategories}
+                onNavigateCategory={onNavigateCategory}
               />
             </strong>
           );
@@ -168,6 +240,8 @@ export function InlineWikiText({ text, knownSlugs, onNavigatePage }: InlineMarku
                 text={part.slice(1, -1)}
                 knownSlugs={knownSlugs}
                 onNavigatePage={onNavigatePage}
+                knownCategories={knownCategories}
+                onNavigateCategory={onNavigateCategory}
               />
             </em>
           );
@@ -187,6 +261,8 @@ export function RichBoxContent({
   text,
   knownSlugs,
   onNavigatePage,
+  knownCategories,
+  onNavigateCategory,
   textClassName = 'text-sm leading-relaxed',
 }: InlineMarkupProps & { textClassName?: string }) {
   if (!text) return null;
@@ -223,6 +299,8 @@ export function RichBoxContent({
             text={content}
             knownSlugs={knownSlugs}
             onNavigatePage={onNavigatePage}
+            knownCategories={knownCategories}
+            onNavigateCategory={onNavigateCategory}
           />
         </div>
       );
@@ -248,6 +326,8 @@ export function RichBoxContent({
                 text={item}
                 knownSlugs={knownSlugs}
                 onNavigatePage={onNavigatePage}
+                knownCategories={knownCategories}
+                onNavigateCategory={onNavigateCategory}
               />
             </li>
           ))}
@@ -274,6 +354,8 @@ export function RichBoxContent({
                 text={item}
                 knownSlugs={knownSlugs}
                 onNavigatePage={onNavigatePage}
+                knownCategories={knownCategories}
+                onNavigateCategory={onNavigateCategory}
               />
             </li>
           ))}
@@ -301,6 +383,8 @@ export function RichBoxContent({
           text={paraLines.join('\n')}
           knownSlugs={knownSlugs}
           onNavigatePage={onNavigatePage}
+          knownCategories={knownCategories}
+          onNavigateCategory={onNavigateCategory}
         />
       </p>
     );
